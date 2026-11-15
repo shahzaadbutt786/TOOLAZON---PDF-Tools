@@ -1,7 +1,6 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { ToolItem } from '../types';
 import { getCanonicalToolId, getToolItemById } from '../utils/toolNavigation';
-import { useAuth } from './AuthContext';
 
 interface FavoritesContextType {
   favoriteIds: string[];
@@ -47,9 +46,7 @@ function loadInitialFavorites(): string[] {
 }
 
 export const FavoritesProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, profile, syncFavoritesToCloud } = useAuth();
   const [favoriteIds, setFavoriteIds] = useState<string[]>(loadInitialFavorites);
-  const syncedUidRef = useRef<string | null>(null);
 
   useEffect(() => {
     try {
@@ -60,32 +57,6 @@ export const FavoritesProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // Ignore storage write errors
     }
   }, [favoriteIds]);
-
-  // Reset initial-merge tracker on sign out
-  useEffect(() => {
-    if (!user) {
-      syncedUidRef.current = null;
-    }
-  }, [user]);
-
-  // Merge cloud favorites once when user profile loads
-  useEffect(() => {
-    if (!user || !profile) return;
-    if (syncedUidRef.current === user.uid) return;
-    syncedUidRef.current = user.uid;
-
-    const cloudFavorites = sanitizeFavoriteIds(profile.favorites);
-    setFavoriteIds((localCurrent) => {
-      const merged = sanitizeFavoriteIds([...cloudFavorites, ...localCurrent]);
-      if (
-        merged.length !== cloudFavorites.length ||
-        merged.some((id, idx) => id !== cloudFavorites[idx])
-      ) {
-        void syncFavoritesToCloud(merged);
-      }
-      return merged;
-    });
-  }, [user, profile, syncFavoritesToCloud]);
 
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
@@ -121,18 +92,12 @@ export const FavoritesProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const next = prev.includes(canonical)
         ? prev.filter((id) => id !== canonical)
         : [...prev, canonical].slice(0, 40);
-      if (user) {
-        void syncFavoritesToCloud(next);
-      }
       return next;
     });
   };
 
   const clearFavorites = () => {
     setFavoriteIds([]);
-    if (user) {
-      void syncFavoritesToCloud([]);
-    }
   };
 
   return (

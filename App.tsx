@@ -33,17 +33,15 @@ import HtmlToPdf from './components/tools/HtmlToPdf';
 import TermsOfUse from './components/TermsOfUse';
 import PrivacyPolicy from './components/PrivacyPolicy';
 import CookiesPolicy from './components/CookiesPolicy';
+import ContactUs from './components/ContactUs';
 import About from './components/About';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { RatingsProvider } from './contexts/RatingsContext';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { FavoritesProvider } from './contexts/FavoritesContext';
 import ToolRatingSection from './components/ToolRatingSection';
-import UserProfile from './components/UserProfile';
-import AuthModal from './components/AuthModal';
 import { View } from './types';
-import { getToolMetaForView, isToolView } from './utils/toolNavigation';
+import { isToolView } from './utils/toolNavigation';
 import { ArrowUp, RefreshCw } from 'lucide-react';
 
 const RECENT_TOOLS_SESSION_KEY = 'toolazon_recent_tools';
@@ -95,13 +93,67 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   }
 }
 
+const TOOL_ROUTE_MAPPING: Record<string, View> = {
+  'jpg-to-pdf': 'jpg-to-pdf',
+  'jpg-pdf': 'jpg-to-pdf',
+  'jpgtopdf': 'jpg-to-pdf',
+  'html-to-pdf': 'html-to-pdf',
+  'html-pdf': 'html-to-pdf',
+  'htmltopdf': 'html-to-pdf',
+  'extract-pages': 'extract-pages',
+  'compress-pdf': 'compress-pdf',
+  'merge-pdf': 'merge-pdf',
+  'delete-pages': 'delete-pages',
+  'crop-pdf': 'crop-pdf',
+  'pdf-editor': 'pdf-editor',
+  'pdf-to-word': 'pdf-to-word',
+  'split-pdf': 'split-pdf',
+  'edit-metadata': 'edit-metadata',
+  'organize-pdf': 'organize-pdf',
+  'header-footer': 'header-footer',
+  'excel-to-pdf': 'excel-to-pdf',
+  'pdf-to-jpg': 'pdf-to-jpg',
+  'pdf-to-excel': 'pdf-to-excel',
+  'ocr-pdf': 'ocr-pdf',
+  'create-forms': 'create-forms',
+  'unlock-pdf': 'unlock-pdf',
+  'protect-pdf': 'protect-pdf',
+  'watermark-pdf': 'watermark-pdf',
+  'grayscale-pdf': 'grayscale-pdf',
+  'flatten-pdf': 'flatten-pdf',
+  'resize-pdf': 'resize-pdf',
+  'bates-numbering': 'bates-numbering',
+  'deskew-pdf': 'deskew-pdf',
+  'terms': 'terms',
+  'privacy': 'privacy',
+  'cookies': 'cookies',
+  'contact': 'contact',
+  'contact-us': 'contact',
+  'about': 'about',
+};
+
+const resolveInitialView = (): { view: View; isEmbed: boolean } => {
+  if (typeof window === 'undefined') return { view: 'home', isEmbed: false };
+  try {
+    const hash = window.location.hash.replace('#', '').trim().toLowerCase();
+    const params = new URLSearchParams(window.location.search);
+    const queryTool = params.get('tool')?.toLowerCase() || '';
+    const isEmbed = params.get('embed') === '1' || params.get('embed') === 'true';
+    const target = hash || queryTool;
+    if (target && TOOL_ROUTE_MAPPING[target]) {
+      return { view: TOOL_ROUTE_MAPPING[target], isEmbed };
+    }
+    return { view: isEmbed ? 'create-forms' : 'home', isEmbed };
+  } catch {
+    return { view: 'home', isEmbed: false };
+  }
+};
+
 const AppContent: React.FC = () => {
   const { themeColor } = useTheme();
-  const { user, recordPdfProcessing } = useAuth();
-  const [currentView, setCurrentView] = useState<View>('home');
-  const [profileAuthModalOpen, setProfileAuthModalOpen] = useState(false);
-  const [profileAuthMode, setProfileAuthMode] = useState<'login' | 'register'>('login');
-  const lastRecordedDownloadRef = React.useRef<{ key: string; at: number } | null>(null);
+  const initialRoute = resolveInitialView();
+  const [isEmbedMode] = useState<boolean>(initialRoute.isEmbed);
+  const [currentView, setCurrentView] = useState<View>(initialRoute.view);
   const [recentTools, setRecentTools] = useState<View[]>(() => {
     try {
       if (typeof window !== 'undefined' && 'sessionStorage' in window) {
@@ -165,7 +217,7 @@ const AppContent: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Sync view with URL hash and parameters (e.g. #html-to-pdf, #jpg-to-pdf)
+  // Sync view with URL hash and parameters (e.g. #html-to-pdf, #jpg-to-pdf, ?tool=create-forms&embed=1)
   useEffect(() => {
     const checkLocationView = () => {
       const hash = window.location.hash.replace('#', '').trim().toLowerCase();
@@ -175,46 +227,8 @@ const AppContent: React.FC = () => {
 
       if (!target) return;
 
-      const mapping: Record<string, View> = {
-        'jpg-to-pdf': 'jpg-to-pdf',
-        'jpg-pdf': 'jpg-to-pdf',
-        'jpgtopdf': 'jpg-to-pdf',
-        'html-to-pdf': 'html-to-pdf',
-        'html-pdf': 'html-to-pdf',
-        'htmltopdf': 'html-to-pdf',
-        'extract-pages': 'extract-pages',
-        'compress-pdf': 'compress-pdf',
-        'merge-pdf': 'merge-pdf',
-        'delete-pages': 'delete-pages',
-        'crop-pdf': 'crop-pdf',
-        'pdf-editor': 'pdf-editor',
-        'pdf-to-word': 'pdf-to-word',
-        'split-pdf': 'split-pdf',
-        'edit-metadata': 'edit-metadata',
-        'organize-pdf': 'organize-pdf',
-        'header-footer': 'header-footer',
-        'excel-to-pdf': 'excel-to-pdf',
-        'pdf-to-jpg': 'pdf-to-jpg',
-        'pdf-to-excel': 'pdf-to-excel',
-        'ocr-pdf': 'ocr-pdf',
-        'create-forms': 'create-forms',
-        'unlock-pdf': 'unlock-pdf',
-        'protect-pdf': 'protect-pdf',
-        'watermark-pdf': 'watermark-pdf',
-        'grayscale-pdf': 'grayscale-pdf',
-        'flatten-pdf': 'flatten-pdf',
-        'resize-pdf': 'resize-pdf',
-        'bates-numbering': 'bates-numbering',
-        'deskew-pdf': 'deskew-pdf',
-        'terms': 'terms',
-        'privacy': 'privacy',
-        'cookies': 'cookies',
-        'about': 'about',
-        'profile': 'profile',
-      };
-
-      if (mapping[target]) {
-        const mappedView = mapping[target];
+      if (TOOL_ROUTE_MAPPING[target]) {
+        const mappedView = TOOL_ROUTE_MAPPING[target];
         setCurrentView(mappedView);
         recordRecentTool(mappedView);
       }
@@ -239,58 +253,6 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Automatically record PDF processing history in Firestore when a signed-in user downloads a tool output
-  useEffect(() => {
-    if (!user || !isToolView(currentView)) return;
-
-    const handleDownloadClick = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      const anchor = target?.closest?.('a[download]') as HTMLAnchorElement | null;
-      if (!anchor) return;
-      const href = anchor.getAttribute('href') || '';
-      if (!href.startsWith('blob:')) return;
-
-      const fileName = (anchor.getAttribute('download') || 'document.pdf').trim() || 'document.pdf';
-      const dedupeKey = `${currentView}:${href}:${fileName}`;
-      const now = Date.now();
-      if (
-        lastRecordedDownloadRef.current &&
-        lastRecordedDownloadRef.current.key === dedupeKey &&
-        now - lastRecordedDownloadRef.current.at < 2500
-      ) {
-        return;
-      }
-      lastRecordedDownloadRef.current = { key: dedupeKey, at: now };
-
-      const toolMeta = getToolMetaForView(currentView);
-      const toolTitle = toolMeta?.title || currentView;
-
-      void fetch(href)
-        .then((res) => res.blob())
-        .then((blob) =>
-          recordPdfProcessing({
-            toolView: currentView,
-            toolTitle,
-            fileName,
-            fileSizeBytes: blob.size,
-            status: 'completed',
-          })
-        )
-        .catch(() =>
-          recordPdfProcessing({
-            toolView: currentView,
-            toolTitle,
-            fileName,
-            fileSizeBytes: 0,
-            status: 'completed',
-          })
-        );
-    };
-
-    document.addEventListener('click', handleDownloadClick, true);
-    return () => document.removeEventListener('click', handleDownloadClick, true);
-  }, [user, currentView, recordPdfProcessing]);
-
   const scrollToTop = () => {
     window.scrollTo({
       top: 0,
@@ -307,18 +269,20 @@ const AppContent: React.FC = () => {
   return (
     <div className="min-h-screen bg-white dark:bg-slate-950 text-gray-900 dark:text-gray-100 flex flex-col relative transition-colors duration-200">
       {/* Scroll Progress Line pinned at the very top of the page */}
-      <div className="fixed top-0 left-0 right-0 h-1 z-[100] bg-transparent pointer-events-none">
-        <div 
-          className="h-full transition-all duration-75 ease-out"
-          style={{ 
-            width: `${scrollProgress}%`, 
-            backgroundColor: themeColor,
-            boxShadow: `0 0 8px ${themeColor}`
-          }} 
-        />
-      </div>
+      {!isEmbedMode && (
+        <div className="fixed top-0 left-0 right-0 h-1 z-[100] bg-transparent pointer-events-none">
+          <div 
+            className="h-full transition-all duration-75 ease-out"
+            style={{ 
+              width: `${scrollProgress}%`, 
+              backgroundColor: themeColor,
+              boxShadow: `0 0 8px ${themeColor}`
+            }} 
+          />
+        </div>
+      )}
 
-      <Navbar onNavigate={handleNavigate} />
+      {!isEmbedMode && <Navbar onNavigate={handleNavigate} />}
       
       <main className="flex-grow">
           {currentView === 'home' ? (
@@ -362,7 +326,7 @@ const AppContent: React.FC = () => {
           ) : currentView === 'ocr-pdf' ? (
           <OcrPdf />
           ) : currentView === 'create-forms' ? (
-          <CreateForms />
+          <CreateForms embedded={isEmbedMode} />
           ) : currentView === 'unlock-pdf' ? (
           <UnlockPdf />
           ) : currentView === 'protect-pdf' ? (
@@ -389,32 +353,21 @@ const AppContent: React.FC = () => {
           <PrivacyPolicy onNavigate={handleNavigate} />
           ) : currentView === 'cookies' ? (
           <CookiesPolicy onNavigate={handleNavigate} />
+          ) : currentView === 'contact' ? (
+          <ContactUs onNavigate={handleNavigate} />
           ) : currentView === 'about' ? (
           <About onNavigate={handleNavigate} />
-          ) : currentView === 'profile' ? (
-          <UserProfile
-            onNavigate={handleNavigate}
-            onOpenAuthModal={(mode = 'login') => {
-              setProfileAuthMode(mode);
-              setProfileAuthModalOpen(true);
-            }}
-          />
           ) : null}
 
-          {isToolView(currentView) && (
+          {!isEmbedMode && isToolView(currentView) && (
             <ToolRatingSection key={currentView} toolView={currentView} />
           )}
       </main>
       
-      <Footer onNavigate={handleNavigate} />
-      <AuthModal
-        isOpen={profileAuthModalOpen}
-        onClose={() => setProfileAuthModalOpen(false)}
-        initialMode={profileAuthMode}
-        onNavigate={handleNavigate}
-      />
+      {!isEmbedMode && <Footer onNavigate={handleNavigate} />}
 
       {/* Back to Top Button with Circular Progress Ring around the button */}
+      {!isEmbedMode && (
       <div
         className={`fixed bottom-24 right-4 md:right-6 z-40 transition-all duration-300 transform ${
           showScrollTop ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-10 scale-75 pointer-events-none'
@@ -462,6 +415,7 @@ const AppContent: React.FC = () => {
           />
         </button>
       </div>
+      )}
     </div>
   );
 };
@@ -472,11 +426,9 @@ const App: React.FC = () => {
       <ThemeProvider>
         <LanguageProvider>
           <RatingsProvider>
-            <AuthProvider>
-              <FavoritesProvider>
-                <AppContent />
-              </FavoritesProvider>
-            </AuthProvider>
+            <FavoritesProvider>
+              <AppContent />
+            </FavoritesProvider>
           </RatingsProvider>
         </LanguageProvider>
       </ThemeProvider>

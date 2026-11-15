@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response } from 'express';
 import nodemailer from 'nodemailer';
+import { GoogleGenAI } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -276,6 +277,44 @@ async function startServer() {
     }
   });
 
+  app.post('/api/ai/chat', async (req: Request, res: Response) => {
+    try {
+      const message = String(req.body?.message || '').trim().slice(0, 4000);
+      if (!message) {
+        res.status(400).json({ error: 'Message is required.' });
+        return;
+      }
+
+      const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY || '').trim();
+      if (!apiKey) {
+        res.status(503).json({
+          error: 'Gemini API key is not configured on the server.',
+        });
+        return;
+      }
+
+      const ai = new GoogleGenAI({ apiKey });
+      const response = await ai.models.generateContent({
+        model: 'gemini-3-flash-preview',
+        contents: message,
+        config: {
+          systemInstruction: `You are a helpful assistant for the Toolazon PDF tools website. 
+          Your goal is to help users find the right PDF tool for their needs or explain how to use specific PDF features.
+          Be concise, friendly, and guide them to the specific tools mentioned in the context if possible.
+          The available tools categories are: Merge, Split, Edit & Sign, Compress, Security, Convert.
+          If a user asks how to do something, explain the steps briefly and mention which tool to use.`,
+        },
+      });
+
+      res.json({ text: response.text || "I'm sorry, I couldn't generate a response." });
+    } catch (error) {
+      console.error('Gemini API Error:', error);
+      res.status(500).json({
+        error: 'I encountered an error while processing your request. Please try again later.',
+      });
+    }
+  });
+
   if (isProduction && fs.existsSync(path.join(__dirname, 'dist'))) {
     app.use(express.static(path.join(__dirname, 'dist')));
     app.get('/{*splat}', (_req: Request, res: Response) => {
@@ -284,7 +323,7 @@ async function startServer() {
   } else {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false, ws: false },
+      server: { middlewareMode: true, hmr: false, ws: false, allowedHosts: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);

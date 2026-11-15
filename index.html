@@ -131,6 +131,17 @@
         border-radius: 50%;
         border: 1px solid #e5e7eb;
       }
+      /* Brand T swirl zoom-in on hover, swirl zoom-out on hover out */
+      .toolazon-brand-t {
+        display: inline-block;
+        transform-origin: center center;
+        transform: scale(1) rotate(0deg);
+        will-change: transform;
+        transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .group:hover .toolazon-brand-t {
+        transform: scale(1.7) rotate(360deg);
+      }
     </style>
   <script type="importmap">
 {

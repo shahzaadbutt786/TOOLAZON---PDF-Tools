@@ -1,12 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ChevronDown, Menu, Globe, X, ExternalLink, Briefcase, Sun, Moon, User as UserIcon, History, Settings, LogOut } from 'lucide-react';
+import { ChevronDown, Menu, Globe, X, ExternalLink, Briefcase, Sun, Moon } from 'lucide-react';
 import { NAV_LINKS, TOOL_CATEGORIES } from '../constants';
 import { useTheme } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
-import { useAuth } from '../contexts/AuthContext';
 import { ToolCategory, NavProps } from '../types';
 import LanguageModal from './LanguageModal';
-import AuthModal from './AuthModal';
 
 const OTHER_PROJECTS = [
   {
@@ -81,31 +79,17 @@ const CategoryList = ({ category, onToolClick, t }: { category: ToolCategory | u
 const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
   const { themeColor, setThemeColor, isDarkMode, toggleDarkMode } = useTheme();
   const { t } = useLanguage();
-  const { user, profile, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [langModalOpen, setLangModalOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [projectsDropdownOpen, setProjectsDropdownOpen] = useState(false);
-  const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
   const projectsRef = useRef<HTMLDivElement>(null);
-  const accountRef = useRef<HTMLDivElement>(null);
 
-  const openAuthModal = (mode: 'login' | 'register') => {
-    setAuthModalMode(mode);
-    setAuthModalOpen(true);
-    setAccountDropdownOpen(false);
-  };
-
-  // Close projects and account dropdowns when clicking outside
+  // Close projects dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (projectsRef.current && !projectsRef.current.contains(event.target as Node)) {
         setProjectsDropdownOpen(false);
-      }
-      if (accountRef.current && !accountRef.current.contains(event.target as Node)) {
-        setAccountDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -156,14 +140,28 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
       <div className="max-w-[1400px] mx-auto flex items-center justify-between px-4 md:px-8 h-[70px]">
         <div className="flex items-center gap-8 h-full">
           <div 
-            className="flex items-center space-x-2 cursor-pointer flex-shrink-0"
+            className="group relative flex items-center gap-2.5 cursor-pointer flex-shrink-0 select-none rounded-2xl px-2.5 py-1.5 -mx-2.5 transition-all duration-300 ease-out hover:bg-brand-50/80 dark:hover:bg-brand-950/50 hover:ring-1 hover:ring-brand-200/80 dark:hover:ring-brand-800/60 active:scale-[0.98]"
             onClick={() => onNavigate('home')}
             data-no-translate="true"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-brand-200 dark:shadow-none">
-              T
+            <div className="relative flex-shrink-0">
+              {/* Soft ambient brand glow behind icon on hover */}
+              <span className="pointer-events-none absolute -inset-1 rounded-2xl bg-brand-400/50 dark:bg-brand-500/35 blur-md opacity-0 scale-75 transition-all duration-500 ease-out group-hover:opacity-100 group-hover:scale-110" />
+              {/* Brand icon badge: steady container so only the T letter zooms & swirls */}
+              <div className="relative w-9 h-9 rounded-xl bg-gradient-to-br from-brand-400 via-brand-500 to-brand-700 flex items-center justify-center text-white font-bold text-xl shadow-md shadow-brand-200/80 dark:shadow-none ring-1 ring-inset ring-white/25 transition-shadow duration-300 group-hover:shadow-lg group-hover:shadow-brand-400/45 dark:group-hover:shadow-brand-500/35">
+                <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl">
+                  <span className="pointer-events-none absolute top-0 right-0 w-2.5 h-2.5 bg-white/30 rounded-bl-md" />
+                  <span className="pointer-events-none absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-out bg-gradient-to-r from-transparent via-white/35 to-transparent" />
+                </span>
+                <span className="toolazon-brand-t relative z-10 inline-block origin-center">T</span>
+              </div>
             </div>
-            <span className="text-2xl font-bold text-gray-800 dark:text-white tracking-tight">Toolazon</span>
+            <div className="relative flex flex-col">
+              <span className="text-2xl font-bold tracking-tight text-black dark:text-white transition-colors duration-300 group-hover:text-brand-500 dark:group-hover:text-brand-400">
+                Toolazon
+              </span>
+              <span className="pointer-events-none h-[2px] w-0 group-hover:w-full rounded-full bg-gradient-to-r from-brand-400 via-brand-500 to-brand-600 transition-all duration-300 ease-out" />
+            </div>
           </div>
           
           <div className="hidden md:flex items-center h-full space-x-2 text-sm font-medium text-gray-600 dark:text-gray-300">
@@ -343,88 +341,6 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
                 aria-label="Choose theme color"
               />
             </div>
-
-            {/* Login / Sign up / Account Controls */}
-            {user ? (
-              <div className="relative ml-1" ref={accountRef}>
-                <button
-                  type="button"
-                  onClick={() => setAccountDropdownOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-2 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs md:text-sm font-bold transition-colors whitespace-nowrap shrink-0 bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 hover:bg-brand-100 dark:hover:bg-brand-900"
-                  title={t('auth.account_title', 'Your Toolazon Account')}
-                >
-                  <span className="w-5 h-5 rounded-full bg-brand-500 text-white text-[11px] font-bold flex items-center justify-center shrink-0" data-no-translate="true">
-                    {(profile?.displayName || user.displayName || user.email || 'U').slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="hidden sm:inline max-w-[115px] truncate" data-no-translate="true">
-                    {profile?.displayName || user.displayName || user.email?.split('@')[0]}
-                  </span>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${accountDropdownOpen ? 'rotate-180' : ''}`} />
-                </button>
-
-                {accountDropdownOpen && (
-                  <div className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-slate-800 p-2 z-50">
-                    <div className="px-3 py-2 border-b border-gray-100 dark:border-slate-800 mb-1" data-no-translate="true">
-                      <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                        {profile?.displayName || user.displayName || 'Toolazon User'}
-                      </p>
-                      <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
-                        {user.email}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAccountDropdownOpen(false);
-                        onNavigate('profile');
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-brand-50 dark:hover:bg-slate-800 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
-                    >
-                      <History className="w-4 h-4 text-brand-500 shrink-0" />
-                      <span>{t('profile.view_profile', 'Profile & PDF History')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openAuthModal('login')}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-brand-50 dark:hover:bg-slate-800 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
-                    >
-                      <Settings className="w-4 h-4 text-gray-400 shrink-0" />
-                      <span>{t('profile.account_settings', 'Security & Settings')}</span>
-                    </button>
-                    <div className="border-t border-gray-100 dark:border-slate-800 my-1" />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAccountDropdownOpen(false);
-                        void logout();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
-                    >
-                      <LogOut className="w-4 h-4 shrink-0" />
-                      <span>{t('auth.logout', 'Sign out')}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 ml-1">
-                <button
-                  type="button"
-                  onClick={() => openAuthModal('login')}
-                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs md:text-sm font-semibold text-gray-700 dark:text-gray-200 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <UserIcon className="w-4 h-4 sm:hidden shrink-0" />
-                  <span>{t('nav.login', 'Log in')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openAuthModal('register')}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs md:text-sm font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm transition-colors whitespace-nowrap shrink-0"
-                >
-                  <span>{t('nav.signup', 'Sign up')}</span>
-                </button>
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -432,56 +348,6 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
       {/* Mobile Menu Drawer */}
       {mobileMenuOpen && (
         <div className="md:hidden absolute top-full left-0 w-full bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 shadow-xl py-4 px-4 flex flex-col space-y-2 z-40 max-h-[85vh] overflow-y-auto rounded-b-2xl">
-           {/* Mobile Account / Login row */}
-           {user ? (
-             <div className="grid grid-cols-2 gap-2">
-               <button
-                 type="button"
-                 onClick={() => {
-                   setMobileMenuOpen(false);
-                   onNavigate('profile');
-                 }}
-                 className="flex items-center justify-center gap-1.5 px-3 py-2.5 bg-brand-50 dark:bg-brand-950 border border-brand-200 dark:border-brand-800 rounded-xl text-xs font-bold text-brand-700 dark:text-brand-300"
-               >
-                 <History className="w-3.5 h-3.5 shrink-0" />
-                 <span>{t('profile.view_profile', 'Profile & PDF History')}</span>
-               </button>
-               <button
-                 type="button"
-                 onClick={() => {
-                   setMobileMenuOpen(false);
-                   openAuthModal('login');
-                 }}
-                 className="flex items-center justify-center gap-1.5 px-3 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl text-xs font-bold text-gray-800 dark:text-gray-200"
-               >
-                 <Settings className="w-3.5 h-3.5 shrink-0" />
-                 <span>{t('profile.account_settings', 'Security & Settings')}</span>
-               </button>
-             </div>
-           ) : (
-             <div className="grid grid-cols-2 gap-2">
-               <button
-                 type="button"
-                 onClick={() => {
-                   setMobileMenuOpen(false);
-                   openAuthModal('login');
-                 }}
-                 className="px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-sm font-bold text-gray-800 dark:text-gray-200"
-               >
-                 {t('nav.login', 'Log in')}
-               </button>
-               <button
-                 type="button"
-                 onClick={() => {
-                   setMobileMenuOpen(false);
-                   openAuthModal('register');
-                 }}
-                 className="px-4 py-2.5 rounded-xl bg-brand-500 text-white text-sm font-bold"
-               >
-                 {t('nav.signup', 'Sign up')}
-               </button>
-             </div>
-           )}
 
            {/* Dark Mode toggle for mobile */}
            <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 dark:bg-slate-800/80 rounded-xl mb-1">
@@ -588,12 +454,6 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
       )}
     </nav>
     <LanguageModal isOpen={langModalOpen} onClose={() => setLangModalOpen(false)} />
-    <AuthModal
-      isOpen={authModalOpen}
-      onClose={() => setAuthModalOpen(false)}
-      initialMode={authModalMode}
-      onNavigate={onNavigate}
-    />
     </>
   );
 };

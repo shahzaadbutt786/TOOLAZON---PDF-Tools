@@ -123,7 +123,9 @@ if (typeof window !== 'undefined') {
 }
 `;
 
-const firebaseCdnModuleHeader = `import * as _ToolazonFbApp from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
+const needsFirebaseCdn = jsContent.includes('ToolazonFirebase');
+const firebaseCdnModuleHeader = needsFirebaseCdn
+  ? `import * as _ToolazonFbApp from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
 import * as _ToolazonFbAuth from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
 import * as _ToolazonFbFirestore from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
 if (typeof window !== 'undefined') {
@@ -131,9 +133,10 @@ if (typeof window !== 'undefined') {
   window.ToolazonFirebaseAuth = _ToolazonFbAuth;
   window.ToolazonFirebaseFirestore = _ToolazonFbFirestore;
 }
-`;
+`
+  : '';
 
-const finalJs = firebaseCdnModuleHeader + '\n' + domPolyfill + '\n' + safeJsContent;
+const finalJs = (firebaseCdnModuleHeader ? firebaseCdnModuleHeader + '\n' : '') + domPolyfill + '\n' + safeJsContent;
 
 // Schema.org Structured Data
 const schemaJsonLd = JSON.stringify([
@@ -402,6 +405,18 @@ ${schemaJsonLd}
         overflow: hidden;
       }
 
+      /* Brand T swirl zoom-in on hover, swirl zoom-out on hover out */
+      .toolazon-brand-t {
+        display: inline-block;
+        transform-origin: center center;
+        transform: scale(1) rotate(0deg);
+        will-change: transform;
+        transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .group:hover .toolazon-brand-t {
+        transform: scale(1.7) rotate(360deg);
+      }
+
       ${safeCssContent}
     ]]></b:skin>
   </head>
@@ -598,6 +613,17 @@ ${schemaJsonLd}
         max-width: 100%;
         overflow: hidden;
       }
+      /* Brand T swirl zoom-in on hover, swirl zoom-out on hover out */
+      .toolazon-brand-t {
+        display: inline-block;
+        transform-origin: center center;
+        transform: scale(1) rotate(0deg);
+        will-change: transform;
+        transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .group:hover .toolazon-brand-t {
+        transform: scale(1.7) rotate(360deg);
+      }
       ${safeCssContent}
     </style>
   </head>
@@ -654,6 +680,12 @@ fs.writeFileSync(path.join(rootDir, 'toolazon-standalone.html'), standaloneHtml,
 fs.writeFileSync(path.join(publicDir, 'toolazon-blogger.html'), standaloneHtml, 'utf8');
 fs.writeFileSync(path.join(rootDir, 'toolazon-blogger.html'), standaloneHtml, 'utf8');
 
+if (fs.existsSync(distDir)) {
+  fs.writeFileSync(path.join(distDir, 'toolazon-blogger-theme.xml'), bloggerXml, 'utf8');
+  fs.writeFileSync(path.join(distDir, 'toolazon-standalone.html'), standaloneHtml, 'utf8');
+  fs.writeFileSync(path.join(distDir, 'toolazon-blogger.html'), standaloneHtml, 'utf8');
+}
+
 // Also ensure dist/index.html (served when running NODE_ENV=production node server.ts)
 // loads external PDF & Firebase CDN globals before executing ./assets/index.js
 const distHtmlPath = path.join(distDir, 'index.html');
@@ -676,18 +708,20 @@ if (fs.existsSync(distHtmlPath)) {
   if (!distHtml.includes('pdf-lib@1.17.1')) {
     distHtml = distHtml.replace('</head>', `${cdnScriptBlock}\n  </head>`);
   }
-  distHtml = distHtml.replace(
-    /<script[^>]*src="\.\/assets\/index\.js"[^>]*><\/script>/i,
-    `<script type="module">
-      import * as _ToolazonFbApp from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
-      import * as _ToolazonFbAuth from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
-      import * as _ToolazonFbFirestore from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
-      window.ToolazonFirebaseApp = _ToolazonFbApp;
-      window.ToolazonFirebaseAuth = _ToolazonFbAuth;
-      window.ToolazonFirebaseFirestore = _ToolazonFbFirestore;
-      await import('./assets/index.js');
-    </script>`
-  );
+  if (needsFirebaseCdn) {
+    distHtml = distHtml.replace(
+      /<script[^>]*src="\.\/assets\/index\.js"[^>]*><\/script>/i,
+      `<script type="module">
+        import * as _ToolazonFbApp from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
+        import * as _ToolazonFbAuth from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
+        import * as _ToolazonFbFirestore from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
+        window.ToolazonFirebaseApp = _ToolazonFbApp;
+        window.ToolazonFirebaseAuth = _ToolazonFbAuth;
+        window.ToolazonFirebaseFirestore = _ToolazonFbFirestore;
+        await import('./assets/index.js');
+      </script>`
+    );
+  }
   fs.writeFileSync(distHtmlPath, distHtml, 'utf8');
 }
 
