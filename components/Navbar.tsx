@@ -68,6 +68,11 @@ const CategoryList = ({ category, onToolClick, t }: { category: ToolCategory | u
               <span className="text-sm font-medium transition-colors">
                 {t(`tool.${item.id}.title`, item.title)}
               </span>
+              {item.isNew && (
+                <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                  {t('badge.new', 'New')}
+                </span>
+              )}
             </a>
           </li>
         ))}
@@ -124,6 +129,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
     else if (toolId === 'flatten') onNavigate('flatten-pdf');
     else if (toolId === 'resize') onNavigate('resize-pdf');
     else if (toolId === 'bates') onNavigate('bates-numbering');
+    else if (toolId === 'batch-rename') onNavigate('batch-rename');
     else if (toolId === 'deskew') onNavigate('deskew-pdf');
     else if (toolId === 'jpg-pdf') onNavigate('jpg-to-pdf');
     else if (toolId === 'html-pdf') onNavigate('html-to-pdf');
@@ -435,14 +441,19 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
                <div key={cat.title} className="mb-6 px-4">
                  <p className="text-xs font-bold text-brand-600 dark:text-brand-400 mb-2">{t(catMap[cat.title] || cat.title, cat.title)}</p>
                  <div className="pl-3 border-l-2 border-gray-100 dark:border-slate-800 space-y-2">
-                   {cat.items.slice(0, 4).map(item => (
+                   {cat.items.slice(0, 5).map(item => (
                      <a 
                        key={item.id} 
                        href="#" 
                        onClick={(e) => handleToolClick(item.id, e)}
-                       className="block text-sm text-gray-800 dark:text-gray-300 py-1 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
+                       className="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-300 py-1 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
                      >
-                        {t(`tool.${item.id}.title`, item.title)}
+                        <span>{t(`tool.${item.id}.title`, item.title)}</span>
+                        {item.isNew && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                            {t('badge.new', 'New')}
+                          </span>
+                        )}
                      </a>
                    ))}
                  </div>

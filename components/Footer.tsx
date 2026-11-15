@@ -53,6 +53,7 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
            <ul className="space-y-1.5 text-xs text-gray-600 dark:text-gray-400">
              <li><a href="#" onClick={(e) => { e.preventDefault(); onNavigate('header-footer'); }} className="hover:text-brand-600 dark:hover:text-brand-400">{t('tool.page-numbers.title', 'Add PDF Page Numbers')}</a></li>
              <li><a href="#" onClick={(e) => { e.preventDefault(); onNavigate('organize-pdf'); }} className="hover:text-brand-600 dark:hover:text-brand-400">{t('tool.alternate.title', 'Alternate & Mix PDF')}</a></li>
+             <li><a href="#" onClick={(e) => { e.preventDefault(); onNavigate('batch-rename'); }} className="hover:text-brand-600 dark:hover:text-brand-400">{t('tool.batch-rename.title', 'Batch Rename')}</a></li>
              <li><a href="#" onClick={(e) => { e.preventDefault(); onNavigate('bates-numbering'); }} className="hover:text-brand-600 dark:hover:text-brand-400">{t('tool.bates.title', 'Bates Numbering PDF')}</a></li>
              <li><a href="#" onClick={(e) => { e.preventDefault(); onNavigate('compress-pdf'); }} className="hover:text-brand-600 dark:hover:text-brand-400">{t('tool.compress.title', 'Compress PDF')}</a></li>
              <li><a href="#" onClick={(e) => { e.preventDefault(); onNavigate('edit-metadata'); }} className="hover:text-brand-600 dark:hover:text-brand-400">{t('tool.edit-metadata.title', 'Edit PDF Metadata')}</a></li>

@@ -27,6 +27,7 @@ import GrayscalePdf from './components/tools/GrayscalePdf';
 import FlattenPdf from './components/tools/FlattenPdf';
 import ResizePdf from './components/tools/ResizePdf';
 import BatesNumbering from './components/tools/BatesNumbering';
+import BatchRenamePdf from './components/tools/BatchRenamePdf';
 import DeskewPdf from './components/tools/DeskewPdf';
 import JpgToPdf from './components/tools/JpgToPdf';
 import HtmlToPdf from './components/tools/HtmlToPdf';
@@ -123,6 +124,8 @@ const TOOL_ROUTE_MAPPING: Record<string, View> = {
   'flatten-pdf': 'flatten-pdf',
   'resize-pdf': 'resize-pdf',
   'bates-numbering': 'bates-numbering',
+  'batch-rename': 'batch-rename',
+  'batchrename': 'batch-rename',
   'deskew-pdf': 'deskew-pdf',
   'terms': 'terms',
   'privacy': 'privacy',
@@ -341,6 +344,8 @@ const AppContent: React.FC = () => {
           <ResizePdf />
           ) : currentView === 'bates-numbering' ? (
           <BatesNumbering />
+          ) : currentView === 'batch-rename' ? (
+          <BatchRenamePdf />
           ) : currentView === 'deskew-pdf' ? (
           <DeskewPdf />
           ) : currentView === 'jpg-to-pdf' ? (

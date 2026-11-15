@@ -117,6 +117,9 @@ export interface SearchMatch {
   fontFamily: string;
   fontWeight: 'normal' | 'bold';
   fontStyle: 'normal' | 'italic';
+  context?: string;
+  source?: 'pdf' | 'edited' | 'annotation';
+  sourceId?: string;
 }
 
 export interface PdfTextItem {

@@ -52,20 +52,27 @@ const ToolCard: React.FC<ToolCardProps> = ({ item, onClick }) => {
           </h3>
         </div>
 
-        <button
-          type="button"
-          onClick={handleTogglePin}
-          aria-pressed={pinned}
-          aria-label={pinned ? t('favorites.unpin', 'Unpin tool') : t('favorites.pin', 'Pin to top')}
-          title={pinned ? t('favorites.unpin', 'Unpin tool') : t('favorites.pin', 'Pin to top')}
-          className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-            pinned
-              ? 'bg-brand-50 dark:bg-brand-950 border-brand-200 dark:border-brand-800 text-brand-600 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-900'
-              : 'bg-transparent border-transparent text-gray-300 dark:text-slate-600 hover:text-brand-500 dark:hover:text-brand-400 hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-gray-200 dark:hover:border-slate-700'
-          }`}
-        >
-          <Pin className={`w-4 h-4 transition-transform ${pinned ? 'fill-current -rotate-45' : ''}`} />
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {item.isNew && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+              {t('badge.new', 'New')}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleTogglePin}
+            aria-pressed={pinned}
+            aria-label={pinned ? t('favorites.unpin', 'Unpin tool') : t('favorites.pin', 'Pin to top')}
+            title={pinned ? t('favorites.unpin', 'Unpin tool') : t('favorites.pin', 'Pin to top')}
+            className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+              pinned
+                ? 'bg-brand-50 dark:bg-brand-950 border-brand-200 dark:border-brand-800 text-brand-600 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-900'
+                : 'bg-transparent border-transparent text-gray-300 dark:text-slate-600 hover:text-brand-500 dark:hover:text-brand-400 hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-gray-200 dark:hover:border-slate-700'
+            }`}
+          >
+            <Pin className={`w-4 h-4 transition-transform ${pinned ? 'fill-current -rotate-45' : ''}`} />
+          </button>
+        </div>
       </div>
 
       <p className="text-gray-500 dark:text-gray-400 text-sm leading-relaxed flex-grow">

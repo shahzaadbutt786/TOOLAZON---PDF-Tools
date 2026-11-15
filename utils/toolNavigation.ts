@@ -25,6 +25,7 @@ export const TOOL_VIEWS: ReadonlySet<View> = new Set<View>([
   'flatten-pdf',
   'resize-pdf',
   'bates-numbering',
+  'batch-rename',
   'deskew-pdf',
   'jpg-to-pdf',
   'html-to-pdf',
@@ -58,6 +59,7 @@ export function getViewForToolId(toolId: string): View {
   if (toolId === 'flatten') return 'flatten-pdf';
   if (toolId === 'resize') return 'resize-pdf';
   if (toolId === 'bates') return 'bates-numbering';
+  if (toolId === 'batch-rename') return 'batch-rename';
   if (toolId === 'deskew') return 'deskew-pdf';
   if (toolId === 'jpg-pdf') return 'jpg-to-pdf';
   if (toolId === 'html-pdf') return 'html-to-pdf';
@@ -96,6 +98,7 @@ const CANONICAL_ID_BY_VIEW: Partial<Record<View, string>> = {
   'flatten-pdf': 'flatten',
   'resize-pdf': 'resize',
   'bates-numbering': 'bates',
+  'batch-rename': 'batch-rename',
   'deskew-pdf': 'deskew',
   'jpg-to-pdf': 'jpg-pdf',
   'html-to-pdf': 'html-pdf',

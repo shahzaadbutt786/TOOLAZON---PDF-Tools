@@ -294,6 +294,11 @@ const en: Translations = {
   'tool.html-pdf.title': 'HTML To PDF',
   'tool.html-pdf.desc': 'Convert web pages or HTML files to PDF documents',
 
+  'badge.new': 'New',
+
+  'tool.batch-rename.title': 'Batch Rename',
+  'tool.batch-rename.desc': 'Rename multiple PDF files at once with prefix, suffix, and sequential numbering',
+
   'tool.bates.title': 'Bates Numbering',
   'tool.bates.desc': 'Bates stamp multiple files at once',
 

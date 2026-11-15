@@ -4,7 +4,7 @@ import {
   Files, ArrowRightLeft, Image, FileInput, Lock, Unlock, Stamp, Globe, 
   Settings, Camera, Type, Link, RefreshCw, LayoutTemplate, Printer, 
   Move, RotateCw, Wand2, FileSearch, HardDrive, Monitor, ShieldCheck,
-  FileCheck, FileCode, Wrench, Hash, FileSpreadsheet, LockOpen
+  FileCheck, FileCode, Wrench, Hash, FileSpreadsheet, LockOpen, ListOrdered
 } from 'lucide-react';
 import { ToolCategory, Guide } from './types';
 
@@ -140,6 +140,7 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
   {
     title: "OTHERS",
     items: [
+      { id: 'batch-rename', title: 'Batch Rename', description: 'Rename multiple PDF files at once with prefix, suffix, and sequential numbering', icon: ListOrdered, color: 'text-violet-600', isNew: true },
       { id: 'bates', title: 'Bates Numbering', description: 'Bates stamp multiple files at once', icon: Hash, color: 'text-gray-600' },
       { id: 'resize', title: 'Resize', description: 'Add page margins and padding, Change PDF page size', icon: Move, color: 'text-indigo-500' },
       { id: 'repair', title: 'Repair', description: 'Recover data from a corrupted or damaged PDF document', icon: Wrench, color: 'text-red-400' },

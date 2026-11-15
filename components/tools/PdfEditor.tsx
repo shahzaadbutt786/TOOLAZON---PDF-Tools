@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
-  FileUp, ChevronDown, Check, Loader2, Type, Link as LinkIcon, Image as ImageIcon,
+  FileUp, ChevronDown, ChevronUp, Check, Loader2, Type, Link as LinkIcon, Image as ImageIcon,
   PenTool, Eraser, Undo, Redo, Trash2, RotateCw, RotateCcw, PlusCircle,
   Download, RefreshCw, X, Square, Circle, Minus, Save, Bold, Italic,
   ZoomIn, ZoomOut, Highlighter, MousePointer2, CheckSquare, Move, Copy, Palette,
@@ -1325,8 +1325,8 @@ const AnnotationItem: React.FC<{
     );
   }
 
-  // --- SVG PATHS (Pen, Highlight, Line) ---
-  if (ann.type === 'path' || ann.type === 'highlight' || ann.type === 'line') {
+  // --- SVG PATHS (Pen, Freehand Highlight, Line) ---
+  if (ann.type === 'path' || (ann.type === 'highlight' && ann.points && ann.points.length >= 2) || ann.type === 'line') {
     if (!ann.points || ann.points.length < 2) return null;
     const pathData = `M ${ann.points.map((p) => `${p.x * scale} ${p.y * scale}`).join(' L ')}`;
     const minX = Math.min(...ann.points.map((p) => p.x));
@@ -1444,6 +1444,13 @@ const AnnotationItem: React.FC<{
         <div
           className="w-full h-full border border-slate-200/80"
           style={{ backgroundColor: ann.color || '#ffffff' }}
+        />
+      )}
+
+      {ann.type === 'highlight' && !ann.points && (
+        <div
+          className="w-full h-full rounded-[2px]"
+          style={{ backgroundColor: ann.color || '#facc15', opacity: 0.38 }}
         />
       )}
 
@@ -1885,22 +1892,29 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
         })}
 
       {/* Search highlights */}
-      {pageMatches.map((match) => (
-        <div
-          key={match.id}
-          style={{
-            position: 'absolute',
-            left: match.x * page.scale,
-            top: match.y * page.scale,
-            width: match.width * page.scale,
-            height: match.height * page.scale,
-            backgroundColor: currentMatchId === match.id ? 'rgba(249, 115, 22, 0.45)' : 'rgba(250, 204, 21, 0.35)',
-            border: currentMatchId === match.id ? '2px solid #ea580c' : 'none',
-            zIndex: 30,
-            pointerEvents: 'none',
-          }}
-        />
-      ))}
+      {pageMatches.map((match) => {
+        const isCurrent = currentMatchId === match.id;
+        return (
+          <div
+            key={match.id}
+            id={`search-match-${match.id}`}
+            style={{
+              position: 'absolute',
+              left: match.x * page.scale,
+              top: match.y * page.scale,
+              width: match.width * page.scale,
+              height: match.height * page.scale,
+              backgroundColor: isCurrent ? 'rgba(249, 115, 22, 0.5)' : 'rgba(250, 204, 21, 0.38)',
+              border: isCurrent ? '2px solid #ea580c' : '1px solid rgba(217, 119, 6, 0.55)',
+              borderRadius: '2px',
+              boxShadow: isCurrent ? '0 0 0 2px rgba(249, 115, 22, 0.25)' : 'none',
+              zIndex: isCurrent ? 32 : 30,
+              pointerEvents: 'none',
+              transition: 'background-color 150ms ease, border-color 150ms ease',
+            }}
+          />
+        );
+      })}
 
       {/* Active edited PDF text items */}
       {Object.values(page.textChanges).map((change: TextChange) => (
@@ -2103,8 +2117,12 @@ const PdfEditor: React.FC = () => {
   const [searchResults, setSearchResults] = useState<SearchMatch[]>([]);
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
   const [matchCase, setMatchCase] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
+  const [highlightMatchColor, setHighlightMatchColor] = useState('#facc15');
+  const [highlightAllNotice, setHighlightAllNotice] = useState<string | null>(null);
+  const [showReplaceControls, setShowReplaceControls] = useState(false);
 
   const [selectedPageIdx, setSelectedPageIdx] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -2116,6 +2134,9 @@ const PdfEditor: React.FC = () => {
   const [panStart, setPanStart] = useState({ x: 0, y: 0, scrollLeft: 0, scrollTop: 0 });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchResultsRef = useRef<SearchMatch[]>(searchResults);
+  searchResultsRef.current = searchResults;
 
   const [isDrawing, setIsDrawing] = useState(false);
   const [currentPath, setCurrentPath] = useState<{ x: number; y: number }[]>([]);
@@ -2187,11 +2208,22 @@ const PdfEditor: React.FC = () => {
     setSelectedId(null);
   }, [selectedPageIdx, selectedId, pages, updatePages]);
 
-  // Global keyboard shortcuts (Undo, Redo, Delete, Escape) & dropdown close
+  // Global keyboard shortcuts (Ctrl+F, Undo, Redo, Delete, Escape) & dropdown close
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const activeTag = document.activeElement?.tagName;
       const inInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && step === 'editor') {
+        e.preventDefault();
+        setIsSearchOpen(true);
+        setOpenDropdown(null);
+        setTimeout(() => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        }, 20);
+        return;
+      }
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !inInput) {
         e.preventDefault();
@@ -2211,6 +2243,10 @@ const PdfEditor: React.FC = () => {
       }
       if (e.key === 'Escape') {
         setOpenDropdown(null);
+        if (isSearchOpen && document.activeElement === searchInputRef.current) {
+          setIsSearchOpen(false);
+          return;
+        }
         if (!inInput) {
           setSelectedId(null);
           setPendingSignature(null);
@@ -2225,77 +2261,290 @@ const PdfEditor: React.FC = () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('click', onWindowClick);
     };
-  }, [undo, redo, deleteSelected, selectedId]);
+  }, [undo, redo, deleteSelected, selectedId, step, isSearchOpen]);
 
-  const performSearch = async () => {
-    if (!file || !findText) return;
-    setSearchLoading(true);
+  const jumpToMatch = useCallback((idx: number, resultsList?: SearchMatch[]) => {
+    const list = resultsList ?? searchResultsRef.current;
+    if (list.length === 0) return;
+    const wrapped = ((idx % list.length) + list.length) % list.length;
+    setCurrentMatchIndex(wrapped);
+    const match = list[wrapped];
+    if (!match) return;
+    setSelectedPageIdx(match.pageIndex);
+    setTimeout(() => {
+      const matchEl = document.getElementById(`search-match-${match.id}`);
+      if (matchEl) {
+        matchEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      } else {
+        document.getElementById(`page-${match.pageIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 20);
+  }, []);
+
+  const clearSearch = useCallback(() => {
+    setFindText('');
     setSearchResults([]);
-    setErrorBanner(null);
+    setCurrentMatchIndex(0);
+    setHasSearched(false);
+    setHighlightAllNotice(null);
+  }, []);
 
-    try {
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
-      const matches: SearchMatch[] = [];
+  const performSearch = useCallback(
+    async (scrollOnFirst = true) => {
+      if (!file || !findText) {
+        setSearchResults([]);
+        setHasSearched(false);
+        return;
+      }
+      setSearchLoading(true);
+      setHighlightAllNotice(null);
+      setErrorBanner(null);
 
-      const pattern = wholeWord ? `\\b${escapeRegExp(findText)}\\b` : escapeRegExp(findText);
-      const regex = new RegExp(pattern, matchCase ? 'g' : 'gi');
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+        const matches: SearchMatch[] = [];
 
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
-        const vp = page.getViewport({ scale: 1 });
-        const textContent = await page.getTextContent();
+        const pattern = wholeWord ? `\\b${escapeRegExp(findText)}\\b` : escapeRegExp(findText);
+        const regex = new RegExp(pattern, matchCase ? 'g' : 'gi');
+        const activePages = pagesRef.current;
 
-        (textContent.items as any[]).forEach((item) => {
-          if (!item || typeof item.str !== 'string' || !item.str.length) return;
-          const text = item.str;
-          regex.lastIndex = 0;
-          let match;
-          const styleEntry = textContent.styles?.[item.fontName];
-          const fontInfo = detectPdfFontStyle(item.fontName || '', styleEntry, page.commonObjs);
+        const buildContextSnippet = (text: string, idx: number, len: number) => {
+          const start = Math.max(0, idx - 18);
+          const end = Math.min(text.length, idx + len + 18);
+          const prefix = start > 0 ? '...' : '';
+          const suffix = end < text.length ? '...' : '';
+          return `${prefix}${text.slice(start, end).replace(/\s+/g, ' ').trim()}${suffix}`;
+        };
 
-          while ((match = regex.exec(text)) !== null) {
-            const tx = pdfjs.Util.transform(vp.transform, item.transform);
-            const fontSize = Math.hypot(tx[2], tx[3]) || Math.hypot(tx[0], tx[1]) || 12;
-            const charWidth = (item.width || 0) / text.length;
-            const matchX = tx[4] + match.index * charWidth;
-            const actualMatchWidth = Math.max(4, charWidth * match[0].length);
-            const appY = tx[5] - fontSize * 0.9;
+        for (let pageIdx = 0; pageIdx < activePages.length; pageIdx++) {
+          const pState = activePages[pageIdx];
+          const editedRegions = Object.values(pState.textChanges || {}) as TextChange[];
 
-            matches.push({
-              id: uid(),
-              pageIndex: i - 1,
-              text: match[0],
-              x: matchX,
-              y: appY,
-              width: actualMatchWidth,
-              height: fontSize,
-              fontSize,
-              color: '#000000',
-              bgColor: '#ffffff',
-              fontFamily: fontInfo.fontFamily,
-              fontWeight: fontInfo.fontWeight,
-              fontStyle: fontInfo.fontStyle,
+          // 1. Original PDF text layer (respecting page rotation and masked/edited items)
+          if (!pState.isInserted && pState.index >= 0 && pState.index < pdf.numPages) {
+            const page = await pdf.getPage(pState.index + 1);
+            const vp = page.getViewport({ scale: 1, rotation: pState.rotation || 0 });
+            const textContent = await page.getTextContent();
+
+            (textContent.items as any[]).forEach((item) => {
+              if (!item || typeof item.str !== 'string' || !item.str.length) return;
+              const tx = pdfjs.Util.transform(vp.transform, item.transform);
+              const fontSize = Math.hypot(tx[2], tx[3]) || Math.hypot(tx[0], tx[1]) || 12;
+              const baseX = tx[4];
+              const baseY = tx[5];
+
+              // Skip original PDF text run if replaced or removed in page.textChanges
+              const isOverridden = editedRegions.some(
+                (tc) =>
+                  !tc.isNew &&
+                  Math.abs(tc.origViewportX - baseX) < 12 &&
+                  Math.abs(tc.origViewportY - baseY) < 12
+              );
+              if (isOverridden) return;
+
+              const text = item.str;
+              regex.lastIndex = 0;
+              let match: RegExpExecArray | null;
+              const styleEntry = textContent.styles?.[item.fontName];
+              const fontInfo = detectPdfFontStyle(item.fontName || '', styleEntry, page.commonObjs);
+
+              while ((match = regex.exec(text)) !== null) {
+                const charWidth = text.length > 0 ? (item.width || text.length * fontSize * 0.5) / text.length : fontSize * 0.5;
+                const matchX = baseX + match.index * charWidth;
+                const actualMatchWidth = Math.max(4, charWidth * match[0].length);
+                const appY = baseY - fontSize * 0.92;
+
+                matches.push({
+                  id: uid(),
+                  pageIndex: pageIdx,
+                  text: match[0],
+                  x: matchX,
+                  y: appY,
+                  width: actualMatchWidth,
+                  height: Math.max(8, fontSize * 1.15),
+                  fontSize,
+                  color: '#000000',
+                  bgColor: '#ffffff',
+                  fontFamily: fontInfo.fontFamily,
+                  fontWeight: fontInfo.fontWeight,
+                  fontStyle: fontInfo.fontStyle,
+                  context: buildContextSnippet(text, match.index, match[0].length),
+                  source: 'pdf',
+                });
+              }
             });
           }
-        });
-      }
 
-      setSearchResults(matches);
-      setCurrentMatchIndex(0);
-      if (matches.length > 0) {
-        setSelectedPageIdx(matches[0].pageIndex);
-        document.getElementById(`page-${matches[0].pageIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          // 2. Edited or newly typed PDF text blocks
+          editedRegions.forEach((tc) => {
+            if (!tc.newText) return;
+            const lines = tc.newText.split('\n');
+            const lineH = tc.fontSize * 1.18;
+            lines.forEach((line, lineIdx) => {
+              regex.lastIndex = 0;
+              let match: RegExpExecArray | null;
+              while ((match = regex.exec(line)) !== null) {
+                const charW = tc.fontSize * 0.52;
+                const matchX = tc.viewportX + match.index * charW;
+                const matchY = tc.viewportY - tc.fontSize * 0.92 + lineIdx * lineH;
+                matches.push({
+                  id: uid(),
+                  pageIndex: pageIdx,
+                  text: match[0],
+                  x: matchX,
+                  y: matchY,
+                  width: Math.max(6, match[0].length * charW),
+                  height: Math.max(8, tc.fontSize * 1.15),
+                  fontSize: tc.fontSize,
+                  color: tc.color || '#000000',
+                  bgColor: tc.bgColor || '#ffffff',
+                  fontFamily: tc.fontFamily || 'Helvetica',
+                  fontWeight: tc.fontWeight || 'normal',
+                  fontStyle: tc.fontStyle || 'normal',
+                  context: buildContextSnippet(line, match.index, match[0].length),
+                  source: 'edited',
+                  sourceId: tc.id,
+                });
+              }
+            });
+          });
+
+          // 3. Text annotations added via Text tool
+          (pState.annotations || []).forEach((ann) => {
+            if (ann.type !== 'text' || !ann.content) return;
+            const size = ann.fontSize || 16;
+            const lines = ann.content.split('\n');
+            const lineH = size * 1.25;
+            lines.forEach((line, lineIdx) => {
+              regex.lastIndex = 0;
+              let match: RegExpExecArray | null;
+              while ((match = regex.exec(line)) !== null) {
+                const charW = size * 0.52;
+                matches.push({
+                  id: uid(),
+                  pageIndex: pageIdx,
+                  text: match[0],
+                  x: ann.x + match.index * charW,
+                  y: ann.y + lineIdx * lineH,
+                  width: Math.max(6, match[0].length * charW),
+                  height: Math.max(8, size * 1.18),
+                  fontSize: size,
+                  color: ann.color || '#000000',
+                  bgColor: '#ffffff',
+                  fontFamily: ann.fontFamily || 'Helvetica',
+                  fontWeight: ann.fontWeight || 'normal',
+                  fontStyle: ann.fontStyle || 'normal',
+                  context: buildContextSnippet(line, match.index, match[0].length),
+                  source: 'annotation',
+                  sourceId: ann.id,
+                });
+              }
+            });
+          });
+        }
+
+        setSearchResults(matches);
+        setHasSearched(true);
+        setCurrentMatchIndex(0);
+        if (matches.length > 0 && scrollOnFirst) {
+          jumpToMatch(0, matches);
+        }
+      } catch (e) {
+        console.error(e);
+        setErrorBanner('Search failed on this document.');
+      } finally {
+        setSearchLoading(false);
       }
-    } catch (e) {
-      console.error(e);
-      setErrorBanner('Search failed on this document.');
-    } finally {
-      setSearchLoading(false);
+    },
+    [file, findText, wholeWord, matchCase, jumpToMatch]
+  );
+
+  // Live search as user types or toggles Match Case / Whole Words while panel is open
+  useEffect(() => {
+    if (!isSearchOpen || step !== 'editor') return;
+    if (!findText) {
+      setSearchResults([]);
+      setHasSearched(false);
+      setCurrentMatchIndex(0);
+      setHighlightAllNotice(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      performSearch(false);
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [findText, matchCase, wholeWord, isSearchOpen, step, performSearch]);
+
+  const highlightAllMatches = () => {
+    if (searchResults.length === 0) return;
+    const newPages: PageState[] = JSON.parse(JSON.stringify(pagesRef.current));
+    let addedCount = 0;
+
+    searchResults.forEach((m) => {
+      const targetPage = newPages[m.pageIndex];
+      if (!targetPage) return;
+      const hx = Math.max(0, m.x - 1);
+      const hy = Math.max(0, m.y - 1);
+      const hw = m.width + 2;
+      const hh = Math.max(8, m.height);
+
+      const alreadyHighlighted = targetPage.annotations.some(
+        (ann) =>
+          ann.type === 'highlight' &&
+          !ann.points &&
+          Math.abs(ann.x - hx) < 2 &&
+          Math.abs(ann.y - hy) < 2 &&
+          Math.abs((ann.width || 0) - hw) < 3
+      );
+      if (alreadyHighlighted) return;
+
+      targetPage.annotations.push({
+        id: uid(),
+        type: 'highlight',
+        x: hx,
+        y: hy,
+        width: hw,
+        height: hh,
+        color: highlightMatchColor,
+      });
+      addedCount++;
+    });
+
+    if (addedCount > 0) {
+      updatePages(newPages, true);
+      setHighlightAllNotice(
+        `Added ${addedCount} permanent ${addedCount === 1 ? 'highlight' : 'highlights'} to the PDF.`
+      );
+    } else {
+      setHighlightAllNotice('All found occurrences are already highlighted.');
     }
   };
 
   const replaceMatch = (match: SearchMatch, targetPages: PageState[]) => {
+    const targetPage = targetPages[match.pageIndex];
+    if (!targetPage) return;
+
+    if (match.source === 'edited' && match.sourceId && targetPage.textChanges[match.sourceId]) {
+      const tc = targetPage.textChanges[match.sourceId];
+      targetPage.textChanges[match.sourceId] = {
+        ...tc,
+        newText: tc.newText.replace(match.text, replaceText),
+      };
+      return;
+    }
+
+    if (match.source === 'annotation' && match.sourceId) {
+      const annIdx = targetPage.annotations.findIndex((a) => a.id === match.sourceId);
+      if (annIdx >= 0 && targetPage.annotations[annIdx].content) {
+        targetPage.annotations[annIdx] = {
+          ...targetPage.annotations[annIdx],
+          content: targetPage.annotations[annIdx].content!.replace(match.text, replaceText),
+        };
+      }
+      return;
+    }
+
     const whiteoutAnn: Annotation = {
       id: uid(),
       type: 'whiteout',
@@ -2317,7 +2566,7 @@ const PdfEditor: React.FC = () => {
       fontWeight: match.fontWeight || 'normal',
       fontStyle: match.fontStyle || 'normal',
     };
-    targetPages[match.pageIndex].annotations.push(whiteoutAnn, textAnn);
+    targetPage.annotations.push(whiteoutAnn, textAnn);
   };
 
   const performReplace = () => {
@@ -2342,6 +2591,7 @@ const PdfEditor: React.FC = () => {
     updatePages(newPages);
     setSearchResults([]);
     setCurrentMatchIndex(0);
+    setHasSearched(false);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2355,6 +2605,7 @@ const PdfEditor: React.FC = () => {
   const loadPdf = async (pdfFile: File) => {
     setLoading(true);
     setErrorBanner(null);
+    clearSearch();
     setStep('editor');
     try {
       const arrayBuffer = await pdfFile.arrayBuffer();
@@ -2910,6 +3161,15 @@ const PdfEditor: React.FC = () => {
               height: h,
               rotate: degrees(ann.rotation || 0),
             });
+          } else if (ann.type === 'highlight' && !ann.points) {
+            pdfPage.drawRectangle({
+              x: ann.x,
+              y: height - ann.y - (ann.height || 14),
+              width: ann.width || 40,
+              height: ann.height || 14,
+              color: annColor,
+              opacity: 0.35,
+            });
           } else if ((ann.type === 'path' || ann.type === 'highlight') && ann.points && ann.points.length > 1) {
             for (let j = 0; j < ann.points.length - 1; j++) {
               pdfPage.drawLine({
@@ -3311,10 +3571,22 @@ const PdfEditor: React.FC = () => {
 
         <ToolbarButton
           icon={Search}
-          label="Find"
+          label="Search"
           active={isSearchOpen}
-          onClick={() => { setIsSearchOpen((p) => !p); setOpenDropdown(null); }}
-          tooltip="Find and replace text"
+          onClick={() => {
+            setIsSearchOpen((prev) => {
+              const next = !prev;
+              if (next) {
+                setTimeout(() => {
+                  searchInputRef.current?.focus();
+                  searchInputRef.current?.select();
+                }, 20);
+              }
+              return next;
+            });
+            setOpenDropdown(null);
+          }}
+          tooltip="Search and highlight text (Ctrl+F)"
         />
 
         <div className="flex-1 min-w-[16px]" />
@@ -3573,98 +3845,251 @@ const PdfEditor: React.FC = () => {
 
   const renderSearchPanel = () => {
     if (!isSearchOpen) return null;
+    const matchedPageCount = new Set(searchResults.map((m) => m.pageIndex)).size;
+    const highlightSwatches = ['#facc15', '#4ade80', '#38bdf8', '#f472b6'];
+
     return (
-      <div className="fixed top-[135px] right-6 z-50 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 rounded-2xl p-5 w-80 animate-in slide-in-from-top-2">
-        <div className="flex justify-between items-center mb-4">
-          <h3 className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2 text-sm">
-            <Search className="w-4 h-4 text-brand-500" /> Find & Replace
-          </h3>
+      <div className="fixed top-[135px] right-4 sm:right-6 z-50 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 rounded-2xl p-4 w-[calc(100vw-2rem)] max-w-sm animate-in slide-in-from-top-2">
+        <div className="flex justify-between items-center mb-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <Search className="w-4 h-4 text-brand-500 shrink-0" />
+            <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm truncate">
+              Search &amp; Highlight
+            </h3>
+            {hasSearched && (
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                · {searchResults.length}{' '}
+                {searchResults.length === 1 ? 'match' : 'matches'}
+                {matchedPageCount > 0 ? ` (${matchedPageCount}p)` : ''}
+              </span>
+            )}
+          </div>
           <button
+            type="button"
             onClick={() => setIsSearchOpen(false)}
-            className="text-slate-400 hover:text-slate-600 p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+            aria-label="Close search"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
+
         <div className="space-y-3">
-          <input
-            type="text"
-            placeholder="Find text..."
-            className="w-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl px-3.5 py-2 text-sm focus:border-brand-500 outline-none"
-            value={findText}
-            onChange={(e) => setFindText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && performSearch()}
-          />
-          <div className="flex items-center gap-4">
-            <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
-              <input type="checkbox" checked={matchCase} onChange={(e) => setMatchCase(e.target.checked)} className="rounded text-brand-600" /> Match case
-            </label>
-            <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
-              <input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} className="rounded text-brand-600" /> Whole words
-            </label>
-          </div>
-          <input
-            type="text"
-            placeholder="Replace with..."
-            className="w-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl px-3.5 py-2 text-sm focus:border-brand-500 outline-none"
-            value={replaceText}
-            onChange={(e) => setReplaceText(e.target.value)}
-          />
-          <div className="flex items-center justify-between pt-1">
-            <button
-              onClick={performSearch}
-              disabled={searchLoading}
-              className="bg-brand-500 hover:bg-brand-600 text-white px-5 py-2 rounded-xl text-sm font-bold disabled:opacity-50 flex items-center"
-            >
-              {searchLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />} Find
-            </button>
-            {searchResults.length > 0 && (
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 rounded-lg">
-                <button
-                  onClick={() => {
-                    const idx = Math.max(0, currentMatchIndex - 1);
-                    setCurrentMatchIndex(idx);
-                    const m = searchResults[idx];
-                    if (m) {
-                      setSelectedPageIdx(m.pageIndex);
-                      document.getElementById(`page-${m.pageIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          {/* Keyword Input + Match Navigation */}
+          <div className="flex items-center gap-1.5">
+            <div className="relative flex-1">
+              <input
+                ref={searchInputRef}
+                type="text"
+                placeholder="Search keyword in PDF..."
+                className="w-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl pl-3.5 pr-8 py-2 text-sm focus:border-brand-500 outline-none"
+                value={findText}
+                onChange={(e) => setFindText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (searchResults.length > 0) {
+                      jumpToMatch(e.shiftKey ? currentMatchIndex - 1 : currentMatchIndex + 1);
+                    } else {
+                      performSearch(true);
                     }
-                  }}
+                  }
+                }}
+              />
+              {findText && (
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
+                  title="Clear search"
+                  aria-label="Clear search"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
-                <span>{currentMatchIndex + 1} / {searchResults.length}</span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => performSearch(true)}
+              disabled={searchLoading || !findText}
+              className="bg-brand-500 hover:bg-brand-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold disabled:opacity-45 flex items-center shrink-0 whitespace-nowrap"
+            >
+              {searchLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Find'}
+            </button>
+          </div>
+
+          {/* Search Options + Stepper */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={matchCase}
+                  onChange={(e) => setMatchCase(e.target.checked)}
+                  className="rounded text-brand-600"
+                />
+                <span>Match case</span>
+              </label>
+              <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={wholeWord}
+                  onChange={(e) => setWholeWord(e.target.checked)}
+                  className="rounded text-brand-600"
+                />
+                <span>Whole word</span>
+              </label>
+            </div>
+
+            {searchResults.length > 0 && (
+              <div className="flex items-center gap-1 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-lg tabular-nums shrink-0">
                 <button
-                  onClick={() => {
-                    const idx = Math.min(searchResults.length - 1, currentMatchIndex + 1);
-                    setCurrentMatchIndex(idx);
-                    const m = searchResults[idx];
-                    if (m) {
-                      setSelectedPageIdx(m.pageIndex);
-                      document.getElementById(`page-${m.pageIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }
-                  }}
+                  type="button"
+                  onClick={() => jumpToMatch(currentMatchIndex - 1)}
+                  className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
+                  title="Previous occurrence (Shift+Enter)"
+                  aria-label="Previous occurrence"
                 >
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ChevronUp className="w-3.5 h-3.5" />
+                </button>
+                <span className="px-1">
+                  {currentMatchIndex + 1} / {searchResults.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => jumpToMatch(currentMatchIndex + 1)}
+                  className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
+                  title="Next occurrence (Enter)"
+                  aria-label="Next occurrence"
+                >
+                  <ChevronDown className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
           </div>
-          <div className="flex gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+
+          {/* Empty search result message */}
+          {hasSearched && !searchLoading && findText && searchResults.length === 0 && (
+            <div className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-center">
+              No occurrences of &ldquo;{findText}&rdquo; found in this PDF.
+            </div>
+          )}
+
+          {/* Highlight All Occurrences in PDF */}
+          {searchResults.length > 0 && (
+            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Color:
+                  </span>
+                  {highlightSwatches.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setHighlightMatchColor(c)}
+                      className={`w-5 h-5 rounded-full border-2 transition-transform ${
+                        highlightMatchColor === c
+                          ? 'border-slate-900 dark:border-white scale-110'
+                          : 'border-slate-300 dark:border-slate-600'
+                      }`}
+                      style={{ backgroundColor: c }}
+                      title={`Highlight color ${c}`}
+                      aria-label={`Highlight color ${c}`}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={highlightAllMatches}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-100 dark:bg-amber-950/70 hover:bg-amber-200 dark:hover:bg-amber-900/70 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs font-bold transition-colors whitespace-nowrap shrink-0"
+                  title="Add permanent highlighter annotations to every found occurrence"
+                >
+                  <Highlighter className="w-3.5 h-3.5" />
+                  <span>Highlight All ({searchResults.length})</span>
+                </button>
+              </div>
+
+              {highlightAllNotice && (
+                <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>{highlightAllNotice}</span>
+                </div>
+              )}
+
+              {/* Clickable Match List */}
+              <div className="max-h-40 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl divide-y divide-slate-100 dark:divide-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+                {searchResults.map((match, idx) => {
+                  const isActive = idx === currentMatchIndex;
+                  return (
+                    <button
+                      key={match.id}
+                      type="button"
+                      onClick={() => jumpToMatch(idx)}
+                      className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors ${
+                        isActive
+                          ? 'bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 font-semibold'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <span className="truncate flex-1" data-no-translate="true">
+                        {match.context || match.text}
+                      </span>
+                      <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
+                        p.{match.pageIndex + 1}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Optional Replace Controls */}
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
-              onClick={performReplace}
-              disabled={searchResults.length === 0}
-              className="flex-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-2 rounded-xl text-xs font-bold disabled:opacity-40"
+              type="button"
+              onClick={() => setShowReplaceControls((p) => !p)}
+              className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1"
             >
-              Replace
+              {showReplaceControls ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+              <span>Find &amp; Replace options</span>
             </button>
-            <button
-              onClick={performReplaceAll}
-              disabled={searchResults.length === 0}
-              className="flex-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-2 rounded-xl text-xs font-bold disabled:opacity-40"
-            >
-              Replace All
-            </button>
+
+            {showReplaceControls && (
+              <div className="mt-2.5 space-y-2">
+                <input
+                  type="text"
+                  placeholder="Replace with..."
+                  className="w-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl px-3 py-1.5 text-xs focus:border-brand-500 outline-none"
+                  value={replaceText}
+                  onChange={(e) => setReplaceText(e.target.value)}
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={performReplace}
+                    disabled={searchResults.length === 0}
+                    className="flex-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-40"
+                  >
+                    Replace
+                  </button>
+                  <button
+                    type="button"
+                    onClick={performReplaceAll}
+                    disabled={searchResults.length === 0}
+                    className="flex-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-40"
+                  >
+                    Replace All
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

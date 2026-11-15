@@ -262,9 +262,16 @@ const Hero: React.FC<HeroProps> = ({
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-sm text-gray-800 dark:text-white truncate">
-                                {title}
-                              </span>
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="font-bold text-sm text-gray-800 dark:text-white truncate">
+                                  {title}
+                                </span>
+                                {entry.item.isNew && (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0 whitespace-nowrap">
+                                    {t('badge.new', 'New')}
+                                  </span>
+                                )}
+                              </div>
                               <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 shrink-0">
                                 {categoryLabel}
                               </span>
