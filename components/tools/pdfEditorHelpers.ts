@@ -1,0 +1,798 @@
+import { PDFDocument, PDFName, PDFString, StandardFonts, PDFFont, rgb } from 'pdf-lib';
+
+export type ToolType =
+  | 'cursor'
+  | 'hand'
+  | 'text'
+  | 'link'
+  | 'image'
+  | 'whiteout'
+  | 'annotate-pen'
+  | 'annotate-highlight'
+  | 'shape-rect'
+  | 'shape-circle'
+  | 'shape-line'
+  | 'form-check'
+  | 'form-cross'
+  | 'form-dot'
+  | 'sign'
+  | 'search';
+
+export interface Annotation {
+  id: string;
+  type:
+    | 'text'
+    | 'image'
+    | 'whiteout'
+    | 'path'
+    | 'highlight'
+    | 'link'
+    | 'rect'
+    | 'circle'
+    | 'line'
+    | 'form-check'
+    | 'form-cross'
+    | 'form-dot';
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+  rotation?: number;
+  content?: string;
+  url?: string;
+  dataUrl?: string;
+  points?: { x: number; y: number }[];
+  color?: string;
+  fillColor?: string;
+  fontSize?: number;
+  fontFamily?: string;
+  fontWeight?: 'normal' | 'bold';
+  fontStyle?: 'normal' | 'italic';
+  textDecoration?: 'none' | 'underline';
+  textAlign?: 'left' | 'center' | 'right';
+  boxWidth?: number;
+  strokeWidth?: number;
+  isNew?: boolean;
+}
+
+export interface TextChange {
+  id: string;
+  originalText: string;
+  newText: string;
+  // Original PDF stream coords (for masking the old text)
+  origX: number;
+  origY: number;
+  origWidth: number;
+  origHeight: number;
+  // Current PDF coords (same as orig unless dragged)
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  // Viewport coords in unscaled page points (top-left origin)
+  viewportX: number;
+  viewportY: number; // baseline Y in unscaled top-left coords
+  origViewportX: number;
+  origViewportY: number;
+  // Styling (live)
+  fontSize: number;
+  fontFamily: string;
+  fontWeight: 'normal' | 'bold';
+  fontStyle: 'normal' | 'italic';
+  color: string;
+  bgColor: string;
+  textDecoration: 'none' | 'underline';
+  textAlign?: 'left' | 'center' | 'right';
+  boxWidth?: number;
+  // Original detected styling (for change comparison)
+  origFontSize: number;
+  origFontFamily: string;
+  origFontWeight: 'normal' | 'bold';
+  origFontStyle: 'normal' | 'italic';
+  origColor: string;
+  transform: number[];
+  isNew?: boolean;
+}
+
+export interface PageState {
+  index: number;
+  rotation: number;
+  scale: number;
+  annotations: Annotation[];
+  textChanges: Record<string, TextChange>;
+  isInserted?: boolean;
+}
+
+export interface SearchMatch {
+  id: string;
+  pageIndex: number;
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fontSize: number;
+  color: string;
+  bgColor: string;
+  fontFamily: string;
+  fontWeight: 'normal' | 'bold';
+  fontStyle: 'normal' | 'italic';
+}
+
+export interface PdfTextItem {
+  id: string;
+  str: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  viewportX: number;
+  viewportY: number;
+  fontName: string;
+  fontFamily: string;
+  fontWeight: 'normal' | 'bold';
+  fontStyle: 'normal' | 'italic';
+  color: string;
+  bgColor: string;
+  transform: number[];
+}
+
+export interface SavedSignature {
+  id: string;
+  dataUrl: string;
+  label: string;
+}
+
+export const hexToRgb = (hex?: string) => {
+  if (!hex || hex === 'transparent') return rgb(0, 0, 0);
+  const clean = hex.replace('#', '');
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16) / 255;
+    const g = parseInt(clean[1] + clean[1], 16) / 255;
+    const b = parseInt(clean[2] + clean[2], 16) / 255;
+    return rgb(r, g, b);
+  }
+  if (clean.length < 6) return rgb(0, 0, 0);
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  return rgb(
+    Number.isNaN(r) ? 0 : r,
+    Number.isNaN(g) ? 0 : g,
+    Number.isNaN(b) ? 0 : b
+  );
+};
+
+export const escapeRegExp = (str: string) => {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+};
+
+const toHexByte = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+export const rgbToHex = (r: number, g: number, b: number) => `#${toHexByte(r)}${toHexByte(g)}${toHexByte(b)}`;
+
+/**
+ * Inspect PDF.js style + fontObj metadata to detect Font Family, Bold weight, and Italic style.
+ */
+export function detectPdfFontStyle(
+  fontName: string,
+  styleEntry: any,
+  commonObjs: any
+): { fontFamily: string; fontWeight: 'normal' | 'bold'; fontStyle: 'normal' | 'italic' } {
+  let fontFamily = 'Helvetica';
+  let fontWeight: 'normal' | 'bold' = 'normal';
+  let fontStyle: 'normal' | 'italic' = 'normal';
+
+  const rawStyleFamily = (styleEntry?.fontFamily || '').toLowerCase();
+  let fontObjName = '';
+
+  try {
+    if (commonObjs && typeof commonObjs.has === 'function' && commonObjs.has(fontName)) {
+      const fObj = commonObjs.get(fontName);
+      fontObjName = [fObj?.name, fObj?.loadedName, fObj?.fallbackName].filter(Boolean).join(' ').toLowerCase();
+      if (fObj?.bold || fObj?.black) fontWeight = 'bold';
+      if (fObj?.italic) fontStyle = 'italic';
+    }
+  } catch {
+    // ignore unresolved font lookup
+  }
+
+  const combined = `${fontObjName} ${fontName.toLowerCase()}`;
+  if (/bold|black|heavy|demi|semibold|extrabold|ultrabold|medium|-bd\b|_bd\b|-b\b/i.test(combined)) {
+    fontWeight = 'bold';
+  }
+  if (/italic|oblique|slant|-it\b|_it\b|-i\b/i.test(combined)) {
+    fontStyle = 'italic';
+  }
+
+  if (
+    rawStyleFamily.includes('mono') ||
+    /courier|consolas|monaco|menlo|mono|fixed|inconsolata/i.test(fontObjName)
+  ) {
+    fontFamily = 'Courier New';
+  } else if (
+    (rawStyleFamily.includes('serif') && !rawStyleFamily.includes('sans')) ||
+    (/times|georgia|garamond|palatino|cambria|serif|baskerville/i.test(fontObjName) && !/sans/i.test(fontObjName))
+  ) {
+    fontFamily = 'Times New Roman';
+  } else {
+    fontFamily = 'Helvetica';
+  }
+
+  return { fontFamily, fontWeight, fontStyle };
+}
+
+/**
+ * Sample the foreground text color and local background color directly from the rendered PDF canvas.
+ * Uses outer top/bottom margin rows for local background and core high-contrast stroke pixels for ink color.
+ */
+export function sampleCanvasColors(
+  ctx: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  vx: number,
+  vyTop: number,
+  vw: number,
+  vh: number
+): { color: string; bgColor: string } {
+  const defaultRes = { color: '#000000', bgColor: '#ffffff' };
+  const x0 = Math.max(0, Math.floor(vx));
+  const y0 = Math.max(0, Math.floor(vyTop));
+  const x1 = Math.min(canvasWidth, Math.ceil(vx + Math.max(vw, 6)));
+  const y1 = Math.min(canvasHeight, Math.ceil(vyTop + Math.max(vh, 6)));
+  const w = x1 - x0;
+  const h = y1 - y0;
+
+  if (w <= 2 || h <= 2) return defaultRes;
+
+  try {
+    const imgData = ctx.getImageData(x0, y0, w, h).data;
+
+    // 1. Estimate local background from top & bottom margin rows (median luminance)
+    const bgSamples: [number, number, number][] = [];
+    const colStep = Math.max(1, Math.floor(w / 14));
+    for (let px = 0; px < w; px += colStep) {
+      const topIdx = px * 4;
+      const botIdx = ((h - 1) * w + px) * 4;
+      bgSamples.push([imgData[topIdx], imgData[topIdx + 1], imgData[topIdx + 2]]);
+      bgSamples.push([imgData[botIdx], imgData[botIdx + 1], imgData[botIdx + 2]]);
+    }
+    bgSamples.sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]));
+    const bgMid = bgSamples[Math.floor(bgSamples.length * 0.5)] || [255, 255, 255];
+    const [bgR, bgG, bgB] = bgMid;
+    const isNearWhiteBg = bgR > 242 && bgG > 242 && bgB > 242;
+    const bgColor = isNearWhiteBg ? '#ffffff' : rgbToHex(bgR, bgG, bgB);
+
+    // 2. Collect interior glyph pixels sorted by distance from background color
+    const candidates: { dist: number; r: number; g: number; b: number }[] = [];
+    const step = w * h > 5000 ? 2 : 1;
+    const yStart = h > 4 ? 1 : 0;
+    const yEnd = h > 4 ? h - 1 : h;
+    for (let y = yStart; y < yEnd; y += step) {
+      for (let x = 0; x < w; x += step) {
+        const idx = (y * w + x) * 4;
+        const r = imgData[idx];
+        const g = imgData[idx + 1];
+        const b = imgData[idx + 2];
+        const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+        if (dist > 34) {
+          candidates.push({ dist, r, g, b });
+        }
+      }
+    }
+
+    if (candidates.length === 0) return { color: '#000000', bgColor };
+
+    candidates.sort((a, b) => b.dist - a.dist);
+    const takeCount = Math.max(1, Math.min(48, Math.ceil(candidates.length * 0.25)));
+    let sumR = 0, sumG = 0, sumB = 0;
+    for (let i = 0; i < takeCount; i++) {
+      sumR += candidates[i].r;
+      sumG += candidates[i].g;
+      sumB += candidates[i].b;
+    }
+    const fgR = Math.round(sumR / takeCount);
+    const fgG = Math.round(sumG / takeCount);
+    const fgB = Math.round(sumB / takeCount);
+
+    if (fgR < 24 && fgG < 24 && fgB < 24) return { color: '#000000', bgColor };
+    if (fgR > 240 && fgG > 240 && fgB > 240) return { color: '#ffffff', bgColor };
+    return { color: rgbToHex(fgR, fgG, fgB), bgColor };
+  } catch {
+    return defaultRes;
+  }
+}
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+
+/**
+ * Measure exact CSS baseline offset (top edge of line-box to baseline) so HTML edited text
+ * aligns pixel-for-pixel with PDF canvas text without jumping or vertical doubling.
+ */
+export function measureBaselineOffset(
+  fontSizePx: number,
+  cssFont: string,
+  fontWeight: string,
+  fontStyle: string,
+  lineHeightRatio = 1.18
+): number {
+  if (typeof document === 'undefined') return fontSizePx * 0.91;
+  try {
+    if (!measureCtx) {
+      const c = document.createElement('canvas');
+      measureCtx = c.getContext('2d');
+    }
+    if (!measureCtx) return fontSizePx * 0.91;
+    measureCtx.font = `${fontStyle} ${fontWeight} ${fontSizePx}px ${cssFont}`;
+    const m = measureCtx.measureText('Hg');
+    if (typeof m.fontBoundingBoxAscent === 'number' && typeof m.fontBoundingBoxDescent === 'number') {
+      const emBoxH = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
+      const halfLeading = (fontSizePx * lineHeightRatio - emBoxH) / 2;
+      return m.fontBoundingBoxAscent + halfLeading;
+    }
+  } catch {
+    // fallback
+  }
+  return fontSizePx * 0.91;
+}
+
+/**
+ * Measure the widest explicit line in a multi-line string so auto-expanding text boxes
+ * match live textarea width identically with committed preview text.
+ */
+export function measureMaxTextLineWidth(
+  text: string,
+  fontSizePx: number,
+  cssFont: string,
+  fontWeight: string,
+  fontStyle: string
+): number {
+  if (typeof document === 'undefined' || !text) return 0;
+  try {
+    if (!measureCtx) {
+      const c = document.createElement('canvas');
+      measureCtx = c.getContext('2d');
+    }
+    if (!measureCtx) return 0;
+    measureCtx.font = `${fontStyle} ${fontWeight} ${fontSizePx}px ${cssFont}`;
+    const lines = text.split('\n');
+    let maxW = 0;
+    for (const line of lines) {
+      const w = measureCtx.measureText(line || ' ').width;
+      if (w > maxW) maxW = w;
+    }
+    return maxW;
+  } catch {
+    return 0;
+  }
+}
+
+function parseHexRgb(hex: string): [number, number, number] | null {
+  if (!hex || !hex.startsWith('#')) return null;
+  const clean = hex.slice(1);
+  if (clean.length === 3) {
+    return [
+      parseInt(clean[0] + clean[0], 16),
+      parseInt(clean[1] + clean[1], 16),
+      parseInt(clean[2] + clean[2], 16),
+    ];
+  }
+  if (clean.length >= 6) {
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16),
+    ];
+  }
+  return null;
+}
+
+/**
+ * Detect whether a vertical table border line or cell background color transition exists
+ * between two text items on the same baseline so table cells are never merged into 1 line.
+ */
+export function hasVisualSeparatorInGap(
+  ctx: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  prevRightPx: number,
+  currLeftPx: number,
+  baselinePx: number,
+  fontHeightPx: number,
+  prevBgHex: string,
+  currBgHex: string
+): boolean {
+  const prevBg = parseHexRgb(prevBgHex);
+  const currBg = parseHexRgb(currBgHex);
+  if (prevBg && currBg) {
+    const bgDiff = Math.hypot(prevBg[0] - currBg[0], prevBg[1] - currBg[1], prevBg[2] - currBg[2]);
+    if (bgDiff > 26) return true;
+  }
+
+  const gapWidth = currLeftPx - prevRightPx;
+  if (gapWidth < 1.2) return false;
+
+  const x0 = Math.max(0, Math.floor(prevRightPx + 0.5));
+  const x1 = Math.min(canvasWidth, Math.ceil(currLeftPx - 0.5));
+  const y0 = Math.max(0, Math.floor(baselinePx - fontHeightPx * 0.85));
+  const y1 = Math.min(canvasHeight, Math.ceil(baselinePx + fontHeightPx * 0.25));
+  const w = x1 - x0;
+  const h = y1 - y0;
+  if (w < 1 || h < 4) return false;
+
+  try {
+    const data = ctx.getImageData(x0, y0, w, h).data;
+    const baseR = prevBg ? prevBg[0] : 255;
+    const baseG = prevBg ? prevBg[1] : 255;
+    const baseB = prevBg ? prevBg[2] : 255;
+
+    for (let px = 0; px < w; px++) {
+      let linePixels = 0;
+      for (let py = 0; py < h; py++) {
+        const idx = (py * w + px) * 4;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const dist = Math.hypot(r - baseR, g - baseG, b - baseB);
+        if (dist > 30) linePixels++;
+      }
+      if (linePixels / h >= 0.6) {
+        return true;
+      }
+    }
+  } catch {
+    // ignore canvas read errors
+  }
+  return false;
+}
+
+/**
+ * Split a single PDF text run that embeds tabular spacing (\t or multiple consecutive spaces)
+ * into separate cell-level segments with accurate viewport and PDF coordinates.
+ */
+export function splitWidePdfTextRun(params: {
+  str: string;
+  width: number;
+  fontSize: number;
+  cssFont: string;
+  fontWeight: 'normal' | 'bold';
+  fontStyle: 'normal' | 'italic';
+  viewportX: number;
+  viewportY: number;
+  endViewportX: number;
+  endViewportY: number;
+  pdfX: number;
+  pdfY: number;
+  transform: number[];
+}): Array<{
+  str: string;
+  width: number;
+  viewportX: number;
+  viewportY: number;
+  x: number;
+  y: number;
+}> {
+  const {
+    str,
+    width,
+    fontSize,
+    cssFont,
+    fontWeight,
+    fontStyle,
+    viewportX,
+    viewportY,
+    endViewportX,
+    endViewportY,
+    pdfX,
+    pdfY,
+    transform,
+  } = params;
+
+  if (!/\t| {2,}/.test(str) || str.trim().length === 0) {
+    return [{ str, width, viewportX, viewportY, x: pdfX, y: pdfY }];
+  }
+
+  if (typeof document === 'undefined') {
+    return [{ str, width, viewportX, viewportY, x: pdfX, y: pdfY }];
+  }
+
+  try {
+    if (!measureCtx) {
+      const c = document.createElement('canvas');
+      measureCtx = c.getContext('2d');
+    }
+    if (!measureCtx) {
+      return [{ str, width, viewportX, viewportY, x: pdfX, y: pdfY }];
+    }
+
+    const normalized = str.replace(/\t/g, '    ');
+    measureCtx.font = `${fontStyle} ${fontWeight} ${fontSize}px ${cssFont}`;
+    const totalCssW = measureCtx.measureText(normalized).width;
+    if (totalCssW <= 0) {
+      return [{ str, width, viewportX, viewportY, x: pdfX, y: pdfY }];
+    }
+
+    const scaleRatio = width > 0 ? width / totalCssW : 1;
+    const splitRanges: Array<{ start: number; end: number }> = [];
+    const regex = /\t| {2,}/g;
+    let lastEnd = 0;
+    let match: RegExpExecArray | null;
+
+    while ((match = regex.exec(str)) !== null) {
+      const gapRaw = match[0];
+      const gapNorm = gapRaw.replace(/\t/g, '    ');
+      const gapPx = measureCtx.measureText(gapNorm).width * scaleRatio;
+      const prevChar = match.index > 0 ? str[match.index - 1] : '';
+      const isSentenceGap = gapRaw.length === 2 && /[.?!]/.test(prevChar);
+      const shouldSplit =
+        gapRaw.includes('\t') ||
+        gapRaw.length >= 3 ||
+        (!isSentenceGap && gapPx >= fontSize * 0.45);
+
+      if (shouldSplit) {
+        if (match.index > lastEnd) {
+          splitRanges.push({ start: lastEnd, end: match.index });
+        }
+        lastEnd = match.index + gapRaw.length;
+      }
+    }
+
+    if (splitRanges.length === 0) {
+      return [{ str, width, viewportX, viewportY, x: pdfX, y: pdfY }];
+    }
+    if (lastEnd < str.length) {
+      splitRanges.push({ start: lastEnd, end: str.length });
+    }
+
+    const tLen = Math.hypot(transform[0], transform[1]) || 1;
+    const pdfUx = transform[0] / tLen;
+    const pdfUy = transform[1] / tLen;
+    const vpDx = endViewportX - viewportX;
+    const vpDy = endViewportY - viewportY;
+
+    const segments: Array<{
+      str: string;
+      width: number;
+      viewportX: number;
+      viewportY: number;
+      x: number;
+      y: number;
+    }> = [];
+
+    // Precompute normalized index mapping because \t expands to 4 chars in normalized string
+    const origToNormIdx: number[] = [0];
+    for (let i = 0; i < str.length; i++) {
+      origToNormIdx.push(origToNormIdx[i] + (str[i] === '\t' ? 4 : 1));
+    }
+
+    for (const r of splitRanges) {
+      const rawSlice = str.slice(r.start, r.end);
+      const leadTrim = rawSlice.length - rawSlice.trimStart().length;
+      const trailTrim = rawSlice.length - rawSlice.trimEnd().length;
+      const trimStartIdx = r.start + leadTrim;
+      const trimEndIdx = r.end - trailTrim;
+      if (trimEndIdx <= trimStartIdx) continue;
+
+      const textPart = str.slice(trimStartIdx, trimEndIdx);
+      const normPrefix = normalized.slice(0, origToNormIdx[trimStartIdx]);
+      const normPart = normalized.slice(origToNormIdx[trimStartIdx], origToNormIdx[trimEndIdx]);
+
+      const offsetDist = measureCtx.measureText(normPrefix).width * scaleRatio;
+      const partWidth = Math.max(2, measureCtx.measureText(normPart).width * scaleRatio);
+      const frac = width > 0 ? offsetDist / width : 0;
+
+      segments.push({
+        str: textPart,
+        width: partWidth,
+        viewportX: viewportX + vpDx * frac,
+        viewportY: viewportY + vpDy * frac,
+        x: pdfX + pdfUx * offsetDist,
+        y: pdfY + pdfUy * offsetDist,
+      });
+    }
+
+    return segments.length > 0
+      ? segments
+      : [{ str, width, viewportX, viewportY, x: pdfX, y: pdfY }];
+  } catch {
+    return [{ str, width, viewportX, viewportY, x: pdfX, y: pdfY }];
+  }
+}
+
+/**
+ * Convert non-PNG/JPG image dataUrls (e.g. WebP, SVG) cleanly to PNG bytes for pdf-lib embedding.
+ */
+export async function normalizeImageForPdf(dataUrl: string): Promise<{ bytes: ArrayBuffer; format: 'png' | 'jpg' }> {
+  if (dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg')) {
+    const bytes = await fetch(dataUrl).then((r) => r.arrayBuffer());
+    return { bytes, format: 'jpg' };
+  }
+  if (dataUrl.startsWith('data:image/png')) {
+    const bytes = await fetch(dataUrl).then((r) => r.arrayBuffer());
+    return { bytes, format: 'png' };
+  }
+
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth || 200;
+      canvas.height = img.naturalHeight || 200;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Canvas context unavailable'));
+        return;
+      }
+      ctx.drawImage(img, 0, 0);
+      const pngUrl = canvas.toDataURL('image/png');
+      fetch(pngUrl)
+        .then((r) => r.arrayBuffer())
+        .then((bytes) => resolve({ bytes, format: 'png' }))
+        .catch(reject);
+    };
+    img.onerror = () => reject(new Error('Failed to decode image'));
+    img.src = dataUrl;
+  });
+}
+
+/**
+ * Ensure string is 100% encodable in WinAnsi by the given pdf-lib PDFFont without throwing.
+ */
+export function safePdfText(font: PDFFont, rawText: string): string {
+  const preCleaned = rawText
+    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+    .replace(/[\u2013\u2014\u2015]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/[\u00A0\u2002\u2003\u2009]/g, ' ')
+    .replace(/[\u2022\u2023\u25E6]/g, '*')
+    .replace(/\u2713|\u2714/g, 'v')
+    .replace(/\u2715|\u2716|\u2717/g, 'x');
+
+  try {
+    font.widthOfTextAtSize(preCleaned, 12);
+    return preCleaned;
+  } catch {
+    let safe = '';
+    for (const ch of preCleaned) {
+      try {
+        font.widthOfTextAtSize(ch, 12);
+        safe += ch;
+      } catch {
+        safe += ' ';
+      }
+    }
+    return safe;
+  }
+}
+
+/**
+ * Wrap text lines against an optional unscaled boxWidth so saved PDFs preserve visual wrapping.
+ */
+export function wrapTextLinesForPdf(
+  font: PDFFont,
+  rawText: string,
+  fontSize: number,
+  maxWidth?: number
+): string[] {
+  const paragraphs = rawText.split('\n');
+  if (!maxWidth || maxWidth <= 0) {
+    return paragraphs.map((p) => safePdfText(font, p));
+  }
+  const result: string[] = [];
+  for (const para of paragraphs) {
+    const safePara = safePdfText(font, para);
+    if (!safePara) {
+      result.push('');
+      continue;
+    }
+    if (font.widthOfTextAtSize(safePara, fontSize) <= maxWidth) {
+      result.push(safePara);
+      continue;
+    }
+    const tokens = safePara.split(/(\s+)/);
+    let current = '';
+    for (const token of tokens) {
+      if (!token) continue;
+      const candidate = current + token;
+      if (!current || font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
+        current = candidate;
+      } else {
+        const trimmedCurrent = current.replace(/\s+$/, '');
+        if (trimmedCurrent) result.push(trimmedCurrent);
+        const trimmedToken = token.replace(/^\s+/, '');
+        if (!trimmedToken) {
+          current = '';
+        } else if (font.widthOfTextAtSize(trimmedToken, fontSize) <= maxWidth) {
+          current = trimmedToken;
+        } else {
+          let chunk = '';
+          for (const ch of trimmedToken) {
+            if (!chunk || font.widthOfTextAtSize(chunk + ch, fontSize) <= maxWidth) {
+              chunk += ch;
+            } else {
+              result.push(chunk);
+              chunk = ch;
+            }
+          }
+          current = chunk;
+        }
+      }
+    }
+    if (current.length > 0) {
+      result.push(current.replace(/\s+$/, ''));
+    }
+  }
+  return result;
+}
+
+/**
+ * Embed all 12 StandardFonts variants (Helvetica, Times Roman, Courier × Normal, Bold, Italic, BoldItalic)
+ */
+export async function createFontResolver(pdfDoc: PDFDocument) {
+  const fonts = {
+    helvetica: await pdfDoc.embedFont(StandardFonts.Helvetica),
+    helveticaBold: await pdfDoc.embedFont(StandardFonts.HelveticaBold),
+    helveticaOblique: await pdfDoc.embedFont(StandardFonts.HelveticaOblique),
+    helveticaBoldOblique: await pdfDoc.embedFont(StandardFonts.HelveticaBoldOblique),
+    times: await pdfDoc.embedFont(StandardFonts.TimesRoman),
+    timesBold: await pdfDoc.embedFont(StandardFonts.TimesRomanBold),
+    timesItalic: await pdfDoc.embedFont(StandardFonts.TimesRomanItalic),
+    timesBoldItalic: await pdfDoc.embedFont(StandardFonts.TimesRomanBoldItalic),
+    courier: await pdfDoc.embedFont(StandardFonts.Courier),
+    courierBold: await pdfDoc.embedFont(StandardFonts.CourierBold),
+    courierOblique: await pdfDoc.embedFont(StandardFonts.CourierOblique),
+    courierBoldOblique: await pdfDoc.embedFont(StandardFonts.CourierBoldOblique),
+  };
+
+  return (family = 'Helvetica', weight = 'normal', style = 'normal'): PDFFont => {
+    const isBold = weight === 'bold';
+    const isItalic = style === 'italic';
+
+    if (family.includes('Times')) {
+      if (isBold && isItalic) return fonts.timesBoldItalic;
+      if (isBold) return fonts.timesBold;
+      if (isItalic) return fonts.timesItalic;
+      return fonts.times;
+    }
+    if (family.includes('Courier')) {
+      if (isBold && isItalic) return fonts.courierBoldOblique;
+      if (isBold) return fonts.courierBold;
+      if (isItalic) return fonts.courierOblique;
+      return fonts.courier;
+    }
+    if (isBold && isItalic) return fonts.helveticaBoldOblique;
+    if (isBold) return fonts.helveticaBold;
+    if (isItalic) return fonts.helveticaOblique;
+    return fonts.helvetica;
+  };
+}
+
+/**
+ * Add a real clickable URI Link annotation rectangle onto a pdf-lib page.
+ */
+export function addPdfLinkAnnotation(
+  pdfDoc: PDFDocument,
+  pdfPage: any,
+  rect: [number, number, number, number],
+  url: string
+) {
+  const normalizedUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+  const linkAnnot = pdfDoc.context.obj({
+    Type: 'Annot',
+    Subtype: 'Link',
+    Rect: rect,
+    Border: [0, 0, 0],
+    A: {
+      Type: 'Action',
+      S: 'URI',
+      URI: PDFString.of(normalizedUrl),
+    },
+  });
+  const linkRef = pdfDoc.context.register(linkAnnot);
+  const existingAnnots = pdfPage.node.lookup(PDFName.of('Annots'));
+  if (existingAnnots && typeof existingAnnots.push === 'function') {
+    existingAnnots.push(linkRef);
+  } else {
+    pdfPage.node.set(PDFName.of('Annots'), pdfDoc.context.obj([linkRef]));
+  }
+}

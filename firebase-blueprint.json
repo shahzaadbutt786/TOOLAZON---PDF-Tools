@@ -1,0 +1,271 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered Toolazon user profile and synced preferences",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["password", "google.com"]
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user"]
+        },
+        "favorites": {
+          "type": "array",
+          "description": "Pinned tool IDs (max 40)"
+        },
+        "welcomeEmailStatus": {
+          "type": "string",
+          "enum": ["pending", "sent_apps_script", "sent_smtp", "needs_setup", "failed"]
+        },
+        "siteOrigin": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "provider",
+        "role",
+        "favorites",
+        "welcomeEmailStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RegistrationEvent": {
+      "title": "RegistrationEvent",
+      "description": "New user registration record and welcome email dispatch log",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "adminEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["password", "google.com"]
+        },
+        "siteOrigin": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "welcomeEmailStatus": {
+          "type": "string",
+          "enum": ["pending", "sent_apps_script", "sent_smtp", "needs_setup", "failed"]
+        },
+        "emailError": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "adminEmail",
+        "provider",
+        "siteOrigin",
+        "welcomeEmailStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmailSettings": {
+      "title": "EmailSettings",
+      "description": "Publicly readable Blogger email webhook endpoint configuration managed by admins",
+      "type": "object",
+      "properties": {
+        "appsScriptWebhookUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "adminNotificationEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "appsScriptWebhookUrl",
+        "adminNotificationEmail",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Verified administrator access marker document",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "ProcessingHistoryItem": {
+      "title": "ProcessingHistoryItem",
+      "description": "Recorded PDF processing activity item belonging to a signed-in user",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toolView": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "toolTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "fileSizeBytes": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "failed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "toolView",
+        "toolTitle",
+        "fileName",
+        "fileSizeBytes",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Per-user private profile and synced pinned favorites (owner read/write, admin read)"
+    },
+    "/registrations/{userId}": {
+      "schema": {
+        "$ref": "#/entities/RegistrationEvent"
+      },
+      "description": "New user registration and welcome email notification log (owner create/read/status-update, admin full read)"
+    },
+    "/appSettings/emailConfig": {
+      "schema": {
+        "$ref": "#/entities/EmailSettings"
+      },
+      "description": "Apps Script Mailer webhook configuration readable by clients on Blogger and writable only by admins"
+    },
+    "/admins/{userId}": {
+      "schema": {
+        "$ref": "#/entities/AdminRecord"
+      },
+      "description": "Verified administrator records"
+    },
+    "/users/{userId}/processingHistory/{historyId}": {
+      "schema": {
+        "$ref": "#/entities/ProcessingHistoryItem"
+      },
+      "description": "Per-user recent PDF processing history records (owner create/read/delete, immutable after creation)"
+    }
+  }
+}

@@ -1,0 +1,294 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety catch-all deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedAdminEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'islam4evergreen@gmail.com'
+          || request.auth.token.email == 'toolazon@gmail.com'
+        );
+    }
+
+    function isAdmin() {
+      return isVerifiedAdminEmail()
+        || (
+          isSignedIn()
+          && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isValidEmailStatus(status) {
+      return status is string && status in ['pending', 'sent_apps_script', 'sent_smtp', 'needs_setup', 'failed'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'provider',
+          'role',
+          'favorites',
+          'welcomeEmailStatus',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'provider',
+          'role',
+          'favorites',
+          'welcomeEmailStatus',
+          'siteOrigin',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.provider is string
+        && data.provider in ['password', 'google.com']
+        && data.role is string
+        && data.role == 'user'
+        && data.favorites is list
+        && data.favorites.size() <= 40
+        && (data.favorites.size() == 0 || (data.favorites[0] is string && data.favorites[0].size() <= 64))
+        && isValidEmailStatus(data.welcomeEmailStatus)
+        && (!('siteOrigin' in data) || (data.siteOrigin is string && data.siteOrigin.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRegistrationEvent(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'adminEmail',
+          'provider',
+          'siteOrigin',
+          'welcomeEmailStatus',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'adminEmail',
+          'provider',
+          'siteOrigin',
+          'welcomeEmailStatus',
+          'emailError',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.adminEmail is string
+        && data.adminEmail == 'toolazon@gmail.com'
+        && data.provider is string
+        && data.provider in ['password', 'google.com']
+        && data.siteOrigin is string
+        && data.siteOrigin.size() <= 300
+        && isValidEmailStatus(data.welcomeEmailStatus)
+        && (!('emailError' in data) || (data.emailError is string && data.emailError.size() <= 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmailSettings(data) {
+      return data.keys().hasAll([
+          'appsScriptWebhookUrl',
+          'adminNotificationEmail',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'appsScriptWebhookUrl',
+          'adminNotificationEmail',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.appsScriptWebhookUrl is string
+        && data.appsScriptWebhookUrl.size() <= 500
+        && (data.appsScriptWebhookUrl == '' || data.appsScriptWebhookUrl.matches('^https://.*'))
+        && data.adminNotificationEmail is string
+        && data.adminNotificationEmail.size() >= 3
+        && data.adminNotificationEmail.size() <= 254
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProcessingHistory(data, userId, historyId) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'toolView',
+          'toolTitle',
+          'fileName',
+          'fileSizeBytes',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'uid',
+          'toolView',
+          'toolTitle',
+          'fileName',
+          'fileSizeBytes',
+          'status',
+          'createdAt'
+        ])
+        && data.id is string
+        && data.id == historyId
+        && isValidId(data.id)
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.toolView is string
+        && data.toolView.size() >= 1
+        && data.toolView.size() <= 64
+        && data.toolTitle is string
+        && data.toolTitle.size() >= 1
+        && data.toolTitle.size() <= 100
+        && data.fileName is string
+        && data.fileName.size() >= 1
+        && data.fileName.size() <= 200
+        && data.fileSizeBytes is number
+        && data.fileSizeBytes >= 0
+        && data.fileSizeBytes <= 2147483648
+        && data.status is string
+        && data.status in ['completed', 'failed']
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isVerifiedAdminEmail());
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId) && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['favorites', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['welcomeEmailStatus', 'updatedAt'])
+            )
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /processingHistory/{historyId} {
+        allow get: if isValidId(userId) && isValidId(historyId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId)
+          && isSignedIn()
+          && (resource.data.uid == request.auth.uid || isVerifiedAdminEmail());
+        allow create: if isValidId(userId)
+          && isValidId(historyId)
+          && isOwner(userId)
+          && isValidProcessingHistory(incoming(), userId, historyId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(historyId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /registrations/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isVerifiedAdminEmail());
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidRegistrationEvent(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidRegistrationEvent(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().adminEmail == existing().adminEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['welcomeEmailStatus', 'emailError', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /appSettings/emailConfig {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && isValidEmailSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isAdmin();
+      allow list: if isVerifiedAdminEmail();
+      allow write: if false;
+    }
+  }
+}
