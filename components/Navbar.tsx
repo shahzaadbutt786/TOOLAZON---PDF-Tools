@@ -130,6 +130,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
     else if (toolId === 'resize') onNavigate('resize-pdf');
     else if (toolId === 'bates') onNavigate('bates-numbering');
     else if (toolId === 'batch-rename') onNavigate('batch-rename');
+    else if (toolId === 'generate-qr-code') onNavigate('generate-qr-code');
     else if (toolId === 'deskew') onNavigate('deskew-pdf');
     else if (toolId === 'jpg-pdf') onNavigate('jpg-to-pdf');
     else if (toolId === 'html-pdf') onNavigate('html-to-pdf');

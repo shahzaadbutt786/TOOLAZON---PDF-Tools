@@ -28,6 +28,7 @@ import FlattenPdf from './components/tools/FlattenPdf';
 import ResizePdf from './components/tools/ResizePdf';
 import BatesNumbering from './components/tools/BatesNumbering';
 import BatchRenamePdf from './components/tools/BatchRenamePdf';
+import GenerateQrCode from './components/tools/GenerateQrCode';
 import DeskewPdf from './components/tools/DeskewPdf';
 import JpgToPdf from './components/tools/JpgToPdf';
 import HtmlToPdf from './components/tools/HtmlToPdf';
@@ -126,6 +127,10 @@ const TOOL_ROUTE_MAPPING: Record<string, View> = {
   'bates-numbering': 'bates-numbering',
   'batch-rename': 'batch-rename',
   'batchrename': 'batch-rename',
+  'generate-qr-code': 'generate-qr-code',
+  'generateqrcode': 'generate-qr-code',
+  'qr-code': 'generate-qr-code',
+  'qrcode': 'generate-qr-code',
   'deskew-pdf': 'deskew-pdf',
   'terms': 'terms',
   'privacy': 'privacy',
@@ -346,6 +351,8 @@ const AppContent: React.FC = () => {
           <BatesNumbering />
           ) : currentView === 'batch-rename' ? (
           <BatchRenamePdf />
+          ) : currentView === 'generate-qr-code' ? (
+          <GenerateQrCode />
           ) : currentView === 'deskew-pdf' ? (
           <DeskewPdf />
           ) : currentView === 'jpg-to-pdf' ? (

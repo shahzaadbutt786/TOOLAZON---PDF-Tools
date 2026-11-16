@@ -301,6 +301,7 @@ const PdfToJpg: React.FC = () => {
             onClearAll={reset}
             zipFilename="pdf_images_batch.zip"
             maxWidthClass="max-w-4xl"
+            showPreview
           />
         </div>
 

@@ -74,6 +74,7 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
             <ul className="space-y-1.5 text-xs text-gray-600 dark:text-gray-400">
                 <li><a href="#" onClick={(e) => { e.preventDefault(); onNavigate('jpg-to-pdf'); }} className="hover:text-brand-600 dark:hover:text-brand-400 font-semibold">{t('tool.jpg-pdf.title', 'JPG to PDF')}</a></li>
                 <li><a href="#" onClick={(e) => { e.preventDefault(); onNavigate('html-to-pdf'); }} className="hover:text-brand-600 dark:hover:text-brand-400 font-semibold">{t('tool.html-pdf.title', 'HTML to PDF')}</a></li>
+                <li><a href="#" onClick={(e) => { e.preventDefault(); onNavigate('generate-qr-code'); }} className="hover:text-brand-600 dark:hover:text-brand-400 font-semibold">{t('tool.generate-qr-code.title', 'Generate QR Code')}</a></li>
                 <li><a href="#" onClick={(e) => { e.preventDefault(); onNavigate('resize-pdf'); }} className="hover:text-brand-600 dark:hover:text-brand-400">{t('tool.resize.title', 'Resize PDF')}</a></li>
                 <li><a href="#" onClick={(e) => { e.preventDefault(); onNavigate('organize-pdf'); }} className="hover:text-brand-600 dark:hover:text-brand-400">{t('tool.rotate.title', 'Rotate PDF')}</a></li>
                 <li><a href="#" onClick={(e) => { e.preventDefault(); onNavigate('split-pdf'); }} className="hover:text-brand-600 dark:hover:text-brand-400">{t('tool.split-pages.title', 'Split PDF by pages')}</a></li>

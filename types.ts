@@ -3,7 +3,7 @@ import { LucideIcon } from 'lucide-react';
 
 export type LanguageCode = 'en' | 'es' | 'ar' | 'id' | 'de' | 'fr' | 'it' | 'pt' | 'ru' | 'ja' | 'ko' | 'zh' | 'zh-TW' | 'nl' | 'pl' | 'tr' | 'ro' | 'vi' | 'th' | 'sv' | 'no' | 'fi' | 'da' | 'hu' | 'cs' | 'sk' | 'bg' | 'hr' | 'sr' | 'uk' | 'el' | 'he' | 'ca' | 'hi' | 'bn' | 'ur' | 'fa' | 'pa' | 'mr' | 'te' | 'ta' | 'gu' | 'ne' | 'ms' | 'tl' | 'sw' | 'af';
 
-export type View = 'home' | 'extract-pages' | 'compress-pdf' | 'merge-pdf' | 'delete-pages' | 'crop-pdf' | 'pdf-editor' | 'pdf-to-word' | 'split-pdf' | 'edit-metadata' | 'organize-pdf' | 'header-footer' | 'excel-to-pdf' | 'pdf-to-jpg' | 'pdf-to-excel' | 'ocr-pdf' | 'create-forms' | 'unlock-pdf' | 'protect-pdf' | 'watermark-pdf' | 'grayscale-pdf' | 'flatten-pdf' | 'resize-pdf' | 'bates-numbering' | 'batch-rename' | 'deskew-pdf' | 'jpg-to-pdf' | 'html-to-pdf' | 'terms' | 'privacy' | 'cookies' | 'contact' | 'about';
+export type View = 'home' | 'extract-pages' | 'compress-pdf' | 'merge-pdf' | 'delete-pages' | 'crop-pdf' | 'pdf-editor' | 'pdf-to-word' | 'split-pdf' | 'edit-metadata' | 'organize-pdf' | 'header-footer' | 'excel-to-pdf' | 'pdf-to-jpg' | 'pdf-to-excel' | 'ocr-pdf' | 'create-forms' | 'unlock-pdf' | 'protect-pdf' | 'watermark-pdf' | 'grayscale-pdf' | 'flatten-pdf' | 'resize-pdf' | 'bates-numbering' | 'batch-rename' | 'generate-qr-code' | 'deskew-pdf' | 'jpg-to-pdf' | 'html-to-pdf' | 'terms' | 'privacy' | 'cookies' | 'contact' | 'about';
 
 export interface ToolItem {
   id: string;

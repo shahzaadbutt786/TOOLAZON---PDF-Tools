@@ -271,6 +271,7 @@ const OcrPdf: React.FC = () => {
             onRemoveTask={removeTask}
             onClearAll={reset}
             zipFilename="ocr_text_files.zip"
+            showPreview
           />
         </div>
 

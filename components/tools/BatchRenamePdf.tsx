@@ -27,10 +27,12 @@ import {
   Clock,
   ChevronUp,
   X,
+  Eye,
 } from 'lucide-react';
 import JSZip from 'jszip';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { formatFileSize } from '../BatchTaskQueue';
+import PdfFirstPagePreview from '../PdfFirstPagePreview';
 
 interface QueuedPdfFile {
   id: string;
@@ -170,9 +172,10 @@ const BatchRenamePdf: React.FC = () => {
   const [caseTransform, setCaseTransform] = useState<CaseTransform>('keep');
   const [replaceSpaces, setReplaceSpaces] = useState(false);
 
-  // Inline per-row editing
+  // Inline per-row editing & PDF preview selection
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState('');
+  const [previewFileId, setPreviewFileId] = useState<string | null>(null);
 
   // Processing, Outputs & History
   const [processing, setProcessing] = useState(false);
@@ -1080,6 +1083,11 @@ const BatchRenamePdf: React.FC = () => {
 
   // --- OPTIONS / WORKSPACE STEP ---
   const samplePreviewName = previewRows.rows[0]?.newName || 'Document_001.pdf';
+  const resolvedPreviewIndex = Math.max(
+    0,
+    files.findIndex((f) => f.id === previewFileId)
+  );
+  const previewFileEntry = files[resolvedPreviewIndex] || files[0];
 
   return (
     <div
@@ -1870,6 +1878,7 @@ const BatchRenamePdf: React.FC = () => {
                 {previewRows.rows.map((row) => {
                   const isEditing = editingId === row.item.id;
                   const isDragging = draggedIndex === row.index;
+                  const isPreviewSelected = previewFileEntry?.id === row.item.id;
                   const isDropTarget =
                     dragOverIndex === row.index &&
                     draggedIndex !== null &&
@@ -1893,6 +1902,8 @@ const BatchRenamePdf: React.FC = () => {
                           ? 'opacity-40 bg-brand-50/40 dark:bg-brand-950/30'
                           : isDropTarget
                           ? dropEdgeClass
+                          : isPreviewSelected
+                          ? 'bg-brand-50/40 dark:bg-brand-950/20'
                           : 'hover:bg-gray-50/80 dark:hover:bg-slate-800/40'
                       }`}
                     >
@@ -2015,6 +2026,20 @@ const BatchRenamePdf: React.FC = () => {
                       {/* Row Actions */}
                       <td className="py-3 pl-2 pr-4 align-middle text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewFileId(row.item.id)}
+                            disabled={processing}
+                            className={`p-1.5 rounded transition-colors disabled:opacity-30 ${
+                              isPreviewSelected
+                                ? 'bg-brand-100 dark:bg-brand-950 text-brand-700 dark:text-brand-300'
+                                : 'text-gray-400 dark:text-slate-500 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-gray-100 dark:hover:bg-slate-800'
+                            }`}
+                            title="Preview first page"
+                            aria-label="Preview first page"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
                           {!isEditing && (
                             <button
                               type="button"
@@ -2065,6 +2090,34 @@ const BatchRenamePdf: React.FC = () => {
               </tbody>
             </table>
           </div>
+
+          {previewFileEntry && (
+            <div className="p-4 border-t border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-950/30">
+              <PdfFirstPagePreview
+                file={previewFileEntry.file}
+                title="Selected PDF First-Page Preview"
+                fileIndex={resolvedPreviewIndex}
+                totalFiles={files.length}
+                onPrevFile={
+                  files.length > 1
+                    ? () => {
+                        const prevIdx =
+                          (resolvedPreviewIndex - 1 + files.length) % files.length;
+                        setPreviewFileId(files[prevIdx].id);
+                      }
+                    : undefined
+                }
+                onNextFile={
+                  files.length > 1
+                    ? () => {
+                        const nextIdx = (resolvedPreviewIndex + 1) % files.length;
+                        setPreviewFileId(files[nextIdx].id);
+                      }
+                    : undefined
+                }
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

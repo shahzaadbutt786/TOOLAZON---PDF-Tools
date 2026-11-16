@@ -296,6 +296,9 @@ const en: Translations = {
 
   'badge.new': 'New',
 
+  'tool.generate-qr-code.title': 'Generate QR Code',
+  'tool.generate-qr-code.desc': 'Create scannable QR codes from any URL or text and download as PNG, JPG, or SVG',
+
   'tool.batch-rename.title': 'Batch Rename',
   'tool.batch-rename.desc': 'Rename multiple PDF files at once with prefix, suffix, and sequential numbering',
 

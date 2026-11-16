@@ -252,6 +252,7 @@ const PdfToExcel: React.FC = () => {
             onRemoveTask={removeTask}
             onClearAll={reset}
             zipFilename="excel_spreadsheets.zip"
+            showPreview
           />
         </div>
 

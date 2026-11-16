@@ -225,6 +225,7 @@ const ProtectPdf: React.FC = () => {
             onRemoveTask={removeTask}
             onClearAll={reset}
             zipFilename="protected_pdfs.zip"
+            showPreview
           />
         </div>
 
