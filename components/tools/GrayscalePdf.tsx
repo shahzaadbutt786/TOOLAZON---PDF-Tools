@@ -228,7 +228,6 @@ const GrayscalePdf: React.FC = () => {
             onRemoveTask={removeTask}
             onClearAll={reset}
             zipFilename="grayscale_pdfs.zip"
-            showPreview
           />
         </div>
 

@@ -272,7 +272,6 @@ const ResizePdf: React.FC = () => {
             onClearAll={reset}
             maxWidthClass="max-w-5xl"
             zipFilename="resized_pdfs.zip"
-            showPreview
           />
         </div>
 

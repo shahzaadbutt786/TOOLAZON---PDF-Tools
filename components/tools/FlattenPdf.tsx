@@ -188,7 +188,6 @@ const FlattenPdf: React.FC = () => {
             onRemoveTask={removeTask}
             onClearAll={reset}
             zipFilename="flattened_pdfs.zip"
-            showPreview
           />
         </div>
 

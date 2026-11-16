@@ -3,7 +3,6 @@ import { FileUp, ChevronDown, Check, Loader2, FileText, Trash2, ArrowUp, ArrowDo
 import { PDFDocument } from 'pdf-lib';
 import { useLanguage } from '../../contexts/LanguageContext';
 import ProcessingOverlay from '../ProcessingOverlay';
-import PdfFirstPagePreview from '../PdfFirstPagePreview';
 
 interface UploadedFile {
   id: string;
@@ -233,10 +232,10 @@ const MergePdf: React.FC = () => {
                         onDragOver={(e) => onDragOver(e, index)}
                         onDrop={(e) => onDrop(e, index)}
                     >
-                        <div className="h-44 rounded mb-3 relative overflow-hidden">
-                             <PdfFirstPagePreview file={fileData.file} variant="thumbnail" />
+                        <div className="h-32 bg-gray-50 dark:bg-slate-800 rounded mb-3 flex items-center justify-center border border-gray-100 dark:border-slate-700 relative">
+                             <FileText className="w-12 h-12 text-gray-300 dark:text-slate-600" />
                              
-                             <div className="absolute top-2 left-2 text-gray-500 dark:text-slate-300 bg-white/80 dark:bg-slate-900/80 rounded p-0.5 opacity-0 group-hover:opacity-100 transition-opacity shadow-sm">
+                             <div className="absolute top-2 left-2 text-gray-300 dark:text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity">
                                 <GripVertical className="w-4 h-4" />
                              </div>
                         </div>

@@ -374,7 +374,6 @@ const PdfToWord: React.FC = () => {
             onClearAll={reset}
             zipFilename="word_documents.zip"
             maxWidthClass="max-w-4xl"
-            showPreview
           />
         </div>
 

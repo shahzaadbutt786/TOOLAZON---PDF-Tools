@@ -300,7 +300,6 @@ const EditMetadata: React.FC = () => {
           onRemoveTask={removeTask}
           onClearAll={reset}
           zipFilename="metadata_updated_pdfs.zip"
-          showPreview
         />
 
         <div className="bg-white dark:bg-slate-900 rounded-lg shadow-sm border border-gray-200 dark:border-slate-800 p-8 max-w-2xl w-full h-fit">

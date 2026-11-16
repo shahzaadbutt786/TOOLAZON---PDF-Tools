@@ -42,6 +42,7 @@ import { LanguageProvider } from './contexts/LanguageContext';
 import { RatingsProvider } from './contexts/RatingsContext';
 import { FavoritesProvider } from './contexts/FavoritesContext';
 import ToolRatingSection from './components/ToolRatingSection';
+import RecentToolsSidebar from './components/RecentToolsSidebar';
 import { View } from './types';
 import { isToolView } from './utils/toolNavigation';
 import { ArrowUp, RefreshCw } from 'lucide-react';
@@ -377,6 +378,14 @@ const AppContent: React.FC = () => {
       </main>
       
       {!isEmbedMode && <Footer onNavigate={handleNavigate} />}
+
+      {!isEmbedMode && (
+        <RecentToolsSidebar
+          recentTools={recentTools}
+          currentView={currentView}
+          onNavigate={handleNavigate}
+        />
+      )}
 
       {/* Back to Top Button with Circular Progress Ring around the button */}
       {!isEmbedMode && (

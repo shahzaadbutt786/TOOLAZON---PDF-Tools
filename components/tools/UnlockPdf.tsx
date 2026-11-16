@@ -191,7 +191,6 @@ const UnlockPdf: React.FC = () => {
             onRemoveTask={removeTask}
             onClearAll={reset}
             zipFilename="unlocked_pdfs.zip"
-            showPreview
           />
         </div>
 

@@ -167,8 +167,7 @@ const schemaJsonLd = JSON.stringify([
       "Crop, Resize, and Rotate PDF pages",
       "Deskew scanned documents",
       "Flatten fillable form fields",
-      "Batch rename multiple PDF files with prefix, suffix, and sequential numbering",
-      "Generate customizable QR codes from any URL or text and download as PNG, JPG, or SVG"
+      "Batch rename multiple PDF files with prefix, suffix, and sequential numbering"
     ]
   },
   {
@@ -455,7 +454,6 @@ ${schemaJsonLd}
           <li><strong>Protect &amp; Unlock PDF</strong>: Secure files with passwords and permissions, or remove restrictions.</li>
           <li><strong>Organize &amp; Clean</strong>: Rotate, delete, crop, deskew, and bates number pages.</li>
           <li><strong>Batch Rename PDF</strong>: Rename multiple PDF files with prefixes, suffixes, and sequential numbering.</li>
-          <li><strong>Generate QR Code</strong>: Create scannable QR codes from URLs or text and download as PNG, JPG, or SVG.</li>
         </ul>
         <p>All operations are 100% private. Files never leave your local device.</p>
       </div>
@@ -658,7 +656,6 @@ ${schemaJsonLd}
           <li><strong>Protect &amp; Unlock PDF</strong>: Secure files with passwords and permissions, or remove restrictions.</li>
           <li><strong>Organize &amp; Clean</strong>: Rotate, delete, crop, deskew, and bates number pages.</li>
           <li><strong>Batch Rename PDF</strong>: Rename multiple PDF files with prefixes, suffixes, and sequential numbering.</li>
-          <li><strong>Generate QR Code</strong>: Create scannable QR codes from URLs or text and download as PNG, JPG, or SVG.</li>
         </ul>
         <p>All operations are 100% private. Files never leave your local device.</p>
       </div>

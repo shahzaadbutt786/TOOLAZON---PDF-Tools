@@ -9,11 +9,9 @@ import {
   Plus,
   FileText,
   Archive,
-  Eye,
 } from 'lucide-react';
 import JSZip from 'jszip';
 import { useLanguage } from '../contexts/LanguageContext';
-import PdfFirstPagePreview from './PdfFirstPagePreview';
 
 export type QueueTaskStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
@@ -112,7 +110,6 @@ interface BatchTaskQueueProps {
   onClearAll?: () => void;
   zipFilename?: string;
   compact?: boolean;
-  showPreview?: boolean;
   maxWidthClass?: string;
 }
 
@@ -124,26 +121,13 @@ const BatchTaskQueue: React.FC<BatchTaskQueueProps> = ({
   onClearAll,
   zipFilename = 'toolazon_batch_output.zip',
   compact = false,
-  showPreview = false,
   maxWidthClass = 'max-w-2xl',
 }) => {
   const { t } = useLanguage();
   const addInputRef = useRef<HTMLInputElement>(null);
   const [zipping, setZipping] = useState(false);
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
 
   if (tasks.length === 0) return null;
-
-  const hasPreOperationFiles = tasks.some(
-    (item) => item.status === 'pending' || item.status === 'failed'
-  );
-  const previewActive = showPreview && !compact && hasPreOperationFiles;
-
-  const resolvedSelectedIndex = Math.max(
-    0,
-    tasks.findIndex((item) => item.id === selectedTaskId)
-  );
-  const selectedTask = tasks[resolvedSelectedIndex] || tasks[0];
 
   const pendingCount = tasks.filter((t) => t.status === 'pending').length;
   const processingCount = tasks.filter((t) => t.status === 'processing').length;
@@ -262,21 +246,12 @@ const BatchTaskQueue: React.FC<BatchTaskQueueProps> = ({
           compact ? 'max-h-56' : 'max-h-72'
         }`}
       >
-        {tasks.map((task, idx) => {
-          const isPreviewed = previewActive && selectedTask?.id === task.id;
-          return (
+        {tasks.map((task, idx) => (
           <li
             key={task.id}
-            onClick={previewActive ? () => setSelectedTaskId(task.id) : undefined}
             className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
-              previewActive ? 'cursor-pointer' : ''
-            } ${
               task.status === 'processing'
                 ? 'bg-brand-50 dark:bg-slate-800/80'
-                : isPreviewed
-                ? 'bg-brand-50/50 dark:bg-brand-950/30'
-                : previewActive
-                ? 'bg-white dark:bg-slate-900 hover:bg-gray-50 dark:hover:bg-slate-800/40'
                 : 'bg-white dark:bg-slate-900'
             }`}
           >
@@ -287,7 +262,7 @@ const BatchTaskQueue: React.FC<BatchTaskQueueProps> = ({
               >
                 #{idx + 1}
               </span>
-              <FileText className={`w-4 h-4 shrink-0 ${isPreviewed ? 'text-brand-600 dark:text-brand-400' : 'text-brand-500'}`} />
+              <FileText className="w-4 h-4 text-brand-500 shrink-0" />
               <div className="min-w-0 flex-1">
                 <div
                   className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate"
@@ -312,24 +287,6 @@ const BatchTaskQueue: React.FC<BatchTaskQueueProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {previewActive && tasks.length > 1 && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedTaskId(task.id);
-                  }}
-                  aria-label={`Preview first page of ${task.file.name}`}
-                  title="Preview first page"
-                  className={`p-1.5 rounded-lg transition-colors ${
-                    isPreviewed
-                      ? 'bg-brand-100 dark:bg-brand-950 text-brand-700 dark:text-brand-300'
-                      : 'text-gray-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-gray-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                </button>
-              )}
               {task.status === 'pending' && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-900">
                   <Clock className="w-3 h-3" />
@@ -352,7 +309,6 @@ const BatchTaskQueue: React.FC<BatchTaskQueueProps> = ({
                     <a
                       href={task.outputUrl}
                       download={task.outputFilename || task.file.name}
-                      onClick={(e) => e.stopPropagation()}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold transition-colors"
                       title={t('ui.download', 'Download')}
                     >
@@ -372,10 +328,7 @@ const BatchTaskQueue: React.FC<BatchTaskQueueProps> = ({
               {onRemoveTask && !isProcessing && task.status !== 'processing' && (
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRemoveTask(task.id);
-                  }}
+                  onClick={() => onRemoveTask(task.id)}
                   aria-label={t('queue.remove_task', 'Remove file')}
                   className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
                 >
@@ -384,36 +337,8 @@ const BatchTaskQueue: React.FC<BatchTaskQueueProps> = ({
               )}
             </div>
           </li>
-          );
-        })}
+        ))}
       </ul>
-
-      {previewActive && selectedTask && (
-        <div className="p-4 border-t border-gray-200 dark:border-slate-800 bg-gray-50/60 dark:bg-slate-950/40">
-          <PdfFirstPagePreview
-            file={selectedTask.file}
-            fileIndex={resolvedSelectedIndex}
-            totalFiles={tasks.length}
-            onPrevFile={
-              tasks.length > 1
-                ? () => {
-                    const prevIdx =
-                      (resolvedSelectedIndex - 1 + tasks.length) % tasks.length;
-                    setSelectedTaskId(tasks[prevIdx].id);
-                  }
-                : undefined
-            }
-            onNextFile={
-              tasks.length > 1
-                ? () => {
-                    const nextIdx = (resolvedSelectedIndex + 1) % tasks.length;
-                    setSelectedTaskId(tasks[nextIdx].id);
-                  }
-                : undefined
-            }
-          />
-        </div>
-      )}
     </div>
   );
 };

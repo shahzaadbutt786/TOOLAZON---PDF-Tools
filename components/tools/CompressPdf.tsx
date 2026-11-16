@@ -287,7 +287,6 @@ const CompressPdf: React.FC = () => {
             onRemoveTask={removeTask}
             onClearAll={handleReset}
             zipFilename="compressed_pdfs.zip"
-            showPreview
           />
         </div>
 
