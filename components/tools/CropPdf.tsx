@@ -566,6 +566,7 @@ const CropPdf: React.FC = () => {
         </p>
         <div className="w-full max-w-xl">
           <button
+            data-tour="crop-upload"
             onClick={() => fileInputRef.current?.click()}
             className="w-full bg-brand-500 hover:bg-brand-600 text-white font-bold py-6 rounded-lg shadow-md flex items-center justify-center gap-3 text-xl group transition-all"
           >
@@ -773,7 +774,7 @@ const CropPdf: React.FC = () => {
 
         <div className="mt-4 font-bold text-gray-700 dark:text-slate-200">Preview mode</div>
         <div className="flex justify-center mt-2">
-          <div className="flex border border-gray-300 dark:border-slate-700 rounded overflow-hidden text-sm flex-wrap justify-center sm:flex-nowrap">
+          <div data-tour="crop-modes" className="flex border border-gray-300 dark:border-slate-700 rounded overflow-hidden text-sm flex-wrap justify-center sm:flex-nowrap">
             <button
               onClick={() => setEditorMode('blended')}
               className={`px-4 py-2 transition-colors ${
@@ -876,7 +877,7 @@ const CropPdf: React.FC = () => {
 
       {/* Controls Grid */}
       <div className="max-w-4xl mx-auto w-full px-4 mb-8 mt-6">
-        <div className="bg-[#f0f0f0] dark:bg-slate-900 border border-transparent dark:border-slate-800 p-6 rounded-lg grid grid-cols-1 md:grid-cols-3 gap-8 items-center">
+        <div data-tour="crop-controls" className="bg-[#f0f0f0] dark:bg-slate-900 border border-transparent dark:border-slate-800 p-6 rounded-lg grid grid-cols-1 md:grid-cols-3 gap-8 items-center">
           {/* Left Inputs */}
           <div className="space-y-4">
             <div className="flex items-center justify-end gap-2">
@@ -1096,6 +1097,7 @@ const CropPdf: React.FC = () => {
             </div>
           )}
           <button
+            data-tour="crop-submit"
             onClick={() => processCrop('manual')}
             disabled={processing}
             className="w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-70 text-white font-bold py-4 rounded-lg shadow-md flex items-center justify-center text-lg transition-colors"

@@ -3293,6 +3293,7 @@ const PdfEditor: React.FC = () => {
     label,
     dropdown,
     tooltip,
+    dataTour,
   }: {
     active?: boolean;
     onClick: (e: React.MouseEvent) => void;
@@ -3300,9 +3301,11 @@ const PdfEditor: React.FC = () => {
     label: string;
     dropdown?: boolean;
     tooltip?: string;
+    dataTour?: string;
   }) => (
     <button
       type="button"
+      data-tour={dataTour}
       onClick={(e) => {
         e.stopPropagation();
         onClick(e);
@@ -3343,6 +3346,7 @@ const PdfEditor: React.FC = () => {
         <div className="hidden sm:block h-6 w-px bg-slate-200 dark:bg-slate-700 mx-1" />
 
         <ToolbarButton
+          dataTour="pdf-editor-text"
           icon={Type}
           label="Text"
           active={activeTool === 'text'}
@@ -3396,7 +3400,7 @@ const PdfEditor: React.FC = () => {
         />
 
         {/* Sign dropdown */}
-        <div className="relative">
+        <div className="relative" data-tour="pdf-editor-sign">
           <ToolbarButton
             icon={PenTool}
             label="Sign"
@@ -3488,6 +3492,7 @@ const PdfEditor: React.FC = () => {
           )}
         </div>
 
+        <div data-tour="pdf-editor-annotate" className="flex items-center gap-1.5">
         <ToolbarButton
           icon={Eraser}
           label="Whiteout"
@@ -3527,6 +3532,7 @@ const PdfEditor: React.FC = () => {
               </button>
             </div>
           )}
+        </div>
         </div>
 
         {/* Shapes dropdown */}
@@ -3570,6 +3576,7 @@ const PdfEditor: React.FC = () => {
         </div>
 
         <ToolbarButton
+          dataTour="pdf-editor-search"
           icon={Search}
           label="Search"
           active={isSearchOpen}
@@ -4113,6 +4120,7 @@ const PdfEditor: React.FC = () => {
         )}
         <div className="w-full max-w-xl">
           <button
+            data-tour="pdf-editor-upload"
             onClick={() => fileInputRef.current?.click()}
             className="w-full bg-brand-500 hover:bg-brand-600 text-white font-black py-7 rounded-2xl shadow-xl flex items-center justify-center gap-4 text-2xl transition-all hover:-translate-y-0.5"
           >
@@ -4386,6 +4394,7 @@ const PdfEditor: React.FC = () => {
       <div className="bg-amber-50 dark:bg-slate-900 border-t border-amber-200/70 dark:border-slate-800 p-4 sticky bottom-0 z-40 flex justify-center shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
         <div className="max-w-sm w-full">
           <button
+            data-tour="pdf-editor-apply"
             onClick={savePdf}
             disabled={processing || loading}
             className="w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-60 text-white font-black py-3.5 rounded-2xl shadow-lg flex items-center justify-center gap-2.5 text-lg transition-all"

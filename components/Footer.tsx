@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowUp, Check, ChevronDown, Globe, Moon, Sun } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Check, ChevronDown, Globe, Moon, Sun } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { LanguageCode, NavProps } from '../types';
@@ -39,10 +39,10 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
     { view: 'organize-pdf', labelKey: 'tool.organize.title', fallback: 'Organize PDF' },
     { view: 'header-footer', labelKey: 'tool.page-numbers.title', fallback: 'Page Numbers' },
     { view: 'batch-rename', labelKey: 'tool.batch-rename.title', fallback: 'Batch Rename' },
+    { view: 'generate-qr-code', labelKey: 'tool.generate-qr-code.title', fallback: 'QR Code Generator' },
     { view: 'bates-numbering', labelKey: 'tool.bates.title', fallback: 'Bates Numbering' },
     { view: 'protect-pdf', labelKey: 'tool.protect.title', fallback: 'Protect PDF' },
     { view: 'watermark-pdf', labelKey: 'tool.watermark.title', fallback: 'Watermark PDF' },
-    { view: 'html-to-pdf', labelKey: 'tool.html-pdf.title', fallback: 'HTML to PDF' },
   ];
 
   const companyLinks: { view: Parameters<NavProps['onNavigate']>[0]; labelKey: string; fallback: string }[] = [
@@ -54,17 +54,38 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
   ];
 
   const linkClassName =
-    'text-[13px] leading-snug text-gray-600 dark:text-gray-400 hover:text-brand-600 dark:hover:text-brand-400 transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm';
+    'group/link inline-flex items-center gap-1 text-[13.5px] leading-snug text-slate-600 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 transition-colors duration-150 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm';
 
   return (
     <>
-      <footer className="relative z-10 mt-auto bg-white/85 dark:bg-slate-950/90 backdrop-blur-md border-t border-gray-200/80 dark:border-slate-800/80 transition-colors">
+      <footer className="relative z-10 mt-auto overflow-hidden border-t border-slate-200/80 dark:border-slate-800/90 bg-gradient-to-b from-slate-50/95 via-white to-slate-100/90 dark:from-slate-950 dark:via-[#0b1120] dark:to-[#060913] transition-colors">
+        {/* Top luminous hairline border */}
         <div
           aria-hidden="true"
-          className="h-px w-full bg-gradient-to-r from-transparent via-brand-400/35 dark:via-brand-500/30 to-transparent"
+          className="relative z-20 h-px w-full bg-gradient-to-r from-transparent via-brand-500/45 dark:via-brand-400/40 to-transparent"
         />
 
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-10">
+        {/* Subtle ambient radial glow anchored at top-center */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[720px] h-[220px] rounded-full opacity-35 dark:opacity-20 blur-3xl z-0"
+          style={{
+            background:
+              'radial-gradient(circle, var(--brand-300, #d8b4fe) 0%, transparent 72%)',
+          }}
+        />
+
+        {/* 45-degree running light shade sweeping left to right */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden z-[1]"
+        >
+          <div className="toolazon-footer-light-track">
+            <div className="toolazon-footer-light-beam" />
+          </div>
+        </div>
+
+        <div className="relative z-10 max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
             {/* Brand & Preferences Column */}
             <div className="lg:col-span-4 flex flex-col justify-between">
@@ -73,64 +94,72 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
                   type="button"
                   onClick={() => onNavigate('home')}
                   data-no-translate="true"
-                  className="group inline-flex items-center gap-2.5 text-left rounded-xl p-1 -m-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60"
+                  className="group inline-flex items-center gap-3 text-left rounded-xl p-1 -m-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60"
                 >
                   <div className="relative flex-shrink-0">
                     <span className="pointer-events-none absolute -inset-1 rounded-2xl bg-brand-400/45 dark:bg-brand-500/30 blur-md opacity-0 scale-75 transition-all duration-500 ease-out group-hover:opacity-100 group-hover:scale-110" />
-                    <div className="relative w-9 h-9 rounded-xl bg-gradient-to-br from-brand-400 via-brand-500 to-brand-700 flex items-center justify-center text-white font-bold text-xl shadow-sm ring-1 ring-inset ring-white/25">
+                    <div className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-brand-400 via-brand-500 to-brand-700 flex items-center justify-center text-white font-bold text-xl shadow-sm ring-1 ring-inset ring-white/25">
                       <span className="toolazon-brand-t relative z-10 inline-block origin-center">T</span>
                     </div>
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-xl font-bold tracking-tight text-black dark:text-white transition-colors duration-300 group-hover:text-brand-500 dark:group-hover:text-brand-400">
+                    <span className="text-[22px] font-bold tracking-tight text-slate-900 dark:text-white transition-colors duration-200 group-hover:text-brand-600 dark:group-hover:text-brand-400">
                       Toolazon
                     </span>
                     <span className="pointer-events-none h-[2px] w-0 group-hover:w-full rounded-full bg-gradient-to-r from-brand-400 via-brand-500 to-brand-600 transition-all duration-300 ease-out" />
                   </div>
                 </button>
 
-                <p className="mt-4 text-sm leading-relaxed text-gray-600 dark:text-gray-400 max-w-sm">
+                <p className="mt-4 text-sm leading-relaxed text-slate-600 dark:text-slate-400 max-w-sm">
                   {t(
                     'footer.tagline',
                     'Every PDF tool you need, simplified. Merge, split, edit, convert, and protect documents directly in your browser.'
                   )}
                 </p>
+
+                <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <span>100% Client-Side</span>
+                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                  <span>Zero File Uploads</span>
+                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                  <span>Free Suite</span>
+                </div>
               </div>
 
               {/* Quick Language & Theme Controls */}
-              <div className="mt-6 flex flex-wrap items-center gap-2.5">
+              <div className="mt-7 flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => setLangModalOpen(true)}
-                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 dark:border-slate-800 bg-gray-50/80 dark:bg-slate-900/80 text-xs font-medium text-gray-700 dark:text-gray-200 hover:border-brand-300 dark:hover:border-brand-700 hover:text-brand-600 dark:hover:text-brand-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-brand-300 dark:hover:border-brand-700 hover:text-brand-600 dark:hover:text-brand-400 shadow-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 whitespace-nowrap shrink-0"
                   aria-label={t('ui.select_language', 'Select language')}
                 >
                   <Globe className="w-3.5 h-3.5 text-brand-500 dark:text-brand-400 flex-shrink-0" />
                   <span data-no-translate="true">{activeLanguage?.name || 'English'}</span>
-                  <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
                 </button>
 
                 <button
                   type="button"
                   onClick={toggleDarkMode}
-                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 dark:border-slate-800 bg-gray-50/80 dark:bg-slate-900/80 text-xs font-medium text-gray-700 dark:text-gray-200 hover:border-brand-300 dark:hover:border-brand-700 hover:text-brand-600 dark:hover:text-brand-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-brand-300 dark:hover:border-brand-700 hover:text-brand-600 dark:hover:text-brand-400 shadow-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 whitespace-nowrap shrink-0"
                   aria-label={isDarkMode ? 'Switch to light theme' : 'Switch to dark theme'}
                 >
                   {isDarkMode ? (
                     <Sun className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
                   ) : (
-                    <Moon className="w-3.5 h-3.5 text-gray-500 flex-shrink-0" />
+                    <Moon className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
                   )}
-                  <span>{isDarkMode ? 'Dark' : 'Light'}</span>
+                  <span>{isDarkMode ? 'Dark Mode' : 'Light Mode'}</span>
                 </button>
               </div>
             </div>
 
             {/* Navigation Columns */}
-            <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-8">
+            <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-x-8 gap-y-10">
               <div>
-                <h4 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-gray-900 dark:text-gray-100 mb-4">
-                  {t('footer.tools', 'Tools')}
+                <h4 className="text-xs font-semibold tracking-wide text-slate-900 dark:text-slate-100 pb-2.5 mb-4 border-b border-slate-200/75 dark:border-slate-800/80">
+                  {t('footer.tools', 'Popular Tools')}
                 </h4>
                 <ul className="space-y-2.5">
                   {popularTools.map((item) => (
@@ -140,7 +169,9 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
                         onClick={() => onNavigate(item.view)}
                         className={linkClassName}
                       >
-                        {t(item.labelKey, item.fallback)}
+                        <span className="transition-transform duration-150 group-hover/link:translate-x-0.5">
+                          {t(item.labelKey, item.fallback)}
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -148,8 +179,8 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
               </div>
 
               <div>
-                <h4 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-gray-900 dark:text-gray-100 mb-4">
-                  {t('footer.more_tools', 'More Tools')}
+                <h4 className="text-xs font-semibold tracking-wide text-slate-900 dark:text-slate-100 pb-2.5 mb-4 border-b border-slate-200/75 dark:border-slate-800/80">
+                  {t('footer.more_tools', 'More Utilities')}
                 </h4>
                 <ul className="space-y-2.5">
                   {moreTools.map((item) => (
@@ -159,7 +190,9 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
                         onClick={() => onNavigate(item.view)}
                         className={linkClassName}
                       >
-                        {t(item.labelKey, item.fallback)}
+                        <span className="transition-transform duration-150 group-hover/link:translate-x-0.5">
+                          {t(item.labelKey, item.fallback)}
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -167,8 +200,8 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
               </div>
 
               <div>
-                <h4 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-gray-900 dark:text-gray-100 mb-4">
-                  {t('footer.legal', 'Legal')}
+                <h4 className="text-xs font-semibold tracking-wide text-slate-900 dark:text-slate-100 pb-2.5 mb-4 border-b border-slate-200/75 dark:border-slate-800/80">
+                  {t('footer.legal', 'Company & Legal')}
                 </h4>
                 <ul className="space-y-2.5">
                   {companyLinks.map((item) => (
@@ -178,7 +211,9 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
                         onClick={() => onNavigate(item.view)}
                         className={linkClassName}
                       >
-                        {t(item.labelKey, item.fallback)}
+                        <span className="transition-transform duration-150 group-hover/link:translate-x-0.5">
+                          {t(item.labelKey, item.fallback)}
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -186,7 +221,7 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
               </div>
 
               <div>
-                <h4 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-gray-900 dark:text-gray-100 mb-4">
+                <h4 className="text-xs font-semibold tracking-wide text-slate-900 dark:text-slate-100 pb-2.5 mb-4 border-b border-slate-200/75 dark:border-slate-800/80">
                   {t('footer.languages', 'Languages')}
                 </h4>
                 <ul className="space-y-2.5" data-no-translate="true">
@@ -197,14 +232,16 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
                         <button
                           type="button"
                           onClick={() => handleLanguageSelect(lang.code)}
-                          className={`inline-flex items-center gap-1.5 text-[13px] leading-snug transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm ${
+                          className={`group/lang inline-flex items-center gap-1.5 text-[13.5px] leading-snug transition-colors duration-150 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm ${
                             isActive
                               ? 'text-brand-600 dark:text-brand-400 font-semibold'
-                              : 'text-gray-600 dark:text-gray-400 hover:text-brand-600 dark:hover:text-brand-400'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400'
                           }`}
                         >
-                          <span>{lang.name}</span>
-                          {isActive && <Check className="w-3 h-3 flex-shrink-0" />}
+                          <span className="transition-transform duration-150 group-hover/lang:translate-x-0.5">
+                            {lang.name}
+                          </span>
+                          {isActive && <Check className="w-3.5 h-3.5 flex-shrink-0" />}
                         </button>
                       </li>
                     );
@@ -213,9 +250,10 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
                     <button
                       type="button"
                       onClick={() => setLangModalOpen(true)}
-                      className="text-[13px] font-medium text-brand-600 dark:text-brand-400 hover:underline transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm"
+                      className="inline-flex items-center gap-1 text-[13px] font-semibold text-brand-600 dark:text-brand-400 hover:underline transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm tabular-nums whitespace-nowrap"
                     >
-                      +{availableLanguages.length - 7} more
+                      <span>+{availableLanguages.length - 7} more languages</span>
+                      <ArrowUpRight className="w-3.5 h-3.5 flex-shrink-0" />
                     </button>
                   </li>
                 </ul>
@@ -224,38 +262,38 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
           </div>
 
           {/* Bottom Legal & Utility Bar */}
-          <div className="mt-12 pt-7 border-t border-gray-200/75 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-500 dark:text-gray-400">
+          <div className="mt-12 pt-6 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2.5 gap-y-1">
-              <span className="font-medium text-gray-700 dark:text-gray-300">
+              <span className="font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
                 © 2013–{currentYear} Toolazon
               </span>
-              <span aria-hidden="true" className="text-gray-300 dark:text-slate-700">·</span>
-              <span>Fast, private PDF tools in your browser</span>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+              <span>Fast, private PDF tools processed locally in your browser</span>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
               <button
                 type="button"
                 onClick={() => onNavigate('privacy')}
-                className="hover:text-brand-600 dark:hover:text-brand-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm whitespace-nowrap"
+                className="hover:text-brand-600 dark:hover:text-brand-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm whitespace-nowrap shrink-0"
               >
                 {t('footer.privacy', 'Privacy Policy')}
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('terms')}
-                className="hover:text-brand-600 dark:hover:text-brand-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm whitespace-nowrap"
+                className="hover:text-brand-600 dark:hover:text-brand-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm whitespace-nowrap shrink-0"
               >
                 {t('footer.terms', 'Terms of Use')}
               </button>
               <button
                 type="button"
                 onClick={scrollToTop}
-                className="inline-flex items-center gap-1 text-gray-600 dark:text-gray-300 hover:text-brand-600 dark:hover:text-brand-400 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm whitespace-nowrap"
+                className="group/top inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 hover:border-brand-300 dark:hover:border-brand-700 hover:text-brand-600 dark:hover:text-brand-400 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 whitespace-nowrap shrink-0"
                 aria-label="Scroll back to top"
               >
                 <span>Back to top</span>
-                <ArrowUp className="w-3.5 h-3.5" />
+                <ArrowUp className="w-3.5 h-3.5 transition-transform duration-150 group-hover/top:-translate-y-0.5" />
               </button>
             </div>
           </div>

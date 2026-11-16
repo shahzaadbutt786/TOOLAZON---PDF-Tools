@@ -123,6 +123,7 @@ const MergePdf: React.FC = () => {
         
         <div className="w-full max-w-xl">
            <button 
+             data-tour="merge-upload"
              onClick={() => fileInputRef.current?.click()}
              className="w-full bg-brand-500 hover:bg-brand-600 text-white font-bold py-6 rounded-lg shadow-md transition-all flex items-center justify-center gap-3 text-xl group"
            >
@@ -200,6 +201,7 @@ const MergePdf: React.FC = () => {
             <h2 className="text-xl font-bold text-gray-800 dark:text-white">Merge PDF files</h2>
             <div className="flex gap-2">
                 <button 
+                  data-tour="merge-add-more"
                   onClick={() => addMoreInputRef.current?.click()}
                   className="bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-700 dark:text-gray-200 px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2"
                 >
@@ -218,7 +220,7 @@ const MergePdf: React.FC = () => {
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 md:p-8">
-            <div className="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div data-tour="merge-grid" className="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                 {files.map((fileData, index) => (
                     <div 
                         key={fileData.id} 
@@ -280,6 +282,7 @@ const MergePdf: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 border-t border-gray-200 dark:border-slate-800 p-4 sticky bottom-0 z-40">
             <div className="max-w-md mx-auto">
                 <button 
+                    data-tour="merge-submit"
                     onClick={handleMerge}
                     disabled={isProcessing}
                     className="w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-70 text-white font-bold py-4 rounded-lg shadow-md flex items-center justify-center text-lg transition-colors"

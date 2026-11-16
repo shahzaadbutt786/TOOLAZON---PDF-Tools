@@ -333,6 +333,7 @@ const SplitPdf: React.FC = () => {
 
         <div className="w-full max-w-xl">
           <button
+            data-tour="split-upload"
             onClick={() => fileInputRef.current?.click()}
             className="w-full bg-brand-500 hover:bg-brand-600 text-white font-bold py-6 rounded-lg shadow-md transition-all flex items-center justify-center gap-3 text-xl group"
           >
@@ -450,6 +451,7 @@ const SplitPdf: React.FC = () => {
         <div className="flex flex-col sm:flex-row items-center gap-4">
           <div className="flex gap-2">
             <button
+              data-tour="split-by-text"
               onClick={() => setShowSearch(!showSearch)}
               className={`flex items-center gap-1 text-sm font-medium px-3 py-1.5 rounded transition-colors ${
                 showSearch
@@ -551,7 +553,7 @@ const SplitPdf: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div className="flex flex-wrap justify-center gap-y-8 gap-x-2">
+          <div data-tour="split-workspace" className="flex flex-wrap justify-center gap-y-8 gap-x-2">
             {pages.map((page) => {
               const isSplit = splitPoints.has(page.index);
               return (
@@ -620,6 +622,7 @@ const SplitPdf: React.FC = () => {
             </div>
           )}
           <button
+            data-tour="split-submit"
             onClick={handleSplit}
             disabled={processing || splitPoints.size === 0}
             className="w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-4 rounded-lg shadow-md flex items-center justify-center text-lg transition-colors"

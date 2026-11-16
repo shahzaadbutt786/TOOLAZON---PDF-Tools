@@ -301,6 +301,7 @@ const OrganizePdf: React.FC = () => {
 
         <div className="w-full max-w-xl">
           <button
+            data-tour="organize-upload"
             onClick={() => fileInputRef.current?.click()}
             className="w-full bg-brand-500 hover:bg-brand-600 text-white font-bold py-6 rounded-lg shadow-md transition-all flex items-center justify-center gap-3 text-xl group"
           >
@@ -414,6 +415,7 @@ const OrganizePdf: React.FC = () => {
             <Plus className="w-4 h-4" /> Blank Page
           </button>
           <button
+            data-tour="organize-save"
             onClick={handleSave}
             disabled={processing || pages.length === 0}
             className="bg-brand-500 hover:bg-brand-600 disabled:opacity-70 text-white font-bold py-2 px-6 rounded shadow-sm flex items-center justify-center transition-colors"
@@ -451,7 +453,7 @@ const OrganizePdf: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6 max-w-7xl mx-auto">
+          <div data-tour="organize-grid" className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6 max-w-7xl mx-auto">
             {pages.map((page, index) => (
               <div
                 key={page.id}

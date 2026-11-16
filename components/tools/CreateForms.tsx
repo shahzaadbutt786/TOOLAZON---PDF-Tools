@@ -985,6 +985,7 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
 
         {/* Center: Mode Switcher */}
         <div
+          data-tour="forms-modes"
           className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-lg border border-slate-200 dark:border-slate-700/80"
           role="tablist"
           aria-label="Workspace modes"
@@ -1120,6 +1121,7 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
           {/* Download PDF */}
           <button
             type="button"
+            data-tour="forms-download"
             disabled={busyState.active}
             onClick={() =>
               handleDownloadPdf(mode === 'preview' && embedPreviewOnDownload)
@@ -1181,6 +1183,7 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
       <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden relative">
         {/* LEFT SIDEBAR: FORM ELEMENTS */}
         <aside
+          data-tour="forms-palette"
           className={`${
             mobileTab === 'elements' ? 'flex' : 'hidden'
           } lg:flex w-full lg:w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex-col shrink-0 overflow-y-auto`}
@@ -1986,6 +1989,7 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
 
         {/* RIGHT SIDEBAR: PROPERTIES PANEL */}
         <aside
+          data-tour="forms-properties"
           className={`${
             mobileTab === 'properties' ? 'flex' : 'hidden'
           } lg:flex w-full lg:w-80 bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 flex-col shrink-0`}

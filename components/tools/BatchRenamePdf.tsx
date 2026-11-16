@@ -867,6 +867,7 @@ const BatchRenamePdf: React.FC = () => {
         <div className="w-full max-w-xl">
           <button
             type="button"
+            data-tour="batch-rename-upload"
             onClick={() => fileInputRef.current?.click()}
             className={`w-full bg-brand-500 hover:bg-brand-600 text-white font-bold py-6 rounded-xl shadow-md transition-all flex items-center justify-center gap-3 text-xl group ${
               isDraggingOverDropzone ? 'ring-4 ring-brand-300 scale-[1.01]' : ''
@@ -1163,6 +1164,7 @@ const BatchRenamePdf: React.FC = () => {
 
             <button
               type="button"
+              data-tour="batch-rename-submit"
               onClick={handleProcess}
               disabled={processing || files.length === 0}
               className="bg-brand-500 hover:bg-brand-600 disabled:opacity-60 text-white font-bold py-2 px-5 rounded-lg shadow-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
@@ -1410,7 +1412,7 @@ const BatchRenamePdf: React.FC = () => {
           </div>
 
           {/* Common Patterns Dropdown */}
-          <div>
+          <div data-tour="batch-rename-patterns">
             <label
               htmlFor="batch-rename-common-patterns"
               className="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-2"
@@ -1779,7 +1781,7 @@ const BatchRenamePdf: React.FC = () => {
         </div>
 
         {/* Right Column: Side-by-Side Real-Time Preview Table */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <div data-tour="batch-rename-table" className="lg:col-span-7 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-xl overflow-hidden">
           <div className="px-5 py-3.5 bg-gray-50 dark:bg-slate-800/70 border-b border-gray-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
