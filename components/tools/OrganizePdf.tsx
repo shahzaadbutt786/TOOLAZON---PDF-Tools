@@ -15,6 +15,7 @@ import {
 import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument, degrees } from 'pdf-lib';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import PendingQueueStrip from '../PendingQueueStrip';
 import BatchTaskQueue, {
   BatchQueueTask,
@@ -152,12 +153,14 @@ const OrganizePdf: React.FC = () => {
     const newPages = [...pages];
     newPages[index].rotation = (newPages[index].rotation + 90) % 360;
     setPages(newPages);
+    emitDocumentDirty();
   };
 
   const deletePage = (index: number) => {
     const newPages = [...pages];
     newPages.splice(index, 1);
     setPages(newPages);
+    emitDocumentDirty();
   };
 
   const insertBlankPage = (index: number) => {
@@ -181,6 +184,7 @@ const OrganizePdf: React.FC = () => {
       const newPages = [...pages];
       newPages.splice(index, 0, newPage);
       setPages(newPages);
+      emitDocumentDirty();
     }
   };
 
@@ -206,6 +210,7 @@ const OrganizePdf: React.FC = () => {
 
     setPages(newPages);
     setDraggedItemIndex(null);
+    emitDocumentDirty();
   };
 
   const handleSave = async () => {
@@ -280,6 +285,7 @@ const OrganizePdf: React.FC = () => {
     setActiveTaskId(null);
     setPages([]);
     setStep('upload');
+    emitDocumentCleared();
   };
 
   if (step === 'upload') {

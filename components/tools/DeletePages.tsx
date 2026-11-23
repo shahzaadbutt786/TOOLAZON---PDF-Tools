@@ -13,6 +13,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument } from 'pdf-lib';
 import PendingQueueStrip from '../PendingQueueStrip';
@@ -149,11 +150,13 @@ const DeletePages: React.FC = () => {
     setPages((prev) =>
       prev.map((p) => (p.index === index ? { ...p, deleted: !p.deleted } : p))
     );
+    emitDocumentDirty();
   };
 
   const resetSelection = () => {
     setPages((prev) => prev.map((p) => ({ ...p, deleted: false })));
     setDeleteRange('');
+    emitDocumentDirty();
   };
 
   const handleRangeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -186,6 +189,7 @@ const DeletePages: React.FC = () => {
         deleted: newDeletionSet.has(p.index),
       }))
     );
+    emitDocumentDirty();
   };
 
   const handleApply = async () => {
@@ -268,6 +272,7 @@ const DeletePages: React.FC = () => {
     setDeleteRange('');
     setProgress(0);
     setShowSuccess(false);
+    emitDocumentCleared();
   };
 
   // 1. Upload Screen

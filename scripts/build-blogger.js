@@ -454,12 +454,44 @@ ${schemaJsonLd}
           transparent 100%
         );
       }
+      @keyframes toolazonLoaderSheetLeft {
+        0%, 100% { transform: translate3d(-54px, 6px, 0) rotate(-12deg) scale(0.92); opacity: 0.72; }
+        50% { transform: translate3d(-34px, -2px, 0) rotate(-6deg) scale(0.97); opacity: 0.96; }
+      }
+      @keyframes toolazonLoaderSheetRight {
+        0%, 100% { transform: translate3d(54px, 8px, 0) rotate(12deg) scale(0.92); opacity: 0.72; }
+        50% { transform: translate3d(34px, -2px, 0) rotate(6deg) scale(0.97); opacity: 0.96; }
+      }
+      @keyframes toolazonLoaderSheetCenter {
+        0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+        50% { transform: translate3d(0, -4px, 0) scale(1.02); }
+      }
+      @keyframes toolazonLoaderScan {
+        0% { transform: translate3d(0, -40px, 0); opacity: 0; }
+        15%, 85% { opacity: 0.95; }
+        100% { transform: translate3d(0, 160px, 0); opacity: 0; }
+      }
+      @keyframes toolazonLoaderSignatureDraw {
+        0%, 10% { stroke-dasharray: 120; stroke-dashoffset: 120; }
+        55%, 85% { stroke-dasharray: 120; stroke-dashoffset: 0; }
+        100% { stroke-dasharray: 120; stroke-dashoffset: 120; }
+      }
+      .toolazon-loader-sheet-left { will-change: transform, opacity; animation: toolazonLoaderSheetLeft 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+      .toolazon-loader-sheet-right { will-change: transform, opacity; animation: toolazonLoaderSheetRight 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+      .toolazon-loader-sheet-center { will-change: transform; animation: toolazonLoaderSheetCenter 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+      .toolazon-loader-scan-beam { top: 0; will-change: transform, opacity; animation: toolazonLoaderScan 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+      .toolazon-loader-signature-path { stroke-dasharray: 120; animation: toolazonLoaderSignatureDraw 2.5s ease-in-out infinite; }
       @media (prefers-reduced-motion: reduce) {
         .toolazon-footer-light-track {
           animation: none;
           opacity: 0.35;
           transform: translate3d(70%, 0, 0);
         }
+        .toolazon-loader-sheet-left { animation: none; transform: translate3d(-44px, 4px, 0) rotate(-9deg) scale(0.95); opacity: 0.9; }
+        .toolazon-loader-sheet-right { animation: none; transform: translate3d(44px, 4px, 0) rotate(9deg) scale(0.95); opacity: 0.9; }
+        .toolazon-loader-sheet-center, .toolazon-loader-scan-beam, .toolazon-loader-signature-path { animation: none; }
+        .toolazon-loader-scan-beam { opacity: 0.35; transform: translate3d(0, 65px, 0); }
+        .toolazon-loader-signature-path { stroke-dashoffset: 0; }
       }
 
       ${safeCssContent}
@@ -474,11 +506,17 @@ ${schemaJsonLd}
 
     <!-- REACT ROOT MOUNT POINT -->
     <div id="root">
-      <div style="display:flex; justify-content:center; align-items:center; min-height:80vh; flex-direction:column; font-family:'Inter',sans-serif; text-align:center; padding:20px;">
-        <div style="width:48px; height:48px; border:4px solid #f3e8ff; border-top-color:#9333ea; border-radius:50%; animation:spin 1s linear infinite; margin-bottom:16px;"></div>
-        <div style="font-size:20px; font-weight:700; color:#1e293b; margin-bottom:6px;">Toolazon PDF Tools</div>
-        <div style="font-size:14px; color:#64748b;">Loading tools suite...</div>
-        <style>@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }</style>
+      <div style="display:flex; justify-content:center; align-items:center; min-height:100vh; flex-direction:column; font-family:'Inter',sans-serif; text-align:center; padding:20px; background:#f7f9fc;">
+        <div style="width:72px; height:88px; border-radius:12px; background:#ffffff; border:1px solid #e2e8f0; box-shadow:0 16px 32px rgba(15,23,42,0.08); padding:10px; display:flex; flex-direction:column; justify-content:space-between; margin-bottom:16px;">
+          <span style="align-self:flex-start; padding:2px 6px; border-radius:4px; background:#dc2626; color:#ffffff; font-size:9px; font-weight:700; letter-spacing:0.06em;">PDF</span>
+          <div style="display:flex; flex-direction:column; gap:5px;">
+            <span style="display:block; height:4px; width:100%; border-radius:2px; background:#e2e8f0;"></span>
+            <span style="display:block; height:4px; width:80%; border-radius:2px; background:#e2e8f0;"></span>
+          </div>
+          <span style="display:block; height:2px; width:100%; background:#9333ea;"></span>
+        </div>
+        <div style="font-size:20px; font-weight:700; color:#0f172a; margin-bottom:4px;">Toolazon PDF Tools</div>
+        <div style="font-size:13px; color:#64748b;">Initializing PDF workspace...</div>
       </div>
     </div>
 
@@ -707,12 +745,44 @@ ${schemaJsonLd}
           transparent 100%
         );
       }
+      @keyframes toolazonLoaderSheetLeft {
+        0%, 100% { transform: translate3d(-54px, 6px, 0) rotate(-12deg) scale(0.92); opacity: 0.72; }
+        50% { transform: translate3d(-34px, -2px, 0) rotate(-6deg) scale(0.97); opacity: 0.96; }
+      }
+      @keyframes toolazonLoaderSheetRight {
+        0%, 100% { transform: translate3d(54px, 8px, 0) rotate(12deg) scale(0.92); opacity: 0.72; }
+        50% { transform: translate3d(34px, -2px, 0) rotate(6deg) scale(0.97); opacity: 0.96; }
+      }
+      @keyframes toolazonLoaderSheetCenter {
+        0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+        50% { transform: translate3d(0, -4px, 0) scale(1.02); }
+      }
+      @keyframes toolazonLoaderScan {
+        0% { transform: translate3d(0, -40px, 0); opacity: 0; }
+        15%, 85% { opacity: 0.95; }
+        100% { transform: translate3d(0, 160px, 0); opacity: 0; }
+      }
+      @keyframes toolazonLoaderSignatureDraw {
+        0%, 10% { stroke-dasharray: 120; stroke-dashoffset: 120; }
+        55%, 85% { stroke-dasharray: 120; stroke-dashoffset: 0; }
+        100% { stroke-dasharray: 120; stroke-dashoffset: 120; }
+      }
+      .toolazon-loader-sheet-left { will-change: transform, opacity; animation: toolazonLoaderSheetLeft 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+      .toolazon-loader-sheet-right { will-change: transform, opacity; animation: toolazonLoaderSheetRight 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+      .toolazon-loader-sheet-center { will-change: transform; animation: toolazonLoaderSheetCenter 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+      .toolazon-loader-scan-beam { top: 0; will-change: transform, opacity; animation: toolazonLoaderScan 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+      .toolazon-loader-signature-path { stroke-dasharray: 120; animation: toolazonLoaderSignatureDraw 2.5s ease-in-out infinite; }
       @media (prefers-reduced-motion: reduce) {
         .toolazon-footer-light-track {
           animation: none;
           opacity: 0.35;
           transform: translate3d(70%, 0, 0);
         }
+        .toolazon-loader-sheet-left { animation: none; transform: translate3d(-44px, 4px, 0) rotate(-9deg) scale(0.95); opacity: 0.9; }
+        .toolazon-loader-sheet-right { animation: none; transform: translate3d(44px, 4px, 0) rotate(9deg) scale(0.95); opacity: 0.9; }
+        .toolazon-loader-sheet-center, .toolazon-loader-scan-beam, .toolazon-loader-signature-path { animation: none; }
+        .toolazon-loader-scan-beam { opacity: 0.35; transform: translate3d(0, 65px, 0); }
+        .toolazon-loader-signature-path { stroke-dashoffset: 0; }
       }
       ${safeCssContent}
     </style>
@@ -720,11 +790,17 @@ ${schemaJsonLd}
   <body>
     <!-- REACT ROOT MOUNT POINT -->
     <div id="root">
-      <div style="display:flex; justify-content:center; align-items:center; min-height:80vh; flex-direction:column; font-family:'Inter',sans-serif; text-align:center; padding:20px;">
-        <div style="width:48px; height:48px; border:4px solid #f3e8ff; border-top-color:#9333ea; border-radius:50%; animation:spin 1s linear infinite; margin-bottom:16px;"></div>
-        <div style="font-size:20px; font-weight:700; color:#1e293b; margin-bottom:6px;">Toolazon PDF Tools</div>
-        <div style="font-size:14px; color:#64748b;">Loading tools suite...</div>
-        <style>@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }</style>
+      <div style="display:flex; justify-content:center; align-items:center; min-height:100vh; flex-direction:column; font-family:'Inter',sans-serif; text-align:center; padding:20px; background:#f7f9fc;">
+        <div style="width:72px; height:88px; border-radius:12px; background:#ffffff; border:1px solid #e2e8f0; box-shadow:0 16px 32px rgba(15,23,42,0.08); padding:10px; display:flex; flex-direction:column; justify-content:space-between; margin-bottom:16px;">
+          <span style="align-self:flex-start; padding:2px 6px; border-radius:4px; background:#dc2626; color:#ffffff; font-size:9px; font-weight:700; letter-spacing:0.06em;">PDF</span>
+          <div style="display:flex; flex-direction:column; gap:5px;">
+            <span style="display:block; height:4px; width:100%; border-radius:2px; background:#e2e8f0;"></span>
+            <span style="display:block; height:4px; width:80%; border-radius:2px; background:#e2e8f0;"></span>
+          </div>
+          <span style="display:block; height:2px; width:100%; background:#9333ea;"></span>
+        </div>
+        <div style="font-size:20px; font-weight:700; color:#0f172a; margin-bottom:4px;">Toolazon PDF Tools</div>
+        <div style="font-size:13px; color:#64748b;">Initializing PDF workspace...</div>
       </div>
     </div>
 

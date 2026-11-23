@@ -18,6 +18,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument } from 'pdf-lib';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTheme } from '../../contexts/ThemeContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import PendingQueueStrip from '../PendingQueueStrip';
 import BatchTaskQueue, {
   BatchQueueTask,
@@ -492,11 +493,13 @@ const CropPdf: React.FC = () => {
 
       return { ...prev, [activeGroup]: newBox };
     });
+    emitDocumentDirty();
   };
 
   // --- Drag Logic ---
   const handleMouseMove = (e: React.MouseEvent) => {
     if (!isDragging || !containerRef.current || !pdfPageSize) return;
+    emitDocumentDirty();
 
     const rect = containerRef.current.getBoundingClientRect();
     const x = e.clientX - rect.left;
@@ -540,6 +543,7 @@ const CropPdf: React.FC = () => {
     setEditorMode('blended');
     setCurrentPage(1);
     setProgress(0);
+    emitDocumentCleared();
   };
 
   const cropBox = getCurrentBox();

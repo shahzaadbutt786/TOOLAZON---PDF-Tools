@@ -168,6 +168,34 @@ async function startServer() {
     });
   });
 
+  app.get('/api/download-blogger-html', (_req: Request, res: Response) => {
+    const candidates = [
+      path.join(__dirname, 'public', 'toolazon-blogger.html'),
+      path.join(__dirname, 'dist', 'toolazon-blogger.html'),
+      path.join(__dirname, 'toolazon-blogger.html'),
+    ];
+    const target = candidates.find((p) => fs.existsSync(p));
+    if (!target) {
+      res.status(404).json({ error: 'Blogger HTML file not found. Run build first.' });
+      return;
+    }
+    res.download(target, 'toolazon-blogger.html');
+  });
+
+  app.get('/api/download-blogger-xml', (_req: Request, res: Response) => {
+    const candidates = [
+      path.join(__dirname, 'public', 'toolazon-blogger-theme.xml'),
+      path.join(__dirname, 'dist', 'toolazon-blogger-theme.xml'),
+      path.join(__dirname, 'blogger-template.xml'),
+    ];
+    const target = candidates.find((p) => fs.existsSync(p));
+    if (!target) {
+      res.status(404).json({ error: 'Blogger XML file not found. Run build first.' });
+      return;
+    }
+    res.download(target, 'toolazon-blogger-theme.xml');
+  });
+
   app.post('/api/auth/welcome-email', async (req: Request, res: Response) => {
     try {
       const body = req.body || {};

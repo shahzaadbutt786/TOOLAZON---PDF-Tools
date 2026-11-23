@@ -6,6 +6,7 @@ import {
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import ProcessingOverlay from '../ProcessingOverlay';
 
 type TabMode = 'url' | 'files' | 'code';
@@ -76,6 +77,7 @@ const HtmlToPdf: React.FC = () => {
       reader.onload = (event) => {
         if (event.target?.result) {
           setHtmlFiles(prev => [...prev, { name: file.name, content: event.target?.result as string }]);
+          emitDocumentDirty();
         }
       };
       reader.readAsText(file);
@@ -298,6 +300,7 @@ const HtmlToPdf: React.FC = () => {
       const url = URL.createObjectURL(pdfBlob);
       setResultUrl(url);
       setResultFilename(defaultFilename);
+      emitDocumentDirty();
       setTimeout(() => {
         document.getElementById('download-card')?.scrollIntoView({ behavior: 'smooth' });
       }, 100);
@@ -337,6 +340,7 @@ const HtmlToPdf: React.FC = () => {
         const url = URL.createObjectURL(blob);
         setResultUrl(url);
         setResultFilename('web_addresses.pdf');
+        emitDocumentDirty();
         setTimeout(() => {
           document.getElementById('download-card')?.scrollIntoView({ behavior: 'smooth' });
         }, 100);
@@ -366,6 +370,7 @@ const HtmlToPdf: React.FC = () => {
     setResultUrl(null);
     setErrorMessage(null);
     setHtmlFiles([]);
+    emitDocumentCleared();
   };
 
   const copyBookmarklet = () => {
@@ -460,7 +465,7 @@ const HtmlToPdf: React.FC = () => {
               <textarea
                 rows={5}
                 value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
+                onChange={(e) => { setUrlInput(e.target.value); emitDocumentDirty(); }}
                 placeholder="https://www.example.com/&#10;https://www.google.com/"
                 className="w-full p-4 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-gray-800 dark:text-white font-mono text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 mb-3"
               />
@@ -557,7 +562,7 @@ const HtmlToPdf: React.FC = () => {
               <textarea
                 rows={10}
                 value={htmlCode}
-                onChange={(e) => setHtmlCode(e.target.value)}
+                onChange={(e) => { setHtmlCode(e.target.value); emitDocumentDirty(); }}
                 className="w-full p-4 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-gray-800 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 mb-4"
               />
             </div>

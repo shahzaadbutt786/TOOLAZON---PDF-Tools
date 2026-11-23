@@ -10,8 +10,17 @@ export type ToolType =
   | 'annotate-pen'
   | 'annotate-highlight'
   | 'shape-rect'
+  | 'shape-rounded-rect'
   | 'shape-circle'
+  | 'shape-triangle'
+  | 'shape-diamond'
+  | 'shape-pentagon'
+  | 'shape-hexagon'
+  | 'shape-star'
+  | 'shape-callout'
   | 'shape-line'
+  | 'shape-arrow'
+  | 'shape-double-arrow'
   | 'form-check'
   | 'form-cross'
   | 'form-dot'
@@ -28,8 +37,17 @@ export interface Annotation {
     | 'highlight'
     | 'link'
     | 'rect'
+    | 'rounded-rect'
     | 'circle'
+    | 'triangle'
+    | 'diamond'
+    | 'pentagon'
+    | 'hexagon'
+    | 'star'
+    | 'callout'
     | 'line'
+    | 'arrow'
+    | 'double-arrow'
     | 'form-check'
     | 'form-cross'
     | 'form-dot';
@@ -52,6 +70,7 @@ export interface Annotation {
   textAlign?: 'left' | 'center' | 'right';
   boxWidth?: number;
   strokeWidth?: number;
+  zOrder?: number;
   isNew?: boolean;
 }
 
@@ -91,6 +110,7 @@ export interface TextChange {
   origFontStyle: 'normal' | 'italic';
   origColor: string;
   transform: number[];
+  zOrder?: number;
   isNew?: boolean;
 }
 
@@ -798,4 +818,392 @@ export function addPdfLinkAnnotation(
   } else {
     pdfPage.node.set(PDFName.of('Annots'), pdfDoc.context.obj([linkRef]));
   }
+}
+
+export interface AlignmentTarget {
+  id: string;
+  leftX: number;
+  rightX: number;
+  baselineY: number;
+  height: number;
+  str?: string;
+}
+
+export interface SnapGuideResult {
+  leftX: number;
+  baselineY: number;
+  matchedH: AlignmentTarget | null;
+  matchedV: {
+    target: AlignmentTarget;
+    kind: 'left' | 'right' | 'inline-after';
+    guideX: number;
+  } | null;
+  snappedToGridX: boolean;
+  snappedToGridY: boolean;
+}
+
+/**
+ * Snap a candidate text position (visual leftX & baselineY in unscaled PDF points)
+ * against nearby PDF text lines, other text annotations, and an optional background grid.
+ */
+export function computeTextAlignment(params: {
+  candidateLeftX: number;
+  candidateBaselineY: number;
+  targets: AlignmentTarget[];
+  snapToLines: boolean;
+  snapToGrid: boolean;
+  gridSpacing: number;
+  lineThreshold?: number;
+  gridThreshold?: number;
+}): SnapGuideResult {
+  const {
+    candidateLeftX,
+    candidateBaselineY,
+    targets,
+    snapToLines,
+    snapToGrid,
+    gridSpacing,
+    lineThreshold = 6.5,
+    gridThreshold,
+  } = params;
+
+  const effectiveGridThreshold =
+    gridThreshold ?? Math.min(Math.max(5, gridSpacing * 0.46), 16);
+
+  let leftX = candidateLeftX;
+  let baselineY = candidateBaselineY;
+  let matchedH: AlignmentTarget | null = null;
+  let matchedV: SnapGuideResult['matchedV'] = null;
+  let snappedToGridX = false;
+  let snappedToGridY = false;
+
+  if (snapToLines && targets.length > 0) {
+    // 1. Find closest horizontal baseline match across the entire row (in front of / inline with any line)
+    let bestBaselineScore = Infinity;
+    for (const t of targets) {
+      const dy = Math.abs(candidateBaselineY - t.baselineY);
+      if (dy <= lineThreshold) {
+        // Among targets on virtually the same baseline, prefer the horizontally closest line segment
+        const horizDist =
+          candidateLeftX < t.leftX
+            ? t.leftX - candidateLeftX
+            : candidateLeftX > t.rightX
+            ? candidateLeftX - t.rightX
+            : 0;
+        const score = dy * 20 + horizDist * 0.05;
+        if (score < bestBaselineScore) {
+          bestBaselineScore = score;
+          matchedH = t;
+        }
+      }
+    }
+
+    if (matchedH) {
+      baselineY = matchedH.baselineY;
+    }
+
+    // 2. Find vertical column alignment (left edges, or inline gap after a line on the same baseline)
+    let bestDx = 5.5;
+    for (const t of targets) {
+      const dxLeft = Math.abs(candidateLeftX - t.leftX);
+      if (dxLeft <= bestDx) {
+        bestDx = dxLeft;
+        matchedV = { target: t, kind: 'left', guideX: t.leftX };
+      }
+      // Subtle inline-after snap when positioned directly after a label on the same row
+      if (matchedH && Math.abs(t.baselineY - matchedH.baselineY) <= 2.5) {
+        const inlineTargetX = t.rightX + 6;
+        const dxInline = Math.abs(candidateLeftX - inlineTargetX);
+        if (dxInline <= 3.8 && dxInline < bestDx) {
+          bestDx = dxInline;
+          matchedV = { target: t, kind: 'inline-after', guideX: inlineTargetX };
+        }
+      }
+    }
+
+    if (matchedV) {
+      leftX = matchedV.guideX;
+    }
+  }
+
+  // 3. Magnetic snap-to-grid on whichever axis did not snap to a text line (or both axes if Snap Lines is off)
+  if (snapToGrid && gridSpacing > 0) {
+    if (!matchedH) {
+      const nearestGridY = Math.round(candidateBaselineY / gridSpacing) * gridSpacing;
+      if (Math.abs(candidateBaselineY - nearestGridY) <= effectiveGridThreshold) {
+        baselineY = nearestGridY;
+        snappedToGridY = true;
+      }
+    }
+    if (!matchedV) {
+      const nearestGridX = Math.round(candidateLeftX / gridSpacing) * gridSpacing;
+      if (Math.abs(candidateLeftX - nearestGridX) <= effectiveGridThreshold) {
+        leftX = nearestGridX;
+        snappedToGridX = true;
+      }
+    }
+  }
+
+  return {
+    leftX: Math.max(0, leftX),
+    baselineY: Math.max(4, baselineY),
+    matchedH,
+    matchedV,
+    snappedToGridX,
+    snappedToGridY,
+  };
+}
+
+export type BoxShapeType =
+  | 'rounded-rect'
+  | 'triangle'
+  | 'diamond'
+  | 'pentagon'
+  | 'hexagon'
+  | 'star'
+  | 'callout';
+
+export function buildBoxShapeSvgPath(
+  shapeType: BoxShapeType,
+  w: number,
+  h: number,
+  inset = 0
+): string {
+  const x0 = inset;
+  const y0 = inset;
+  const x1 = Math.max(x0 + 1, w - inset);
+  const y1 = Math.max(y0 + 1, h - inset);
+  const iw = x1 - x0;
+  const ih = y1 - y0;
+  const cx = x0 + iw / 2;
+  const cy = y0 + ih / 2;
+
+  if (shapeType === 'rounded-rect') {
+    const r = Math.min(iw / 2, ih / 2, Math.max(4, Math.min(iw, ih) * 0.2));
+    return `M ${(x0 + r).toFixed(2)} ${y0.toFixed(2)} L ${(x1 - r).toFixed(2)} ${y0.toFixed(2)} Q ${x1.toFixed(2)} ${y0.toFixed(2)} ${x1.toFixed(2)} ${(y0 + r).toFixed(2)} L ${x1.toFixed(2)} ${(y1 - r).toFixed(2)} Q ${x1.toFixed(2)} ${y1.toFixed(2)} ${(x1 - r).toFixed(2)} ${y1.toFixed(2)} L ${(x0 + r).toFixed(2)} ${y1.toFixed(2)} Q ${x0.toFixed(2)} ${y1.toFixed(2)} ${x0.toFixed(2)} ${(y1 - r).toFixed(2)} L ${x0.toFixed(2)} ${(y0 + r).toFixed(2)} Q ${x0.toFixed(2)} ${y0.toFixed(2)} ${(x0 + r).toFixed(2)} ${y0.toFixed(2)} Z`;
+  }
+
+  if (shapeType === 'triangle') {
+    return `M ${cx.toFixed(2)} ${y0.toFixed(2)} L ${x1.toFixed(2)} ${y1.toFixed(2)} L ${x0.toFixed(2)} ${y1.toFixed(2)} Z`;
+  }
+
+  if (shapeType === 'diamond') {
+    return `M ${cx.toFixed(2)} ${y0.toFixed(2)} L ${x1.toFixed(2)} ${cy.toFixed(2)} L ${cx.toFixed(2)} ${y1.toFixed(2)} L ${x0.toFixed(2)} ${cy.toFixed(2)} Z`;
+  }
+
+  if (shapeType === 'pentagon') {
+    const pts = [
+      [cx, y0],
+      [x1, y0 + ih * 0.38],
+      [x0 + iw * 0.81, y1],
+      [x0 + iw * 0.19, y1],
+      [x0, y0 + ih * 0.38],
+    ];
+    return `M ${pts.map(([px, py]) => `${px.toFixed(2)} ${py.toFixed(2)}`).join(' L ')} Z`;
+  }
+
+  if (shapeType === 'hexagon') {
+    const dx = iw * 0.25;
+    const pts = [
+      [x0 + dx, y0],
+      [x1 - dx, y0],
+      [x1, cy],
+      [x1 - dx, y1],
+      [x0 + dx, y1],
+      [x0, cy],
+    ];
+    return `M ${pts.map(([px, py]) => `${px.toFixed(2)} ${py.toFixed(2)}`).join(' L ')} Z`;
+  }
+
+  if (shapeType === 'callout') {
+    const r = Math.min(iw / 2, ih * 0.35, 10);
+    const bodyBot = y0 + ih * 0.78;
+    const tailTipX = x0 + iw * 0.26;
+    const tailBaseL = x0 + iw * 0.2;
+    const tailBaseR = x0 + iw * 0.38;
+    return [
+      `M ${(x0 + r).toFixed(2)} ${y0.toFixed(2)}`,
+      `L ${(x1 - r).toFixed(2)} ${y0.toFixed(2)}`,
+      `Q ${x1.toFixed(2)} ${y0.toFixed(2)} ${x1.toFixed(2)} ${(y0 + r).toFixed(2)}`,
+      `L ${x1.toFixed(2)} ${(bodyBot - r).toFixed(2)}`,
+      `Q ${x1.toFixed(2)} ${bodyBot.toFixed(2)} ${(x1 - r).toFixed(2)} ${bodyBot.toFixed(2)}`,
+      `L ${tailBaseR.toFixed(2)} ${bodyBot.toFixed(2)}`,
+      `L ${tailTipX.toFixed(2)} ${y1.toFixed(2)}`,
+      `L ${tailBaseL.toFixed(2)} ${bodyBot.toFixed(2)}`,
+      `L ${(x0 + r).toFixed(2)} ${bodyBot.toFixed(2)}`,
+      `Q ${x0.toFixed(2)} ${bodyBot.toFixed(2)} ${x0.toFixed(2)} ${(bodyBot - r).toFixed(2)}`,
+      `L ${x0.toFixed(2)} ${(y0 + r).toFixed(2)}`,
+      `Q ${x0.toFixed(2)} ${y0.toFixed(2)} ${(x0 + r).toFixed(2)} ${y0.toFixed(2)} Z`,
+    ].join(' ');
+  }
+
+  // 5-point star
+  const outerRx = iw / 2;
+  const outerRy = ih / 2;
+  const innerRx = outerRx * 0.4;
+  const innerRy = outerRy * 0.4;
+  const pts: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rx = i % 2 === 0 ? outerRx : innerRx;
+    const ry = i % 2 === 0 ? outerRy : innerRy;
+    const px = cx + Math.cos(angle) * rx;
+    const py = cy + Math.sin(angle) * ry;
+    pts.push(`${px.toFixed(2)} ${py.toFixed(2)}`);
+  }
+  return `M ${pts.join(' L ')} Z`;
+}
+
+export function buildArrowGeometry(
+  p1: { x: number; y: number },
+  p2: { x: number; y: number },
+  strokeWidth: number,
+  doubleEnded: boolean
+): {
+  lineStart: { x: number; y: number };
+  lineEnd: { x: number; y: number };
+  headPaths: string[];
+} {
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) {
+    return { lineStart: p1, lineEnd: p2, headPaths: [] };
+  }
+
+  const headLen = Math.min(len * (doubleEnded ? 0.4 : 0.7), Math.max(8, strokeWidth * 3.6 + 4));
+  const halfW = headLen * 0.46;
+  const ux = dx / len;
+  const uy = dy / len;
+
+  const makeHead = (tip: { x: number; y: number }, dirX: number, dirY: number) => {
+    const baseX = tip.x - dirX * headLen;
+    const baseY = tip.y - dirY * headLen;
+    const leftX = baseX - dirY * halfW;
+    const leftY = baseY + dirX * halfW;
+    const rightX = baseX + dirY * halfW;
+    const rightY = baseY - dirX * halfW;
+    return `M ${tip.x.toFixed(2)} ${tip.y.toFixed(2)} L ${leftX.toFixed(2)} ${leftY.toFixed(2)} L ${rightX.toFixed(2)} ${rightY.toFixed(2)} Z`;
+  };
+
+  const headPaths: string[] = [makeHead(p2, ux, uy)];
+  const shorten = headLen * 0.65;
+  const lineEnd = { x: p2.x - ux * shorten, y: p2.y - uy * shorten };
+  let lineStart = p1;
+
+  if (doubleEnded) {
+    headPaths.push(makeHead(p1, -ux, -uy));
+    lineStart = { x: p1.x + ux * shorten, y: p1.y + uy * shorten };
+  }
+
+  return { lineStart, lineEnd, headPaths };
+}
+
+export function getNextPageZOrder(page: PageState): number {
+  let maxZ = 0;
+  Object.values(page.textChanges).forEach((c) => {
+    maxZ = Math.max(maxZ, c.zOrder ?? 0);
+  });
+  page.annotations.forEach((a, idx) => {
+    maxZ = Math.max(maxZ, a.zOrder ?? idx + 1);
+  });
+  return maxZ + 1;
+}
+
+export function getPageLayerRanks(page: PageState): Map<string, number> {
+  const entries: { id: string; z: number; seq: number }[] = [];
+  Object.values(page.textChanges).forEach((c, idx) => {
+    entries.push({ id: c.id, z: c.zOrder ?? 0, seq: idx });
+  });
+  page.annotations.forEach((a, idx) => {
+    entries.push({ id: a.id, z: a.zOrder ?? idx + 1, seq: 10000 + idx });
+  });
+  entries.sort((a, b) => a.z - b.z || a.seq - b.seq);
+  const map = new Map<string, number>();
+  entries.forEach((entry, rank) => {
+    map.set(entry.id, rank);
+  });
+  return map;
+}
+
+export function reorderPageElement(
+  page: PageState,
+  id: string,
+  direction: 'front' | 'back'
+): { page: PageState; changed: boolean } {
+  const hasChange = Boolean(page.textChanges[id]);
+  const annIndex = page.annotations.findIndex((a) => a.id === id);
+  if (!hasChange && annIndex === -1) {
+    return { page, changed: false };
+  }
+
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  let currentZ = 0;
+
+  Object.values(page.textChanges).forEach((c) => {
+    const z = c.zOrder ?? 0;
+    minZ = Math.min(minZ, z);
+    maxZ = Math.max(maxZ, z);
+    if (c.id === id) currentZ = z;
+  });
+
+  page.annotations.forEach((a, idx) => {
+    const z = a.zOrder ?? idx + 1;
+    minZ = Math.min(minZ, z);
+    maxZ = Math.max(maxZ, z);
+    if (a.id === id) currentZ = z;
+  });
+
+  if (minZ === Infinity) minZ = 0;
+  if (maxZ === -Infinity) maxZ = 0;
+
+  // Check if element is already uniquely at the requested extreme
+  let otherCountAtSameOrMore = 0;
+  Object.values(page.textChanges).forEach((c) => {
+    if (c.id === id) return;
+    const z = c.zOrder ?? 0;
+    if (direction === 'front' ? z >= currentZ : z <= currentZ) otherCountAtSameOrMore++;
+  });
+  page.annotations.forEach((a, idx) => {
+    if (a.id === id) return;
+    const z = a.zOrder ?? idx + 1;
+    if (direction === 'front' ? z >= currentZ : z <= currentZ) otherCountAtSameOrMore++;
+  });
+
+  const alreadyAtExtreme =
+    otherCountAtSameOrMore === 0 &&
+    (hasChange ||
+      (direction === 'front' ? annIndex === page.annotations.length - 1 : annIndex === 0));
+
+  if (alreadyAtExtreme) {
+    return { page, changed: false };
+  }
+
+  const nextZ = direction === 'front' ? maxZ + 1 : Math.min(0, minZ) - 1;
+
+  if (hasChange) {
+    return {
+      page: {
+        ...page,
+        textChanges: {
+          ...page.textChanges,
+          [id]: { ...page.textChanges[id], zOrder: nextZ },
+        },
+      },
+      changed: true,
+    };
+  }
+
+  const targetAnn = { ...page.annotations[annIndex], zOrder: nextZ };
+  const others = page.annotations.filter((_, idx) => idx !== annIndex);
+  const nextAnnotations = direction === 'front' ? [...others, targetAnn] : [targetAnn, ...others];
+
+  return {
+    page: {
+      ...page,
+      annotations: nextAnnotations,
+    },
+    changed: true,
+  };
 }

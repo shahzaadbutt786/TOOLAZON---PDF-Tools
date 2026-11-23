@@ -12,6 +12,10 @@ import {
 } from 'lucide-react';
 import JSZip from 'jszip';
 import { useLanguage } from '../contexts/LanguageContext';
+import {
+  emitDocumentDownloaded,
+  useUnsavedChanges,
+} from '../contexts/UnsavedChangesContext';
 
 export type QueueTaskStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
@@ -99,6 +103,7 @@ export async function downloadBatchAsZip(
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  emitDocumentDownloaded();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
@@ -124,8 +129,41 @@ const BatchTaskQueue: React.FC<BatchTaskQueueProps> = ({
   maxWidthClass = 'max-w-2xl',
 }) => {
   const { t } = useLanguage();
+  const { markDirty, markDownloaded, clearDirty } = useUnsavedChanges();
   const addInputRef = useRef<HTMLInputElement>(null);
   const [zipping, setZipping] = useState(false);
+  const prevCompletedKeysRef = useRef<Set<string>>(new Set());
+  const prevTasksLenRef = useRef<number>(tasks.length);
+
+  React.useEffect(() => {
+    if (tasks.length === 0) {
+      prevCompletedKeysRef.current.clear();
+      if (prevTasksLenRef.current > 0) {
+        clearDirty();
+      }
+      prevTasksLenRef.current = 0;
+      return;
+    }
+
+    prevTasksLenRef.current = tasks.length;
+    const nextKeys = new Set<string>();
+    let hasNewCompleted = false;
+
+    for (const task of tasks) {
+      if (task.status === 'completed') {
+        const key = `${task.id}:${task.outputUrl || ''}`;
+        nextKeys.add(key);
+        if (!prevCompletedKeysRef.current.has(key)) {
+          hasNewCompleted = true;
+        }
+      }
+    }
+
+    prevCompletedKeysRef.current = nextKeys;
+    if (hasNewCompleted) {
+      markDirty();
+    }
+  }, [tasks, markDirty, clearDirty]);
 
   if (tasks.length === 0) return null;
 
@@ -138,6 +176,7 @@ const BatchTaskQueue: React.FC<BatchTaskQueueProps> = ({
     setZipping(true);
     try {
       await downloadBatchAsZip(tasks, zipFilename);
+      markDownloaded();
     } finally {
       setZipping(false);
     }
@@ -309,6 +348,7 @@ const BatchTaskQueue: React.FC<BatchTaskQueueProps> = ({
                     <a
                       href={task.outputUrl}
                       download={task.outputFilename || task.file.name}
+                      onClick={() => markDownloaded()}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold transition-colors"
                       title={t('ui.download', 'Download')}
                     >

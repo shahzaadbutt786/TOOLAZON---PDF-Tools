@@ -5,6 +5,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import JSZip from 'jszip';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import ProcessingOverlay from '../ProcessingOverlay';
 
 // Safely handle pdfjs-dist import
@@ -75,6 +76,7 @@ const BatesNumbering: React.FC = () => {
     });
     
     if (step === 'upload') setStep('options');
+    if (newFiles.length > 0) emitDocumentDirty();
   };
 
   const loadPreview = async (file: File) => {
@@ -107,6 +109,7 @@ const BatesNumbering: React.FC = () => {
     [newFiles[index], newFiles[targetIndex]] = [newFiles[targetIndex], newFiles[index]];
     
     setFiles(newFiles);
+    emitDocumentDirty();
     // Update preview if the first file changed
     if (index === 0 || targetIndex === 0) {
         loadPreview(newFiles[0].file);
@@ -119,8 +122,12 @@ const BatesNumbering: React.FC = () => {
     if (newFiles.length === 0) {
         setStep('upload');
         setPreviewImage(null);
-    } else if (files[0].id === id) {
-        loadPreview(newFiles[0].file);
+        emitDocumentCleared();
+    } else {
+        emitDocumentDirty();
+        if (files[0].id === id) {
+            loadPreview(newFiles[0].file);
+        }
     }
   };
 
@@ -144,6 +151,7 @@ const BatesNumbering: React.FC = () => {
     newFiles.splice(dropIndex, 0, movedFile);
     
     setFiles(newFiles);
+    emitDocumentDirty();
     if (dropIndex === 0 || draggedIndex === 0) {
         loadPreview(newFiles[0].file);
     }
@@ -209,6 +217,7 @@ const BatesNumbering: React.FC = () => {
           const zipContent = await zip.generateAsync({ type: 'blob' });
           setResultUrl(URL.createObjectURL(zipContent));
           setStep('success');
+          emitDocumentDirty();
 
       } catch (e: any) {
           console.error(e);
@@ -224,6 +233,7 @@ const BatesNumbering: React.FC = () => {
       setStep('upload');
       setPreviewImage(null);
       setProgress(0);
+      emitDocumentCleared();
   };
 
   // Upload Screen

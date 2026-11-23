@@ -30,6 +30,11 @@ import {
 } from 'lucide-react';
 import JSZip from 'jszip';
 import { useLanguage } from '../../contexts/LanguageContext';
+import {
+  emitDocumentCleared,
+  emitDocumentDirty,
+  emitDocumentDownloaded,
+} from '../../contexts/UnsavedChangesContext';
 import { formatFileSize } from '../BatchTaskQueue';
 
 interface QueuedPdfFile {
@@ -248,6 +253,7 @@ const BatchRenamePdf: React.FC = () => {
     if (step === 'upload') {
       setStep('options');
     }
+    emitDocumentDirty();
   };
 
   const moveFile = (index: number, direction: 'up' | 'down') => {
@@ -258,6 +264,7 @@ const BatchRenamePdf: React.FC = () => {
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
     [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
     setFiles(next);
+    emitDocumentDirty();
   };
 
   const removeFile = (id: string) => {
@@ -269,6 +276,9 @@ const BatchRenamePdf: React.FC = () => {
     if (next.length === 0) {
       setStep('upload');
       setSkippedNotice(null);
+      emitDocumentCleared();
+    } else {
+      emitDocumentDirty();
     }
   };
 
@@ -750,6 +760,7 @@ const BatchRenamePdf: React.FC = () => {
       setOutputs(createdOutputs);
       setZipUrl(generatedZipUrl);
       setStep('success');
+      emitDocumentDirty();
     } catch (err) {
       revokeGeneratedUrls(createdOutputs, null);
       console.error('Batch rename failed:', err);
@@ -818,6 +829,7 @@ const BatchRenamePdf: React.FC = () => {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      emitDocumentDownloaded();
     } finally {
       setZipping(false);
     }
@@ -834,6 +846,7 @@ const BatchRenamePdf: React.FC = () => {
     setEditingId(null);
     setStep('upload');
     setProgress(0);
+    emitDocumentCleared();
   };
 
   // --- UPLOAD STEP ---

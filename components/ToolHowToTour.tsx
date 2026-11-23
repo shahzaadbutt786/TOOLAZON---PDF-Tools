@@ -159,7 +159,7 @@ export const TOOL_TOURS: Partial<Record<View, ToolTourConfig>> = {
         id: 'palette',
         title: 'Drag or Click Form Elements',
         description:
-          'Pick Text Input, Multiline Area, Checkbox, Radio Group, Dropdown, Date, Signature, or Submit buttons from the left panel.',
+          'Pick Text Input, Multiline Area, Checkbox, Radio Group, Dropdown, Date, Signature, Image Box, or Submit buttons from the left panel.',
         tip: 'Turn on Grid & Snap above the canvas for clean pixel-aligned form layouts.',
         selector: '[data-tour="forms-palette"]',
         stageHint: 'Left sidebar',
@@ -581,8 +581,21 @@ const ToolHowToTour: React.FC<ToolHowToTourProps> = ({ toolView }) => {
   }, [toolView, config]);
 
   useEffect(() => {
+    const handleExternalToggle = () => {
+      setShowFirstTimeNudge(false);
+      setPopoverOpen((prev) => !prev);
+    };
+    window.addEventListener('toolazon:toggle-tour', handleExternalToggle);
+    return () => window.removeEventListener('toolazon:toggle-tour', handleExternalToggle);
+  }, []);
+
+  useEffect(() => {
     if (!popoverOpen) return;
     const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-tour-trigger]')) {
+        return;
+      }
       if (
         popoverContainerRef.current &&
         !popoverContainerRef.current.contains(e.target as Node)
@@ -757,11 +770,17 @@ const ToolHowToTour: React.FC<ToolHowToTourProps> = ({ toolView }) => {
     startTourAt(firstVisibleIdx >= 0 ? firstVisibleIdx : 0);
   };
 
+  const isCreateForms = toolView === 'create-forms';
+
   return (
     <>
       <div
         ref={popoverContainerRef}
-        className="fixed bottom-24 left-4 md:left-6 z-[45] flex flex-col items-start gap-2.5 font-sans"
+        className={
+          isCreateForms
+            ? 'fixed top-36 right-4 lg:right-[21.5rem] z-[45] flex flex-col items-end gap-2.5 font-sans'
+            : 'fixed bottom-24 left-4 md:left-6 z-[45] flex flex-col items-start gap-2.5 font-sans'
+        }
       >
         {popoverOpen && !tourOpen && (
           <div
@@ -886,23 +905,25 @@ const ToolHowToTour: React.FC<ToolHowToTourProps> = ({ toolView }) => {
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowFirstTimeNudge(false);
-            setPopoverOpen((prev) => !prev);
-          }}
-          aria-expanded={popoverOpen}
-          className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-semibold shadow-lg transition-colors whitespace-nowrap shrink-0 ${
-            popoverOpen
-              ? 'bg-brand-500 text-white border-brand-600'
-              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-brand-400 dark:hover:border-brand-500 hover:text-brand-600 dark:hover:text-brand-400'
-          }`}
-          title={`How to use ${config.toolName}`}
-        >
-          <HelpCircle className="w-4 h-4 shrink-0" />
-          <span>How to use</span>
-        </button>
+        {!isCreateForms && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowFirstTimeNudge(false);
+              setPopoverOpen((prev) => !prev);
+            }}
+            aria-expanded={popoverOpen}
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-semibold shadow-lg transition-colors whitespace-nowrap shrink-0 ${
+              popoverOpen
+                ? 'bg-brand-500 text-white border-brand-600'
+                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-brand-400 dark:hover:border-brand-500 hover:text-brand-600 dark:hover:text-brand-400'
+            }`}
+            title={`How to use ${config.toolName}`}
+          >
+            <HelpCircle className="w-4 h-4 shrink-0" />
+            <span>How to use</span>
+          </button>
+        )}
       </div>
 
       {tourOpen && activeStep && (

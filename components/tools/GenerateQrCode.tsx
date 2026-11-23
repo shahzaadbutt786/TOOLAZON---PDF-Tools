@@ -10,6 +10,11 @@ import {
   Link as LinkIcon,
   Type as TypeIcon,
 } from 'lucide-react';
+import {
+  emitDocumentCleared,
+  emitDocumentDirty,
+  emitDocumentDownloaded,
+} from '../../contexts/UnsavedChangesContext';
 
 type ErrorCorrectionLevel = 'L' | 'M' | 'Q' | 'H';
 type ExportFormat = 'png' | 'jpg' | 'svg';
@@ -50,6 +55,19 @@ const GenerateQrCode: React.FC = () => {
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const matrixRef = useRef<{ size: number; data: Uint8Array | boolean[] } | null>(null);
+  const isFirstRenderRef = useRef(true);
+
+  useEffect(() => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
+      return;
+    }
+    if (content.trim()) {
+      emitDocumentDirty();
+    } else {
+      emitDocumentCleared();
+    }
+  }, [content, fgColor, bgColor, borderColor, borderWidth, cornerRadius, sizePx, ecLevel]);
 
   useEffect(() => {
     const trimmed = content.trim();
@@ -184,6 +202,7 @@ const GenerateQrCode: React.FC = () => {
       a.download = 'toolazon_qrcode.svg';
       a.click();
       URL.revokeObjectURL(url);
+      emitDocumentDownloaded();
       return;
     }
 
@@ -204,6 +223,7 @@ const GenerateQrCode: React.FC = () => {
       a.href = dataUrl;
       a.download = 'toolazon_qrcode.jpg';
       a.click();
+      emitDocumentDownloaded();
       return;
     }
 
@@ -212,6 +232,7 @@ const GenerateQrCode: React.FC = () => {
     a.href = pngUrl;
     a.download = 'toolazon_qrcode.png';
     a.click();
+    emitDocumentDownloaded();
   };
 
   const handleCopyPng = async () => {

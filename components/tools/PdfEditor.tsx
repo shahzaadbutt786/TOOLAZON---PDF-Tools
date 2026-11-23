@@ -1,15 +1,18 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   FileUp, ChevronDown, ChevronUp, Check, Loader2, Type, Link as LinkIcon, Image as ImageIcon,
   PenTool, Eraser, Undo, Redo, Trash2, RotateCw, RotateCcw, PlusCircle,
   Download, RefreshCw, X, Square, Circle, Minus, Save, Bold, Italic,
   ZoomIn, ZoomOut, Highlighter, MousePointer2, CheckSquare, Move, Copy, Palette,
   Plus, Hand, Search, ArrowLeft, ArrowRight, Underline, ExternalLink, AlertCircle,
-  AlignLeft, AlignCenter, AlignRight
+  AlignLeft, AlignCenter, AlignRight, Grid3X3, Magnet, Eye, EyeOff,
+  Triangle, Diamond, Pentagon, Hexagon, Star, MessageSquare, ArrowUpRight, MoveHorizontal,
+  BringToFront, SendToBack
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument, rgb, degrees } from 'pdf-lib';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import {
   ToolType,
   Annotation,
@@ -18,6 +21,9 @@ import {
   SearchMatch,
   PdfTextItem,
   SavedSignature,
+  AlignmentTarget,
+  SnapGuideResult,
+  BoxShapeType,
   hexToRgb,
   escapeRegExp,
   detectPdfFontStyle,
@@ -31,6 +37,12 @@ import {
   safePdfText,
   createFontResolver,
   addPdfLinkAnnotation,
+  computeTextAlignment,
+  buildBoxShapeSvgPath,
+  buildArrowGeometry,
+  getNextPageZOrder,
+  getPageLayerRanks,
+  reorderPageElement,
 } from './pdfEditorHelpers';
 import { SignatureModal } from './SignatureModal';
 
@@ -55,6 +67,21 @@ const cssFontFamily = (family?: string) => {
 
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
+const getTextAnnBaselineOffsetPt = (
+  ann: { fontSize?: number; fontFamily?: string; fontWeight?: string; fontStyle?: string },
+  scale: number
+) =>
+  measureBaselineOffset(
+    ann.fontSize || 14,
+    cssFontFamily(ann.fontFamily),
+    ann.fontWeight || 'normal',
+    ann.fontStyle || 'normal',
+    1.2
+  ) +
+  2 / Math.max(0.25, scale);
+
+const getTextAnnLeftOffsetPt = (scale: number) => 4 / Math.max(0.25, scale);
+
 // --- FLOATING TEXT TOOLBAR ---
 
 const FloatingToolbar: React.FC<{
@@ -70,11 +97,13 @@ const FloatingToolbar: React.FC<{
   onStyleChange: (key: string, val: any) => void;
   onDelete: () => void;
   onDuplicate: () => void;
+  onBringToFront?: () => void;
+  onSendToBack?: () => void;
   onStartMove?: (e: React.MouseEvent) => void;
   onDone?: () => void;
   isEditing?: boolean;
   isNearTop?: boolean;
-}> = ({ currentStyle, onStyleChange, onDelete, onDuplicate, onStartMove, onDone, isEditing, isNearTop }) => {
+}> = ({ currentStyle, onStyleChange, onDelete, onDuplicate, onBringToFront, onSendToBack, onStartMove, onDone, isEditing, isNearTop }) => {
   const [colorOpen, setColorOpen] = useState(false);
 
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -288,6 +317,26 @@ const FloatingToolbar: React.FC<{
           <Check className="w-4 h-4" />
         </button>
       )}
+      {onBringToFront && (
+        <button
+          type="button"
+          onClick={onBringToFront}
+          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
+          title="Bring to Front"
+        >
+          <BringToFront className="w-4 h-4" />
+        </button>
+      )}
+      {onSendToBack && (
+        <button
+          type="button"
+          onClick={onSendToBack}
+          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
+          title="Send to Back"
+        >
+          <SendToBack className="w-4 h-4" />
+        </button>
+      )}
       <button
         type="button"
         onClick={onDuplicate}
@@ -315,8 +364,10 @@ const ItemActionToolbar: React.FC<{
   onUpdate: (updates: Partial<Annotation>, recordHistory?: boolean) => void;
   onDelete: () => void;
   onDuplicate: () => void;
+  onBringToFront?: () => void;
+  onSendToBack?: () => void;
   isNearTop?: boolean;
-}> = ({ ann, onUpdate, onDelete, onDuplicate, isNearTop }) => {
+}> = ({ ann, onUpdate, onDelete, onDuplicate, onBringToFront, onSendToBack, isNearTop }) => {
   const [urlDraft, setUrlDraft] = useState(ann.url || 'https://');
   const [colorOpen, setColorOpen] = useState(false);
 
@@ -326,8 +377,17 @@ const ItemActionToolbar: React.FC<{
 
   const supportsColor =
     ann.type === 'rect' ||
+    ann.type === 'rounded-rect' ||
     ann.type === 'circle' ||
+    ann.type === 'triangle' ||
+    ann.type === 'diamond' ||
+    ann.type === 'pentagon' ||
+    ann.type === 'hexagon' ||
+    ann.type === 'star' ||
+    ann.type === 'callout' ||
     ann.type === 'line' ||
+    ann.type === 'arrow' ||
+    ann.type === 'double-arrow' ||
     ann.type === 'path' ||
     ann.type === 'highlight' ||
     ann.type === 'form-check' ||
@@ -335,7 +395,20 @@ const ItemActionToolbar: React.FC<{
     ann.type === 'form-dot' ||
     ann.type === 'whiteout';
 
-  const supportsStrokeWidth = ann.type === 'rect' || ann.type === 'circle' || ann.type === 'line' || ann.type === 'path';
+  const supportsStrokeWidth =
+    ann.type === 'rect' ||
+    ann.type === 'rounded-rect' ||
+    ann.type === 'circle' ||
+    ann.type === 'triangle' ||
+    ann.type === 'diamond' ||
+    ann.type === 'pentagon' ||
+    ann.type === 'hexagon' ||
+    ann.type === 'star' ||
+    ann.type === 'callout' ||
+    ann.type === 'line' ||
+    ann.type === 'arrow' ||
+    ann.type === 'double-arrow' ||
+    ann.type === 'path';
 
   return (
     <div
@@ -432,6 +505,26 @@ const ItemActionToolbar: React.FC<{
         </div>
       )}
 
+      {onBringToFront && (
+        <button
+          type="button"
+          onClick={onBringToFront}
+          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
+          title="Bring to Front"
+        >
+          <BringToFront className="w-4 h-4" />
+        </button>
+      )}
+      {onSendToBack && (
+        <button
+          type="button"
+          onClick={onSendToBack}
+          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
+          title="Send to Back"
+        >
+          <SendToBack className="w-4 h-4" />
+        </button>
+      )}
       <button
         type="button"
         onClick={onDuplicate}
@@ -462,10 +555,36 @@ const EditableTextItem: React.FC<{
   onSave: (val: Partial<TextChange>, recordHistory?: boolean) => void;
   onRemove: () => void;
   onDuplicate: () => void;
+  onBringToFront: () => void;
+  onSendToBack: () => void;
+  layerZIndex: number;
   isSelected: boolean;
   onSelect: () => void;
   onDragComplete?: () => void;
-}> = ({ change, scale, pageRotation, pageWidth, onSave, onRemove, onDuplicate, isSelected, onSelect, onDragComplete }) => {
+  onSnapMove?: (
+    candidateVx: number,
+    candidateVy: number,
+    bypassSnap: boolean,
+    excludeId: string
+  ) => { viewportX: number; viewportY: number };
+  onSnapEnd?: () => void;
+}> = ({
+  change,
+  scale,
+  pageRotation,
+  pageWidth,
+  onSave,
+  onRemove,
+  onDuplicate,
+  onBringToFront,
+  onSendToBack,
+  layerZIndex,
+  isSelected,
+  onSelect,
+  onDragComplete,
+  onSnapMove,
+  onSnapEnd,
+}) => {
   const [isEditing, setIsEditing] = useState(Boolean(change.isNew));
   const [val, setVal] = useState(change.newText);
   const [isDragging, setIsDragging] = useState(false);
@@ -486,9 +605,14 @@ const EditableTextItem: React.FC<{
   valRef.current = val;
   const onDragCompleteRef = useRef(onDragComplete);
   onDragCompleteRef.current = onDragComplete;
+  const onSnapMoveRef = useRef(onSnapMove);
+  onSnapMoveRef.current = onSnapMove;
+  const onSnapEndRef = useRef(onSnapEnd);
+  onSnapEndRef.current = onSnapEnd;
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setVal(change.newText);
@@ -570,7 +694,13 @@ const EditableTextItem: React.FC<{
   useEffect(() => {
     if (!isEditing) return;
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && containerRef.current.contains(event.target as Node)) return;
+      const target = event.target as Node;
+      if (
+        (containerRef.current && containerRef.current.contains(target)) ||
+        (toolbarRef.current && toolbarRef.current.contains(target))
+      ) {
+        return;
+      }
       commitEdit();
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -582,27 +712,36 @@ const EditableTextItem: React.FC<{
     if (!isDragging || !dragStartRef.current) return;
     const start = dragStartRef.current;
 
-    const computeCoords = (clientX: number, clientY: number) => {
+    const computeCoords = (clientX: number, clientY: number, shiftKey: boolean) => {
       const dx = (clientX - start.mouseX) / scale;
       const dy = (clientY - start.mouseY) / scale;
 
-      let pdfDx = dx;
-      let pdfDy = -dy;
+      const rawVx = start.origVx + dx;
+      const rawVy = start.origVy + dy;
+      const snapped = onSnapMoveRef.current
+        ? onSnapMoveRef.current(rawVx, rawVy, shiftKey, change.id)
+        : { viewportX: rawVx, viewportY: rawVy };
+
+      const snappedDx = snapped.viewportX - start.origVx;
+      const snappedDy = snapped.viewportY - start.origVy;
+
+      let pdfDx = snappedDx;
+      let pdfDy = -snappedDy;
       const normRot = ((pageRotation % 360) + 360) % 360;
       if (normRot === 90) {
-        pdfDx = -dy;
-        pdfDy = -dx;
+        pdfDx = -snappedDy;
+        pdfDy = -snappedDx;
       } else if (normRot === 180) {
-        pdfDx = -dx;
-        pdfDy = dy;
+        pdfDx = -snappedDx;
+        pdfDy = snappedDy;
       } else if (normRot === 270) {
-        pdfDx = dy;
-        pdfDy = dx;
+        pdfDx = snappedDy;
+        pdfDy = snappedDx;
       }
 
       return {
-        viewportX: start.origVx + dx,
-        viewportY: start.origVy + dy,
+        viewportX: snapped.viewportX,
+        viewportY: snapped.viewportY,
         x: start.origPdfX + pdfDx,
         y: start.origPdfY + pdfDy,
       };
@@ -613,7 +752,7 @@ const EditableTextItem: React.FC<{
         start.moved = true;
       }
       if (!start.moved) return;
-      const coords = computeCoords(e.clientX, e.clientY);
+      const coords = computeCoords(e.clientX, e.clientY, e.shiftKey);
       start.lastCoords = coords;
       onSaveRef.current(
         {
@@ -627,9 +766,10 @@ const EditableTextItem: React.FC<{
 
     const handleUp = (e: MouseEvent) => {
       const moved = start.moved;
-      const finalCoords = moved ? computeCoords(e.clientX, e.clientY) : start.lastCoords;
+      const finalCoords = moved ? computeCoords(e.clientX, e.clientY, e.shiftKey) : start.lastCoords;
       setIsDragging(false);
       dragStartRef.current = null;
+      onSnapEndRef.current?.();
       if (moved) {
         justDraggedRef.current = true;
         onDragCompleteRef.current?.();
@@ -844,6 +984,52 @@ const EditableTextItem: React.FC<{
         }}
       />
 
+      {!isDeleted && (isSelected || isEditing) && (
+        <div
+          ref={toolbarRef}
+          style={{
+            position: 'absolute',
+            left,
+            top,
+            width: `${computedBoxWidthPx}px`,
+            height: containerRef.current?.offsetHeight || Math.ceil(styleState.size * 1.18 * scale),
+            pointerEvents: 'none',
+            zIndex: 1100,
+          }}
+        >
+          <FloatingToolbar
+            currentStyle={styleState}
+            onStyleChange={handleStyleChange}
+            onDelete={handleDelete}
+            onDuplicate={() => {
+              if (isEditing && val !== change.newText) {
+                onSave({ newText: val, isNew: false }, false);
+              }
+              setIsEditing(false);
+              onDuplicate();
+            }}
+            onBringToFront={onBringToFront}
+            onSendToBack={onSendToBack}
+            onStartMove={handleStartMove}
+            onDone={commitEdit}
+            isEditing={isEditing}
+            isNearTop={isNearTop}
+          />
+          <div
+            onMouseDown={handleStartWidthResize}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              onSave({ newText: val, isNew: false, boxWidth: undefined }, true);
+            }}
+            onClick={(e) => e.stopPropagation()}
+            title="Drag to wrap cell width (double-click to auto-fit)"
+            className="pointer-events-auto absolute -right-1.5 top-0 bottom-0 w-3 cursor-ew-resize flex items-center justify-center group/resize"
+          >
+            <div className="w-1 h-4 rounded-full bg-brand-500 opacity-75 group-hover/resize:opacity-100" />
+          </div>
+        </div>
+      )}
+
       {!isDeleted && (
         <div
           ref={containerRef}
@@ -862,8 +1048,8 @@ const EditableTextItem: React.FC<{
           }}
           className={`absolute pointer-events-auto rounded-sm ${
             isSelected || isEditing
-              ? 'ring-2 ring-brand-500 z-[100]'
-              : 'hover:ring-1 hover:ring-brand-400 z-20'
+              ? 'ring-2 ring-brand-500'
+              : 'hover:ring-1 hover:ring-brand-400'
           }`}
           style={{
             left,
@@ -871,35 +1057,9 @@ const EditableTextItem: React.FC<{
             width: `${computedBoxWidthPx}px`,
             minHeight: styleState.size * 1.18 * scale + 'px',
             backgroundColor: isMoved ? 'transparent' : change.bgColor || '#ffffff',
+            zIndex: isEditing ? 1000 : layerZIndex,
           }}
         >
-          {(isSelected || isEditing) && (
-            <>
-              <FloatingToolbar
-                currentStyle={styleState}
-                onStyleChange={handleStyleChange}
-                onDelete={handleDelete}
-                onDuplicate={onDuplicate}
-                onStartMove={handleStartMove}
-                onDone={commitEdit}
-                isEditing={isEditing}
-                isNearTop={isNearTop}
-              />
-              <div
-                onMouseDown={handleStartWidthResize}
-                onDoubleClick={(e) => {
-                  e.stopPropagation();
-                  onSave({ newText: val, isNew: false, boxWidth: undefined }, true);
-                }}
-                onClick={(e) => e.stopPropagation()}
-                title="Drag to wrap cell width (double-click to auto-fit)"
-                className="absolute -right-1.5 top-0 bottom-0 w-3 cursor-ew-resize z-[105] flex items-center justify-center group/resize"
-              >
-                <div className="w-1 h-4 rounded-full bg-brand-500 opacity-75 group-hover/resize:opacity-100" />
-              </div>
-            </>
-          )}
-
           {isEditing ? (
             <textarea
               ref={inputRef}
@@ -941,16 +1101,46 @@ const AnnotationItem: React.FC<{
   onUpdate: (updates: Partial<Annotation>, recordHistory?: boolean) => void;
   onDelete: () => void;
   onDuplicate: () => void;
+  onBringToFront: () => void;
+  onSendToBack: () => void;
+  layerZIndex: number;
   onDragComplete?: () => void;
-}> = ({ ann, isSelected, onSelect, scale, pageWidth, onUpdate, onDelete, onDuplicate, onDragComplete }) => {
+  onSnapTextDrag?: (
+    candidateX: number,
+    candidateY: number,
+    bypassSnap: boolean,
+    ann: Annotation
+  ) => { x: number; y: number };
+  onSnapTextDragEnd?: () => void;
+}> = ({
+  ann,
+  isSelected,
+  onSelect,
+  scale,
+  pageWidth,
+  onUpdate,
+  onDelete,
+  onDuplicate,
+  onBringToFront,
+  onSendToBack,
+  layerZIndex,
+  onDragComplete,
+  onSnapTextDrag,
+  onSnapTextDragEnd,
+}) => {
   const [isEditing, setIsEditing] = useState(Boolean(ann.isNew));
   const [val, setVal] = useState(ann.content || '');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
   const onDragCompleteRef = useRef(onDragComplete);
   onDragCompleteRef.current = onDragComplete;
+  const onSnapTextDragRef = useRef(onSnapTextDrag);
+  onSnapTextDragRef.current = onSnapTextDrag;
+  const onSnapTextDragEndRef = useRef(onSnapTextDragEnd);
+  onSnapTextDragEndRef.current = onSnapTextDragEnd;
 
   const dragRef = useRef<{ mouseX: number; mouseY: number; origX: number; origY: number; moved: boolean } | null>(null);
   const resizeRef = useRef<{
@@ -999,7 +1189,13 @@ const AnnotationItem: React.FC<{
   useEffect(() => {
     if (!isEditing) return;
     const onOutside = (e: MouseEvent) => {
-      if (containerRef.current && containerRef.current.contains(e.target as Node)) return;
+      const target = e.target as Node;
+      if (
+        (containerRef.current && containerRef.current.contains(target)) ||
+        (toolbarRef.current && toolbarRef.current.contains(target))
+      ) {
+        return;
+      }
       commitTextEdit();
     };
     document.addEventListener('mousedown', onOutside);
@@ -1017,10 +1213,12 @@ const AnnotationItem: React.FC<{
       if (!dragRef.current) return { x: ann.x, y: ann.y };
       const dx = (ev.clientX - dragRef.current.mouseX) / scale;
       const dy = (ev.clientY - dragRef.current.mouseY) / scale;
-      return {
-        x: Math.max(0, Math.round((dragRef.current.origX + dx) * 10) / 10),
-        y: Math.max(0, Math.round((dragRef.current.origY + dy) * 10) / 10),
-      };
+      const rawX = Math.max(0, Math.round((dragRef.current.origX + dx) * 10) / 10);
+      const rawY = Math.max(0, Math.round((dragRef.current.origY + dy) * 10) / 10);
+      if (ann.type === 'text' && onSnapTextDragRef.current) {
+        return onSnapTextDragRef.current(rawX, rawY, ev.shiftKey, ann);
+      }
+      return { x: rawX, y: rawY };
     };
 
     const onMove = (ev: MouseEvent) => {
@@ -1038,6 +1236,9 @@ const AnnotationItem: React.FC<{
       dragRef.current = null;
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      if (ann.type === 'text') {
+        onSnapTextDragEndRef.current?.();
+      }
       if (moved && finalPos) {
         onDragCompleteRef.current?.();
         onUpdateRef.current(finalPos, true);
@@ -1126,7 +1327,7 @@ const AnnotationItem: React.FC<{
         onMouseDown={(e) => startResize(e, h.corner)}
         onClick={(e) => e.stopPropagation()}
         style={{ cursor: h.cursor }}
-        className={`absolute ${h.pos} w-3 h-3 bg-white border-2 border-brand-600 rounded-full z-[60] shadow-xs`}
+        className={`pointer-events-auto absolute ${h.pos} w-3 h-3 bg-white border-2 border-brand-600 rounded-full z-[60] shadow-xs`}
       />
     ));
   };
@@ -1194,34 +1395,33 @@ const AnnotationItem: React.FC<{
     };
 
     return (
-      <div
-        ref={containerRef}
-        onMouseDown={startDrag}
-        onClick={(e) => {
-          e.stopPropagation();
-          onSelect();
-        }}
-        onDoubleClick={(e) => {
-          e.stopPropagation();
-          setIsEditing(true);
-        }}
-        style={{
-          position: 'absolute',
-          left: ann.x * scale,
-          top: ann.y * scale,
-          width: `${boxWidthPx}px`,
-          zIndex: isSelected || isEditing ? 100 : 40,
-          cursor: isEditing ? 'text' : 'move',
-        }}
-        className={`group rounded ${isSelected || isEditing ? 'ring-2 ring-brand-500' : 'hover:ring-1 hover:ring-brand-300'}`}
-      >
+      <>
         {(isSelected || isEditing) && (
-          <>
+          <div
+            ref={toolbarRef}
+            style={{
+              position: 'absolute',
+              left: ann.x * scale,
+              top: ann.y * scale,
+              width: `${boxWidthPx}px`,
+              height: containerRef.current?.offsetHeight || Math.ceil(fontSize * 1.3),
+              pointerEvents: 'none',
+              zIndex: 1100,
+            }}
+          >
             <FloatingToolbar
               currentStyle={styleState}
               onStyleChange={handleAnnStyleChange}
               onDelete={onDelete}
-              onDuplicate={onDuplicate}
+              onDuplicate={() => {
+                if (isEditing && val !== ann.content) {
+                  onUpdate({ content: val, isNew: false }, false);
+                }
+                setIsEditing(false);
+                onDuplicate();
+              }}
+              onBringToFront={onBringToFront}
+              onSendToBack={onSendToBack}
               onStartMove={(e) => startDrag(e, true)}
               onDone={commitTextEdit}
               isEditing={isEditing}
@@ -1235,12 +1435,34 @@ const AnnotationItem: React.FC<{
               }}
               onClick={(e) => e.stopPropagation()}
               title="Drag to wrap text width (double-click to auto-fit)"
-              className="absolute -right-1.5 top-0 bottom-0 w-3 cursor-ew-resize z-[105] flex items-center justify-center group/resize"
+              className="pointer-events-auto absolute -right-1.5 top-0 bottom-0 w-3 cursor-ew-resize flex items-center justify-center group/resize"
             >
               <div className="w-1 h-4 rounded-full bg-brand-500 opacity-75 group-hover/resize:opacity-100" />
             </div>
-          </>
+          </div>
         )}
+
+        <div
+          ref={containerRef}
+          onMouseDown={startDrag}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect();
+          }}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            setIsEditing(true);
+          }}
+          style={{
+            position: 'absolute',
+            left: ann.x * scale,
+            top: ann.y * scale,
+            width: `${boxWidthPx}px`,
+            zIndex: isEditing ? 1000 : layerZIndex,
+            cursor: isEditing ? 'text' : 'move',
+          }}
+          className={`group rounded ${isSelected || isEditing ? 'ring-2 ring-brand-500' : 'hover:ring-1 hover:ring-brand-300'}`}
+        >
 
         {isEditing ? (
           <div className="bg-white/95 rounded shadow-xl">
@@ -1321,26 +1543,48 @@ const AnnotationItem: React.FC<{
             {ann.content || <span className="opacity-50 italic text-xs">Empty text</span>}
           </div>
         )}
-      </div>
+        </div>
+      </>
     );
   }
 
-  // --- SVG PATHS (Pen, Freehand Highlight, Line) ---
-  if (ann.type === 'path' || (ann.type === 'highlight' && ann.points && ann.points.length >= 2) || ann.type === 'line') {
+  // --- SVG PATHS (Pen, Freehand Highlight, Line, Arrow, Double Arrow) ---
+  if (
+    ann.type === 'path' ||
+    (ann.type === 'highlight' && ann.points && ann.points.length >= 2) ||
+    ann.type === 'line' ||
+    ann.type === 'arrow' ||
+    ann.type === 'double-arrow'
+  ) {
     if (!ann.points || ann.points.length < 2) return null;
-    const pathData = `M ${ann.points.map((p) => `${p.x * scale} ${p.y * scale}`).join(' L ')}`;
     const minX = Math.min(...ann.points.map((p) => p.x));
     const minY = Math.min(...ann.points.map((p) => p.y));
+    const isArrow = ann.type === 'arrow' || ann.type === 'double-arrow';
+    const strokePx = (ann.strokeWidth || 2) * scale;
+    const arrowGeom =
+      isArrow && ann.points.length >= 2
+        ? buildArrowGeometry(
+            { x: ann.points[0].x * scale, y: ann.points[0].y * scale },
+            { x: ann.points[1].x * scale, y: ann.points[1].y * scale },
+            strokePx,
+            ann.type === 'double-arrow'
+          )
+        : null;
+    const pathData = arrowGeom
+      ? `M ${arrowGeom.lineStart.x} ${arrowGeom.lineStart.y} L ${arrowGeom.lineEnd.x} ${arrowGeom.lineEnd.y}`
+      : `M ${ann.points.map((p) => `${p.x * scale} ${p.y * scale}`).join(' L ')}`;
 
     return (
       <>
         {isSelected && (
-          <div style={{ position: 'absolute', left: minX * scale, top: minY * scale, zIndex: 110 }}>
+          <div style={{ position: 'absolute', left: minX * scale, top: minY * scale, zIndex: 1100 }}>
             <ItemActionToolbar
               ann={ann}
               onUpdate={onUpdate}
               onDelete={onDelete}
               onDuplicate={onDuplicate}
+              onBringToFront={onBringToFront}
+              onSendToBack={onSendToBack}
               isNearTop={minY * scale < 70}
             />
           </div>
@@ -1354,13 +1598,13 @@ const AnnotationItem: React.FC<{
             height: '100%',
             pointerEvents: 'none',
             overflow: 'visible',
-            zIndex: isSelected ? 45 : 35,
+            zIndex: layerZIndex,
           }}
         >
           <path
             d={pathData}
             stroke={ann.color || '#2563eb'}
-            strokeWidth={(ann.strokeWidth || 2) * scale}
+            strokeWidth={strokePx}
             fill="none"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -1372,6 +1616,20 @@ const AnnotationItem: React.FC<{
               onSelect();
             }}
           />
+          {arrowGeom &&
+            arrowGeom.headPaths.map((hp, hpIdx) => (
+              <path
+                key={hpIdx}
+                d={hp}
+                fill={ann.color || '#2563eb'}
+                className="pointer-events-auto cursor-pointer"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelect();
+                }}
+              />
+            ))}
         </svg>
       </>
     );
@@ -1381,35 +1639,68 @@ const AnnotationItem: React.FC<{
   const w = (ann.width || 24) * scale;
   const h = (ann.height || 24) * scale;
   const isNearTop = ann.y * scale < 70;
+  const boxShapeTypes: BoxShapeType[] = [
+    'rounded-rect',
+    'triangle',
+    'diamond',
+    'pentagon',
+    'hexagon',
+    'star',
+    'callout',
+  ];
+  const isVectorBoxShape = boxShapeTypes.includes(ann.type as BoxShapeType);
 
   return (
-    <div
-      ref={containerRef}
-      onMouseDown={startDrag}
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect();
-      }}
-      style={{
-        position: 'absolute',
-        left: ann.x * scale,
-        top: ann.y * scale,
-        width: w,
-        height: h,
-        zIndex: isSelected ? 60 : 40,
-        cursor: 'move',
-      }}
-      className={isSelected ? 'ring-2 ring-brand-500' : 'hover:ring-1 hover:ring-brand-300'}
-    >
+    <>
       {isSelected && (
-        <ItemActionToolbar
-          ann={ann}
-          onUpdate={onUpdate}
-          onDelete={onDelete}
-          onDuplicate={onDuplicate}
-          isNearTop={isNearTop}
-        />
+        <div
+          style={{
+            position: 'absolute',
+            left: ann.x * scale,
+            top: ann.y * scale,
+            width: w,
+            height: h,
+            pointerEvents: 'none',
+            zIndex: 1100,
+          }}
+        >
+          <ItemActionToolbar
+            ann={ann}
+            onUpdate={onUpdate}
+            onDelete={onDelete}
+            onDuplicate={onDuplicate}
+            onBringToFront={onBringToFront}
+            onSendToBack={onSendToBack}
+            isNearTop={isNearTop}
+          />
+          {renderResizeHandles()}
+        </div>
       )}
+
+      <div
+        ref={containerRef}
+        onMouseDown={startDrag}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect();
+        }}
+        style={{
+          position: 'absolute',
+          left: ann.x * scale,
+          top: ann.y * scale,
+          width: w,
+          height: h,
+          zIndex: layerZIndex,
+          cursor: 'move',
+        }}
+        className={
+          isSelected
+            ? 'ring-2 ring-brand-500'
+            : ann.type === 'whiteout'
+            ? ''
+            : 'hover:ring-1 hover:ring-brand-300'
+        }
+      >
 
       {ann.type === 'image' && ann.dataUrl && (
         <img
@@ -1440,9 +1731,26 @@ const AnnotationItem: React.FC<{
         />
       )}
 
+      {isVectorBoxShape && (
+        <svg viewBox={`0 0 ${Math.max(1, w)} ${Math.max(1, h)}`} className="w-full h-full overflow-visible">
+          <path
+            d={buildBoxShapeSvgPath(
+              ann.type as BoxShapeType,
+              Math.max(1, w),
+              Math.max(1, h),
+              ((ann.strokeWidth || 2) * scale) / 2
+            )}
+            stroke={ann.color || '#000000'}
+            strokeWidth={(ann.strokeWidth || 2) * scale}
+            strokeLinejoin="round"
+            fill={ann.fillColor && ann.fillColor !== 'transparent' ? ann.fillColor : 'none'}
+          />
+        </svg>
+      )}
+
       {ann.type === 'whiteout' && (
         <div
-          className="w-full h-full border border-slate-200/80"
+          className="w-full h-full"
           style={{ backgroundColor: ann.color || '#ffffff' }}
         />
       )}
@@ -1483,9 +1791,8 @@ const AnnotationItem: React.FC<{
           <circle cx="12" cy="12" r="7" fill={ann.color || '#0f172a'} />
         </svg>
       )}
-
-      {renderResizeHandles()}
-    </div>
+      </div>
+    </>
   );
 };
 
@@ -1503,13 +1810,20 @@ interface PdfPageRendererProps {
   shapeSettings: { strokeColor: string; fillColor: string; strokeWidth: number };
   annotateSettings: { penColor: string; penWidth: number; highlightColor: string; highlightWidth: number };
   whiteoutColor: string;
+  textSettings: { fontSize: number; fontFamily: string; color: string; fontWeight: 'normal' | 'bold'; fontStyle: 'normal' | 'italic' };
+  showTextGrid: boolean;
+  gridOpacity: number;
+  isGridSettingsOpen: boolean;
+  snapToGrid: boolean;
+  snapToLines: boolean;
+  gridSpacing: number;
   searchResults: SearchMatch[];
   currentMatchId: string | null;
   onSelect: (id: string) => void;
   onMouseDown: (e: React.MouseEvent) => void;
   onMouseMove: (e: React.MouseEvent) => void;
   onMouseUp: () => void;
-  onPageClick: (e: React.MouseEvent) => void;
+  onPageClick: (e: React.MouseEvent, snappedPoint?: { x: number; y: number }) => void;
   onEdit: (change: TextChange, recordHistory?: boolean) => void;
   onEditChange: (id: string, updates: Partial<TextChange>, fallbackChange: TextChange, recordHistory?: boolean) => void;
   onRemoveChange: (id: string) => void;
@@ -1517,6 +1831,8 @@ interface PdfPageRendererProps {
   onUpdateAnnotation: (id: string, updates: Partial<Annotation>, recordHistory?: boolean) => void;
   onDeleteAnnotation: (id: string) => void;
   onDuplicateAnnotation: (id: string) => void;
+  onBringToFront: (id: string) => void;
+  onSendToBack: (id: string) => void;
   onDragComplete?: () => void;
 }
 
@@ -1532,6 +1848,13 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
   shapeSettings,
   annotateSettings,
   whiteoutColor,
+  textSettings,
+  showTextGrid,
+  gridOpacity,
+  isGridSettingsOpen,
+  snapToGrid,
+  snapToLines,
+  gridSpacing,
   searchResults,
   currentMatchId,
   onSelect,
@@ -1546,11 +1869,25 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
   onUpdateAnnotation,
   onDeleteAnnotation,
   onDuplicateAnnotation,
+  onBringToFront,
+  onSendToBack,
   onDragComplete,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [originalDims, setOriginalDims] = useState<{ width: number; height: number } | null>(null);
   const [textItems, setTextItems] = useState<PdfTextItem[]>([]);
+  const [hoverPreview, setHoverPreview] = useState<{
+    leftX: number;
+    baselineY: number;
+    boxY: number;
+    guide: SnapGuideResult;
+  } | null>(null);
+  const [activeDragGuide, setActiveDragGuide] = useState<{
+    leftX: number;
+    baselineY: number;
+    guide: SnapGuideResult;
+  } | null>(null);
+  const [hoveredTextHitbox, setHoveredTextHitbox] = useState(false);
 
   useEffect(() => {
     if (!file || !canvasRef.current) return;
@@ -1796,14 +2133,239 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
 
   const allowOriginalTextClick = activeTool === 'text' || activeTool === 'cursor';
 
+  // Collect all visible text lines (original PDF lines + edited lines + other text annotations) for baseline/column alignment
+  const allAlignmentTargets = useMemo<AlignmentTarget[]>(() => {
+    const list: AlignmentTarget[] = [];
+    for (const item of textItems) {
+      const edited = page.textChanges[item.id];
+      if (edited) {
+        if (edited.newText !== '') {
+          list.push({
+            id: edited.id,
+            leftX: edited.viewportX,
+            rightX: edited.viewportX + Math.max(edited.width, edited.boxWidth || edited.width),
+            baselineY: edited.viewportY,
+            height: edited.fontSize,
+            str: edited.newText,
+          });
+        }
+        continue;
+      }
+      list.push({
+        id: item.id,
+        leftX: item.viewportX,
+        rightX: item.viewportX + item.width,
+        baselineY: item.viewportY,
+        height: item.height,
+        str: item.str,
+      });
+    }
+    for (const change of Object.values(page.textChanges) as TextChange[]) {
+      if (change.newText !== '' && !textItems.some((it) => it.id === change.id)) {
+        list.push({
+          id: change.id,
+          leftX: change.viewportX,
+          rightX: change.viewportX + Math.max(change.width, change.boxWidth || change.width),
+          baselineY: change.viewportY,
+          height: change.fontSize,
+          str: change.newText,
+        });
+      }
+    }
+    for (const ann of page.annotations) {
+      if (ann.type === 'text') {
+        const baselineOff = getTextAnnBaselineOffsetPt(ann, page.scale);
+        const leftOff = getTextAnnLeftOffsetPt(page.scale);
+        const size = ann.fontSize || 14;
+        const measuredW = measureMaxTextLineWidth(
+          ann.content || 'Text',
+          size,
+          cssFontFamily(ann.fontFamily),
+          ann.fontWeight || 'normal',
+          ann.fontStyle || 'normal'
+        );
+        const w = ann.boxWidth || Math.max(24, measuredW);
+        list.push({
+          id: ann.id,
+          leftX: ann.x + leftOff,
+          rightX: ann.x + leftOff + w,
+          baselineY: ann.y + baselineOff,
+          height: size,
+          str: ann.content || '',
+        });
+      }
+    }
+    return list;
+  }, [textItems, page.textChanges, page.annotations, page.scale]);
+
+  const getFilteredTargets = useCallback(
+    (excludeId?: string) => (excludeId ? allAlignmentTargets.filter((t) => t.id !== excludeId) : allAlignmentTargets),
+    [allAlignmentTargets]
+  );
+
+  const hasSelectedTextOnPage = Boolean(
+    selectedId &&
+      (page.textChanges[selectedId] || page.annotations.some((a) => a.id === selectedId && a.type === 'text'))
+  );
+  const isGridVisible =
+    showTextGrid &&
+    gridOpacity > 0 &&
+    (activeTool === 'text' ||
+      activeTool === 'cursor' ||
+      isGridSettingsOpen ||
+      hasSelectedTextOnPage ||
+      activeDragGuide !== null);
+
+  // Selected/editing static alignment feedback so users can see baseline or grid alignment even while typing or nudging
+  const selectedTextGuide = useMemo<{
+    leftX: number;
+    baselineY: number;
+    guide: SnapGuideResult;
+  } | null>(() => {
+    if (activeDragGuide || !selectedId || (!isGridVisible && !snapToGrid && !snapToLines)) return null;
+    const selectedChange = page.textChanges[selectedId];
+    if (selectedChange && selectedChange.newText !== '') {
+      const guide = computeTextAlignment({
+        candidateLeftX: selectedChange.viewportX,
+        candidateBaselineY: selectedChange.viewportY,
+        targets: getFilteredTargets(selectedId),
+        snapToLines,
+        snapToGrid,
+        gridSpacing,
+        lineThreshold: 2.5,
+        gridThreshold: 0.75,
+      });
+      return { leftX: selectedChange.viewportX, baselineY: selectedChange.viewportY, guide };
+    }
+    const selectedAnn = page.annotations.find((a) => a.id === selectedId && a.type === 'text');
+    if (selectedAnn) {
+      const leftX = selectedAnn.x + getTextAnnLeftOffsetPt(page.scale);
+      const baselineY = selectedAnn.y + getTextAnnBaselineOffsetPt(selectedAnn, page.scale);
+      const guide = computeTextAlignment({
+        candidateLeftX: leftX,
+        candidateBaselineY: baselineY,
+        targets: getFilteredTargets(selectedId),
+        snapToLines,
+        snapToGrid,
+        gridSpacing,
+        lineThreshold: 2.5,
+        gridThreshold: 0.75,
+      });
+      return { leftX, baselineY, guide };
+    }
+    return null;
+  }, [activeDragGuide, selectedId, isGridVisible, snapToGrid, snapToLines, page.textChanges, page.annotations, page.scale, getFilteredTargets, gridSpacing]);
+
+  const computeClickSnap = useCallback(
+    (clientX: number, clientY: number, rect: DOMRect, bypassSnap: boolean) => {
+      const rawX = Math.max(0, (clientX - rect.left) / page.scale);
+      const rawY = Math.max(0, (clientY - rect.top) / page.scale);
+      const baselineOff = getTextAnnBaselineOffsetPt(textSettings, page.scale);
+      const leftOff = getTextAnnLeftOffsetPt(page.scale);
+      // Center the cursor visually near middle-lower half of the text height so clicking in front of a line aligns cleanly
+      const candidateBaselineY = rawY + textSettings.fontSize * 0.35;
+      const candidateLeftX = rawX;
+
+      const guide = computeTextAlignment({
+        candidateLeftX,
+        candidateBaselineY,
+        targets: allAlignmentTargets,
+        snapToLines: snapToLines && !bypassSnap,
+        snapToGrid: snapToGrid && !bypassSnap,
+        gridSpacing,
+      });
+
+      const boxX = Math.max(0, Math.round((guide.leftX - leftOff) * 10) / 10);
+      const boxY = Math.max(0, Math.round((guide.baselineY - baselineOff) * 10) / 10);
+      return { boxX, boxY, leftX: guide.leftX, baselineY: guide.baselineY, guide };
+    },
+    [page.scale, textSettings, allAlignmentTargets, snapToLines, snapToGrid, gridSpacing]
+  );
+
+  const handleSnapTextDrag = useCallback(
+    (candidateX: number, candidateY: number, bypassSnap: boolean, ann: Annotation) => {
+      const baselineOff = getTextAnnBaselineOffsetPt(ann, page.scale);
+      const leftOff = getTextAnnLeftOffsetPt(page.scale);
+      const candidateLeftX = candidateX + leftOff;
+      const candidateBaselineY = candidateY + baselineOff;
+
+      const guide = computeTextAlignment({
+        candidateLeftX,
+        candidateBaselineY,
+        targets: getFilteredTargets(ann.id),
+        snapToLines: snapToLines && !bypassSnap,
+        snapToGrid: snapToGrid && !bypassSnap,
+        gridSpacing,
+      });
+
+      const snappedX = Math.max(0, Math.round((guide.leftX - leftOff) * 10) / 10);
+      const snappedY = Math.max(0, Math.round((guide.baselineY - baselineOff) * 10) / 10);
+      setActiveDragGuide({ leftX: guide.leftX, baselineY: guide.baselineY, guide });
+      return { x: snappedX, y: snappedY };
+    },
+    [page.scale, getFilteredTargets, snapToLines, snapToGrid, gridSpacing]
+  );
+
+  const handleSnapEditableDrag = useCallback(
+    (candidateVx: number, candidateVy: number, bypassSnap: boolean, excludeId: string) => {
+      const guide = computeTextAlignment({
+        candidateLeftX: candidateVx,
+        candidateBaselineY: candidateVy,
+        targets: getFilteredTargets(excludeId),
+        snapToLines: snapToLines && !bypassSnap,
+        snapToGrid: snapToGrid && !bypassSnap,
+        gridSpacing,
+      });
+      setActiveDragGuide({ leftX: guide.leftX, baselineY: guide.baselineY, guide });
+      return { viewportX: guide.leftX, viewportY: guide.baselineY };
+    },
+    [getFilteredTargets, snapToLines, snapToGrid, gridSpacing]
+  );
+
+  useEffect(() => {
+    if (activeTool !== 'text') {
+      setHoverPreview(null);
+    }
+  }, [activeTool]);
+
+  const activeGuideDisplay =
+    activeDragGuide ||
+    (activeTool === 'text' && hoverPreview && !hoveredTextHitbox ? hoverPreview : null) ||
+    selectedTextGuide;
+
+  const layerRanks = useMemo(
+    () => getPageLayerRanks(page),
+    [page.annotations, page.textChanges]
+  );
+
+  const minorGridPx = Math.max(4, gridSpacing * page.scale);
+  const majorGridPx = minorGridPx * 4;
+
   return (
     <div
-      style={{ width, height, position: 'relative' }}
+      style={{ width, height, position: 'relative', isolation: 'isolate' }}
       onMouseDown={onMouseDown}
-      onMouseMove={onMouseMove}
+      onMouseMove={(e) => {
+        onMouseMove(e);
+        if (activeTool === 'text' && !isDrawing && !activeDragGuide) {
+          const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
+          const res = computeClickSnap(e.clientX, e.clientY, rect, e.shiftKey);
+          setHoverPreview({ leftX: res.leftX, baselineY: res.baselineY, boxY: res.boxY, guide: res.guide });
+        }
+      }}
+      onMouseLeave={() => {
+        setHoverPreview(null);
+        setHoveredTextHitbox(false);
+      }}
       onMouseUp={onMouseUp}
       onClick={(e) => {
         e.stopPropagation();
+        if (activeTool === 'text') {
+          const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
+          const res = computeClickSnap(e.clientX, e.clientY, rect, e.shiftKey);
+          onPageClick(e, { x: res.boxX, y: res.boxY });
+          return;
+        }
         onPageClick(e);
       }}
       className={`bg-white shadow-xl ${
@@ -1821,6 +2383,48 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
         className="block pointer-events-none origin-top-left"
         style={{ width: '100%', height: '100%' }}
       />
+
+      {/* Visual Alignment Grid Overlay for placing & lining up new text */}
+      {isGridVisible && (() => {
+        const opacityRatio = Math.max(0, Math.min(1, gridOpacity / 100));
+        const minorStroke = `rgba(14, 165, 233, ${(0.06 + 0.34 * opacityRatio).toFixed(3)})`;
+        const majorStroke = `rgba(2, 132, 199, ${(0.12 + 0.52 * opacityRatio).toFixed(3)})`;
+        const dotFill = `rgba(2, 132, 199, ${(0.16 + 0.62 * opacityRatio).toFixed(3)})`;
+        return (
+          <svg
+            className="pointer-events-none"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              zIndex: 10,
+            }}
+          >
+            <defs>
+              <pattern id={`pdf-minor-grid-${index}`} width={minorGridPx} height={minorGridPx} patternUnits="userSpaceOnUse">
+                <path
+                  d={`M ${minorGridPx} 0 L 0 0 0 ${minorGridPx}`}
+                  fill="none"
+                  stroke={minorStroke}
+                  strokeWidth="1"
+                />
+              </pattern>
+              <pattern id={`pdf-major-grid-${index}`} width={majorGridPx} height={majorGridPx} patternUnits="userSpaceOnUse">
+                <rect width={majorGridPx} height={majorGridPx} fill={`url(#pdf-minor-grid-${index})`} />
+                <path
+                  d={`M ${majorGridPx} 0 L 0 0 0 ${majorGridPx}`}
+                  fill="none"
+                  stroke={majorStroke}
+                  strokeWidth="1"
+                />
+                <circle cx="0" cy="0" r="1.3" fill={dotFill} />
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill={`url(#pdf-major-grid-${index})`} />
+          </svg>
+        );
+      })()}
 
       {/* Interactive hitboxes for existing PDF text (Sejda-style inline editing in Text & Select modes) */}
       {!page.isInserted &&
@@ -1874,6 +2478,8 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
           return (
             <div
               key={item.id}
+              onMouseEnter={() => setHoveredTextHitbox(true)}
+              onMouseLeave={() => setHoveredTextHitbox(false)}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={openInlineEditor}
               style={{
@@ -1927,9 +2533,14 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
           onSave={(updates, record) => onEditChange(change.id, updates, change, record)}
           onRemove={() => onRemoveChange(change.id)}
           onDuplicate={() => onDuplicate(change)}
+          onBringToFront={() => onBringToFront(change.id)}
+          onSendToBack={() => onSendToBack(change.id)}
+          layerZIndex={40 + (layerRanks.get(change.id) ?? 0)}
           isSelected={selectedId === change.id}
           onSelect={() => onSelect(change.id)}
           onDragComplete={onDragComplete}
+          onSnapMove={handleSnapEditableDrag}
+          onSnapEnd={() => setActiveDragGuide(null)}
         />
       ))}
 
@@ -1945,9 +2556,143 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
           onUpdate={(updates, record) => onUpdateAnnotation(ann.id, updates, record)}
           onDelete={() => onDeleteAnnotation(ann.id)}
           onDuplicate={() => onDuplicateAnnotation(ann.id)}
+          onBringToFront={() => onBringToFront(ann.id)}
+          onSendToBack={() => onSendToBack(ann.id)}
+          layerZIndex={40 + (layerRanks.get(ann.id) ?? 0)}
           onDragComplete={onDragComplete}
+          onSnapTextDrag={handleSnapTextDrag}
+          onSnapTextDragEnd={() => setActiveDragGuide(null)}
         />
       ))}
+
+      {/* Smart Baseline & Column Alignment Guides Overlay */}
+      {activeGuideDisplay && (
+        <svg
+          className="pointer-events-none"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            overflow: 'visible',
+            zIndex: 1200,
+          }}
+        >
+          {/* Matched reference PDF line highlight box so user sees exact line they align with */}
+          {activeGuideDisplay.guide.matchedH && (
+            <rect
+              x={activeGuideDisplay.guide.matchedH.leftX * page.scale - 2}
+              y={(activeGuideDisplay.guide.matchedH.baselineY - activeGuideDisplay.guide.matchedH.height * 0.92) * page.scale}
+              width={Math.max(8, (activeGuideDisplay.guide.matchedH.rightX - activeGuideDisplay.guide.matchedH.leftX) * page.scale + 4)}
+              height={Math.max(8, activeGuideDisplay.guide.matchedH.height * 1.16 * page.scale)}
+              rx="2"
+              fill="rgba(236, 72, 153, 0.12)"
+              stroke="rgba(236, 72, 153, 0.72)"
+              strokeWidth="1.2"
+              strokeDasharray="3 2"
+            />
+          )}
+
+          {/* Full-page horizontal baseline guide */}
+          <line
+            x1={0}
+            y1={activeGuideDisplay.baselineY * page.scale}
+            x2={width}
+            y2={activeGuideDisplay.baselineY * page.scale}
+            stroke={activeGuideDisplay.guide.matchedH ? '#ec4899' : '#0284c7'}
+            strokeWidth={activeGuideDisplay.guide.matchedH || activeGuideDisplay.guide.snappedToGridY ? '1.5' : '1'}
+            strokeDasharray={activeGuideDisplay.guide.matchedH || activeGuideDisplay.guide.snappedToGridY ? 'none' : '4 3'}
+            opacity={activeGuideDisplay.guide.matchedH || activeGuideDisplay.guide.snappedToGridY ? 0.92 : 0.6}
+          />
+
+          {/* Full-page vertical column guide */}
+          <line
+            x1={activeGuideDisplay.leftX * page.scale}
+            y1={0}
+            x2={activeGuideDisplay.leftX * page.scale}
+            y2={height}
+            stroke={activeGuideDisplay.guide.matchedV ? '#ec4899' : '#0284c7'}
+            strokeWidth={activeGuideDisplay.guide.matchedV || activeGuideDisplay.guide.snappedToGridX ? '1.5' : '1'}
+            strokeDasharray={activeGuideDisplay.guide.matchedV || activeGuideDisplay.guide.snappedToGridX ? 'none' : '4 3'}
+            opacity={activeGuideDisplay.guide.matchedV || activeGuideDisplay.guide.snappedToGridX ? 0.9 : 0.55}
+          />
+
+          {/* Intersection crosshair dot */}
+          <circle
+            cx={activeGuideDisplay.leftX * page.scale}
+            cy={activeGuideDisplay.baselineY * page.scale}
+            r="3.2"
+            fill={activeGuideDisplay.guide.matchedH || activeGuideDisplay.guide.matchedV ? '#ec4899' : '#0284c7'}
+          />
+
+          {/* Hover ghost box before clicking in New Text mode */}
+          {activeTool === 'text' && hoverPreview && !hoveredTextHitbox && !activeDragGuide && (
+            <g>
+              <rect
+                x={(hoverPreview.leftX - getTextAnnLeftOffsetPt(page.scale)) * page.scale}
+                y={hoverPreview.boxY * page.scale}
+                width={Math.max(76, textSettings.fontSize * 5 * page.scale)}
+                height={Math.max(18, textSettings.fontSize * 1.2 * page.scale + 4)}
+                rx="3"
+                fill="rgba(14, 165, 233, 0.08)"
+                stroke={hoverPreview.guide.matchedH ? '#ec4899' : '#0284c7'}
+                strokeWidth="1.2"
+                strokeDasharray="3 2"
+              />
+              <line
+                x1={hoverPreview.leftX * page.scale}
+                y1={(hoverPreview.baselineY - textSettings.fontSize * 0.88) * page.scale}
+                x2={hoverPreview.leftX * page.scale}
+                y2={(hoverPreview.baselineY + textSettings.fontSize * 0.2) * page.scale}
+                stroke={hoverPreview.guide.matchedH ? '#ec4899' : '#0284c7'}
+                strokeWidth="1.8"
+              />
+            </g>
+          )}
+        </svg>
+      )}
+
+      {/* Compact alignment badge next to baseline guide */}
+      {activeGuideDisplay &&
+        (activeGuideDisplay.guide.matchedH ||
+          activeGuideDisplay.guide.matchedV ||
+          activeGuideDisplay.guide.snappedToGridX ||
+          activeGuideDisplay.guide.snappedToGridY ||
+          activeDragGuide) && (
+        <div
+          className="pointer-events-none select-none shadow-md"
+          style={{
+            position: 'absolute',
+            left: Math.min(width - 150, Math.max(6, activeGuideDisplay.leftX * page.scale + 8)),
+            top: Math.max(6, activeGuideDisplay.baselineY * page.scale - 26),
+            zIndex: 1205,
+          }}
+        >
+          <div
+            className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-tight text-white whitespace-nowrap ${
+              activeGuideDisplay.guide.matchedH || activeGuideDisplay.guide.matchedV ? 'bg-pink-600' : 'bg-sky-600'
+            }`}
+          >
+            {activeGuideDisplay.guide.matchedH
+              ? activeGuideDisplay.guide.matchedV?.kind === 'left'
+                ? 'Line + Column Aligned'
+                : activeGuideDisplay.guide.matchedV?.kind === 'inline-after'
+                ? 'Inline Aligned (+6pt)'
+                : activeGuideDisplay.guide.snappedToGridX
+                ? 'Line + Grid X Aligned'
+                : 'Line Baseline Aligned'
+              : activeGuideDisplay.guide.matchedV
+              ? activeGuideDisplay.guide.snappedToGridY
+                ? 'Column + Grid Y Aligned'
+                : 'Column Aligned'
+              : activeGuideDisplay.guide.snappedToGridX && activeGuideDisplay.guide.snappedToGridY
+              ? `Grid Snap · X:${Math.round(activeGuideDisplay.leftX)} Y:${Math.round(activeGuideDisplay.baselineY)}`
+              : activeGuideDisplay.guide.snappedToGridX || activeGuideDisplay.guide.snappedToGridY
+              ? `Grid ${activeGuideDisplay.guide.snappedToGridX ? 'Vertical' : 'Horizontal'} Snap`
+              : `X:${Math.round(activeGuideDisplay.leftX)} · Y:${Math.round(activeGuideDisplay.baselineY)}`}
+          </div>
+        </div>
+      )}
 
       {/* Live drawing preview overlay */}
       {isDrawing && (
@@ -1960,7 +2705,7 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
             height: '100%',
             pointerEvents: 'none',
             overflow: 'visible',
-            zIndex: 150,
+            zIndex: 1250,
           }}
         >
           {(activeTool === 'annotate-pen' || activeTool === 'annotate-highlight') && currentPath.length > 1 && (
@@ -2004,6 +2749,31 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
                   />
                 );
               }
+              if (activeTool === 'shape-arrow' || activeTool === 'shape-double-arrow') {
+                const strokePx = shapeSettings.strokeWidth * page.scale;
+                const geom = buildArrowGeometry(
+                  { x: startX, y: startY },
+                  { x: currentX, y: currentY },
+                  strokePx,
+                  activeTool === 'shape-double-arrow'
+                );
+                return (
+                  <g>
+                    <line
+                      x1={geom.lineStart.x}
+                      y1={geom.lineStart.y}
+                      x2={geom.lineEnd.x}
+                      y2={geom.lineEnd.y}
+                      stroke={shapeSettings.strokeColor}
+                      strokeWidth={strokePx}
+                      strokeLinecap="round"
+                    />
+                    {geom.headPaths.map((hp, i) => (
+                      <path key={i} d={hp} fill={shapeSettings.strokeColor} />
+                    ))}
+                  </g>
+                );
+              }
               if (activeTool === 'shape-circle') {
                 return (
                   <ellipse
@@ -2030,6 +2800,22 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
                   />
                 );
               }
+              if (activeTool.startsWith('shape-')) {
+                const shapeKind = activeTool.replace('shape-', '') as BoxShapeType;
+                const strokePx = shapeSettings.strokeWidth * page.scale;
+                const pathLocal = buildBoxShapeSvgPath(shapeKind, Math.max(2, w), Math.max(2, h), strokePx / 2);
+                return (
+                  <g transform={`translate(${x}, ${y})`}>
+                    <path
+                      d={pathLocal}
+                      stroke={shapeSettings.strokeColor}
+                      strokeWidth={strokePx}
+                      strokeLinejoin="round"
+                      fill={shapeSettings.fillColor !== 'transparent' ? shapeSettings.fillColor : 'none'}
+                    />
+                  </g>
+                );
+              }
               if (activeTool === 'whiteout') {
                 return (
                   <rect
@@ -2038,9 +2824,6 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
                     width={w}
                     height={h}
                     fill={whiteoutColor}
-                    stroke="#94a3b8"
-                    strokeWidth={1}
-                    strokeDasharray="3"
                   />
                 );
               }
@@ -2105,6 +2888,13 @@ const PdfEditor: React.FC = () => {
 
   const [whiteoutColor, setWhiteoutColor] = useState('#ffffff');
 
+  // Alignment grid & smart snapping state
+  const [showTextGrid, setShowTextGrid] = useState(true);
+  const [gridOpacity, setGridOpacity] = useState(55);
+  const [snapToGrid, setSnapToGrid] = useState(true);
+  const [snapToLines, setSnapToLines] = useState(true);
+  const [gridSpacing, setGridSpacing] = useState(12);
+
   // Signature workflow state
   const [isSignModalOpen, setIsSignModalOpen] = useState(false);
   const [savedSignatures, setSavedSignatures] = useState<SavedSignature[]>([]);
@@ -2133,6 +2923,12 @@ const PdfEditor: React.FC = () => {
   const [isPanning, setIsPanning] = useState(false);
   const [panStart, setPanStart] = useState({ x: 0, y: 0, scrollLeft: 0, scrollTop: 0 });
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (historyIndex > 0) {
+      emitDocumentDirty();
+    }
+  }, [historyIndex]);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchResultsRef = useRef<SearchMatch[]>(searchResults);
@@ -2191,6 +2987,117 @@ const PdfEditor: React.FC = () => {
     }
   }, [historyIndex, history]);
 
+  const selectedElement = useMemo(() => {
+    if (!selectedId) return null;
+    for (let pIdx = 0; pIdx < pages.length; pIdx++) {
+      const p = pages[pIdx];
+      const chg = p.textChanges[selectedId];
+      if (chg && chg.newText !== '') {
+        return { pageIdx: pIdx, kind: 'textChange' as const, item: chg };
+      }
+      const ann = p.annotations.find((a) => a.id === selectedId);
+      if (ann) {
+        return { pageIdx: pIdx, kind: 'annotation' as const, item: ann };
+      }
+    }
+    return null;
+  }, [selectedId, pages]);
+
+  const reorderElement = useCallback(
+    (pageIdx: number, id: string, direction: 'front' | 'back') => {
+      const currentPages = pagesRef.current;
+      const targetPage = currentPages[pageIdx];
+      if (!targetPage) return;
+      const { page: updatedPage, changed } = reorderPageElement(targetPage, id, direction);
+      if (!changed) return;
+      const nextPages = [...currentPages];
+      nextPages[pageIdx] = updatedPage;
+      updatePages(nextPages, true);
+    },
+    [updatePages]
+  );
+
+  const duplicateElement = useCallback(
+    (pageIdx: number, id: string) => {
+      const currentPages = pagesRef.current;
+      const targetPage = currentPages[pageIdx];
+      if (!targetPage) return;
+      const nextZ = getNextPageZOrder(targetPage);
+      const offset = 16;
+
+      const chg = targetPage.textChanges[id];
+      if (chg && chg.newText !== '') {
+        const newAnn: Annotation = {
+          id: uid(),
+          type: 'text',
+          x: Math.round((chg.viewportX + offset) * 10) / 10,
+          y: Math.round(Math.max(0, chg.viewportY - chg.fontSize + offset) * 10) / 10,
+          content: chg.newText,
+          fontSize: chg.fontSize,
+          fontFamily: chg.fontFamily,
+          color: chg.color || '#000000',
+          fontWeight: chg.fontWeight,
+          fontStyle: chg.fontStyle,
+          textDecoration: chg.textDecoration,
+          textAlign: chg.textAlign,
+          boxWidth: chg.boxWidth,
+          zOrder: nextZ,
+          isNew: false,
+        };
+        const nextPages = [...currentPages];
+        nextPages[pageIdx] = {
+          ...targetPage,
+          annotations: [...targetPage.annotations, newAnn],
+        };
+        updatePages(nextPages, true);
+        setSelectedPageIdx(pageIdx);
+        setSelectedId(newAnn.id);
+        return;
+      }
+
+      const targetAnn = targetPage.annotations.find((a) => a.id === id);
+      if (!targetAnn) return;
+      const copy: Annotation = {
+        ...targetAnn,
+        id: uid(),
+        x: Math.round((targetAnn.x + offset) * 10) / 10,
+        y: Math.round((targetAnn.y + offset) * 10) / 10,
+        points: targetAnn.points
+          ? targetAnn.points.map((pt) => ({
+              x: Math.round((pt.x + offset) * 10) / 10,
+              y: Math.round((pt.y + offset) * 10) / 10,
+            }))
+          : undefined,
+        zOrder: nextZ,
+        isNew: false,
+      };
+      const nextPages = [...currentPages];
+      nextPages[pageIdx] = {
+        ...targetPage,
+        annotations: [...targetPage.annotations, copy],
+      };
+      updatePages(nextPages, true);
+      setSelectedPageIdx(pageIdx);
+      setSelectedId(copy.id);
+    },
+    [updatePages]
+  );
+
+  const bringSelectedToFront = useCallback(() => {
+    if (!selectedElement) return;
+    reorderElement(selectedElement.pageIdx, selectedElement.item.id, 'front');
+  }, [selectedElement, reorderElement]);
+
+  const sendSelectedToBack = useCallback(() => {
+    if (!selectedElement) return;
+    reorderElement(selectedElement.pageIdx, selectedElement.item.id, 'back');
+  }, [selectedElement, reorderElement]);
+
+  const duplicateSelected = useCallback(() => {
+    if (!selectedElement) return;
+    duplicateElement(selectedElement.pageIdx, selectedElement.item.id);
+  }, [selectedElement, duplicateElement]);
+
   const deleteSelected = useCallback(() => {
     if (selectedPageIdx === null || !selectedId) return;
     const newPages = [...pages];
@@ -2208,7 +3115,7 @@ const PdfEditor: React.FC = () => {
     setSelectedId(null);
   }, [selectedPageIdx, selectedId, pages, updatePages]);
 
-  // Global keyboard shortcuts (Ctrl+F, Undo, Redo, Delete, Escape) & dropdown close
+  // Global keyboard shortcuts (Ctrl+F, Ctrl+D, Undo, Redo, Delete, Escape) & dropdown close
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const activeTag = document.activeElement?.tagName;
@@ -2222,6 +3129,12 @@ const PdfEditor: React.FC = () => {
           searchInputRef.current?.focus();
           searchInputRef.current?.select();
         }, 20);
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && !inInput && selectedElement) {
+        e.preventDefault();
+        duplicateSelected();
         return;
       }
 
@@ -2240,6 +3153,74 @@ const PdfEditor: React.FC = () => {
         e.preventDefault();
         deleteSelected();
         return;
+      }
+      if (
+        (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+        !inInput &&
+        selectedId &&
+        selectedPageIdx !== null
+      ) {
+        const page = pagesRef.current[selectedPageIdx];
+        if (page) {
+          const delta = e.shiftKey ? gridSpacing : 1;
+          const dx = e.key === 'ArrowRight' ? delta : e.key === 'ArrowLeft' ? -delta : 0;
+          const dy = e.key === 'ArrowDown' ? delta : e.key === 'ArrowUp' ? -delta : 0;
+          const ann = page.annotations.find((a) => a.id === selectedId);
+          const chg = page.textChanges[selectedId];
+          if (ann) {
+            e.preventDefault();
+            updatePages((prev) => {
+              const next = [...prev];
+              if (!next[selectedPageIdx]) return prev;
+              next[selectedPageIdx] = {
+                ...next[selectedPageIdx],
+                annotations: next[selectedPageIdx].annotations.map((a) =>
+                  a.id === selectedId
+                    ? { ...a, x: Math.max(0, Math.round((a.x + dx) * 10) / 10), y: Math.max(0, Math.round((a.y + dy) * 10) / 10) }
+                    : a
+                ),
+              };
+              return next;
+            }, true);
+            return;
+          }
+          if (chg) {
+            e.preventDefault();
+            const normRot = ((page.rotation % 360) + 360) % 360;
+            let pdfDx = dx;
+            let pdfDy = -dy;
+            if (normRot === 90) {
+              pdfDx = -dy;
+              pdfDy = -dx;
+            } else if (normRot === 180) {
+              pdfDx = -dx;
+              pdfDy = dy;
+            } else if (normRot === 270) {
+              pdfDx = dy;
+              pdfDy = dx;
+            }
+            updatePages((prev) => {
+              const next = [...prev];
+              if (!next[selectedPageIdx] || !next[selectedPageIdx].textChanges[selectedId]) return prev;
+              const cur = next[selectedPageIdx].textChanges[selectedId];
+              next[selectedPageIdx] = {
+                ...next[selectedPageIdx],
+                textChanges: {
+                  ...next[selectedPageIdx].textChanges,
+                  [selectedId]: {
+                    ...cur,
+                    viewportX: Math.max(0, cur.viewportX + dx),
+                    viewportY: Math.max(0, cur.viewportY + dy),
+                    x: cur.x + pdfDx,
+                    y: cur.y + pdfDy,
+                  },
+                },
+              };
+              return next;
+            }, true);
+            return;
+          }
+        }
       }
       if (e.key === 'Escape') {
         setOpenDropdown(null);
@@ -2261,7 +3242,7 @@ const PdfEditor: React.FC = () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('click', onWindowClick);
     };
-  }, [undo, redo, deleteSelected, selectedId, step, isSearchOpen]);
+  }, [undo, redo, deleteSelected, duplicateSelected, selectedElement, selectedId, step, isSearchOpen]);
 
   const jumpToMatch = useCallback((idx: number, resultsList?: SearchMatch[]) => {
     const list = resultsList ?? searchResultsRef.current;
@@ -2507,6 +3488,7 @@ const PdfEditor: React.FC = () => {
         width: hw,
         height: hh,
         color: highlightMatchColor,
+        zOrder: getNextPageZOrder(targetPage),
       });
       addedCount++;
     });
@@ -2545,6 +3527,7 @@ const PdfEditor: React.FC = () => {
       return;
     }
 
+    const baseZ = getNextPageZOrder(targetPage);
     const whiteoutAnn: Annotation = {
       id: uid(),
       type: 'whiteout',
@@ -2553,6 +3536,7 @@ const PdfEditor: React.FC = () => {
       width: match.width + 2,
       height: match.height * 1.15,
       color: match.bgColor || '#ffffff',
+      zOrder: baseZ,
     };
     const textAnn: Annotation = {
       id: uid(),
@@ -2565,6 +3549,7 @@ const PdfEditor: React.FC = () => {
       fontFamily: match.fontFamily || 'Helvetica',
       fontWeight: match.fontWeight || 'normal',
       fontStyle: match.fontStyle || 'normal',
+      zOrder: baseZ + 1,
     };
     targetPage.annotations.push(whiteoutAnn, textAnn);
   };
@@ -2715,8 +3700,9 @@ const PdfEditor: React.FC = () => {
           height: h,
           rotation: 0,
           dataUrl,
+          zOrder: getNextPageZOrder(pagesRef.current[targetPageIdx]),
         };
-        const newPages = [...pages];
+        const newPages = [...pagesRef.current];
         newPages[targetPageIdx] = {
           ...newPages[targetPageIdx],
           annotations: [...newPages[targetPageIdx].annotations, newAnn],
@@ -2771,7 +3757,11 @@ const PdfEditor: React.FC = () => {
     }
   };
 
-  const handlePageClick = (e: React.MouseEvent, pageIndex: number) => {
+  const handlePageClick = (
+    e: React.MouseEvent,
+    pageIndex: number,
+    snappedPoint?: { x: number; y: number }
+  ) => {
     if (activeTool === 'hand') return;
     if (Date.now() - lastDragEndTimeRef.current < 150) return;
 
@@ -2795,11 +3785,13 @@ const PdfEditor: React.FC = () => {
         textSettings.fontStyle,
         1.2
       );
+      const placeX = snappedPoint ? snappedPoint.x : Math.round(x);
+      const placeY = snappedPoint ? snappedPoint.y : Math.round(Math.max(0, y - topOffset * 0.65));
       const newAnn: Annotation = {
         id: uid(),
         type: 'text',
-        x: Math.round(x),
-        y: Math.round(Math.max(0, y - topOffset * 0.65)),
+        x: Math.round(placeX * 10) / 10,
+        y: Math.round(placeY * 10) / 10,
         content: '',
         isNew: true,
         fontSize: textSettings.fontSize,
@@ -2808,6 +3800,7 @@ const PdfEditor: React.FC = () => {
         fontWeight: textSettings.fontWeight,
         fontStyle: textSettings.fontStyle,
         textDecoration: 'none',
+        zOrder: getNextPageZOrder(pages[pageIndex]),
       };
       const newPages = [...pages];
       newPages[pageIndex] = {
@@ -2831,6 +3824,7 @@ const PdfEditor: React.FC = () => {
           width: w,
           height: h,
           dataUrl: pendingSignature.dataUrl,
+          zOrder: getNextPageZOrder(pages[pageIndex]),
         };
         const newPages = [...pages];
         newPages[pageIndex] = {
@@ -2856,6 +3850,7 @@ const PdfEditor: React.FC = () => {
         width: 20,
         height: 20,
         color: '#0f172a',
+        zOrder: getNextPageZOrder(pages[pageIndex]),
       };
       const newPages = [...pages];
       newPages[pageIndex] = {
@@ -2924,6 +3919,7 @@ const PdfEditor: React.FC = () => {
           activeTool === 'annotate-highlight' ? annotateSettings.highlightColor : annotateSettings.penColor,
         strokeWidth:
           activeTool === 'annotate-highlight' ? annotateSettings.highlightWidth : annotateSettings.penWidth,
+        zOrder: getNextPageZOrder(page),
       };
       page.annotations.push(newAnn);
       newPages[pageIndex] = page;
@@ -2947,6 +3943,7 @@ const PdfEditor: React.FC = () => {
           width: w,
           height: h,
           color: whiteoutColor,
+          zOrder: getNextPageZOrder(page),
         };
         page.annotations.push(newAnn);
         newPages[pageIndex] = page;
@@ -2955,25 +3952,25 @@ const PdfEditor: React.FC = () => {
       } else if (rawW > 5 || rawH > 5) {
         const x = Math.min(dragStart.x, endPoint.x);
         const y = Math.min(dragStart.y, endPoint.y);
+        const isPointShape =
+          activeTool === 'shape-line' || activeTool === 'shape-arrow' || activeTool === 'shape-double-arrow';
+        const annType: Annotation['type'] =
+          activeTool === 'link'
+            ? 'link'
+            : (activeTool.replace('shape-', '') as Annotation['type']);
         const newAnn: Annotation = {
           id: uid(),
-          type:
-            activeTool === 'link'
-              ? 'link'
-              : activeTool === 'shape-rect'
-              ? 'rect'
-              : activeTool === 'shape-circle'
-              ? 'circle'
-              : 'line',
-          x: activeTool === 'shape-line' ? dragStart.x : x,
-          y: activeTool === 'shape-line' ? dragStart.y : y,
-          width: activeTool === 'shape-line' ? 0 : Math.max(8, rawW),
-          height: activeTool === 'shape-line' ? 0 : Math.max(8, rawH),
+          type: annType,
+          x: isPointShape ? dragStart.x : x,
+          y: isPointShape ? dragStart.y : y,
+          width: isPointShape ? 0 : Math.max(8, rawW),
+          height: isPointShape ? 0 : Math.max(8, rawH),
           color: activeTool === 'link' ? '#0284c7' : shapeSettings.strokeColor,
-          fillColor: activeTool === 'link' ? undefined : shapeSettings.fillColor,
+          fillColor: activeTool === 'link' || isPointShape ? undefined : shapeSettings.fillColor,
           strokeWidth: shapeSettings.strokeWidth,
-          points: activeTool === 'shape-line' ? [dragStart, endPoint] : undefined,
+          points: isPointShape ? [dragStart, endPoint] : undefined,
           url: activeTool === 'link' ? 'https://' : undefined,
+          zOrder: getNextPageZOrder(page),
         };
         page.annotations.push(newAnn);
         newPages[pageIndex] = page;
@@ -3018,7 +4015,8 @@ const PdfEditor: React.FC = () => {
         const currentRotation = pdfPage.getRotation().angle;
         pdfPage.setRotation(degrees(currentRotation + pageState.rotation));
 
-        // 1. Apply modified/deleted/styled existing PDF text
+        // 1. Mask original PDF text glyphs first & collect modified text entries
+        const modifiedChanges: TextChange[] = [];
         Object.values(pageState.textChanges).forEach((change: TextChange) => {
           const changed =
             change.newText !== change.originalText ||
@@ -3031,7 +4029,8 @@ const PdfEditor: React.FC = () => {
             (change.textAlign && change.textAlign !== 'left') ||
             change.boxWidth !== undefined ||
             Math.abs(change.x - change.origX) > 0.5 ||
-            Math.abs(change.y - change.origY) > 0.5;
+            Math.abs(change.y - change.origY) > 0.5 ||
+            change.zOrder !== undefined;
 
           if (!changed) return;
 
@@ -3045,6 +4044,37 @@ const PdfEditor: React.FC = () => {
           });
 
           if (change.newText && change.newText.trim() !== '') {
+            modifiedChanges.push(change);
+          }
+        });
+
+        // 2. Sort all foreground elements (edited PDF text + annotations) by unified layer order
+        type DrawableEntry =
+          | { kind: 'textChange'; z: number; seq: number; change: TextChange }
+          | { kind: 'annotation'; z: number; seq: number; ann: Annotation };
+
+        const drawableQueue: DrawableEntry[] = [];
+        modifiedChanges.forEach((change, idx) => {
+          drawableQueue.push({
+            kind: 'textChange',
+            z: change.zOrder ?? 0,
+            seq: idx,
+            change,
+          });
+        });
+        pageState.annotations.forEach((ann, idx) => {
+          drawableQueue.push({
+            kind: 'annotation',
+            z: ann.zOrder ?? idx + 1,
+            seq: 10000 + idx,
+            ann,
+          });
+        });
+        drawableQueue.sort((a, b) => a.z - b.z || a.seq - b.seq);
+
+        for (const entry of drawableQueue) {
+          if (entry.kind === 'textChange') {
+            const change = entry.change;
             const font = resolveFont(change.fontFamily, change.fontWeight, change.fontStyle);
             const drawColor = hexToRgb(change.color || '#000000');
             const pageW = pdfPage.getSize().width;
@@ -3084,11 +4114,10 @@ const PdfEditor: React.FC = () => {
                 });
               }
             });
+            continue;
           }
-        });
 
-        // 2. Apply annotations
-        for (const ann of pageState.annotations) {
+          const ann = entry.ann;
           const annColor = hexToRgb(ann.color || '#000000');
 
           if (ann.type === 'text' && ann.content && ann.content.trim() !== '') {
@@ -3187,6 +4216,27 @@ const PdfEditor: React.FC = () => {
               thickness: ann.strokeWidth || 2,
               color: annColor,
             });
+          } else if ((ann.type === 'arrow' || ann.type === 'double-arrow') && ann.points && ann.points.length > 1) {
+            const strokeW = ann.strokeWidth || 2;
+            const geom = buildArrowGeometry(
+              ann.points[0],
+              ann.points[1],
+              strokeW,
+              ann.type === 'double-arrow'
+            );
+            pdfPage.drawLine({
+              start: { x: geom.lineStart.x, y: height - geom.lineStart.y },
+              end: { x: geom.lineEnd.x, y: height - geom.lineEnd.y },
+              thickness: strokeW,
+              color: annColor,
+            });
+            geom.headPaths.forEach((hp) => {
+              pdfPage.drawSvgPath(hp, {
+                x: 0,
+                y: height,
+                color: annColor,
+              });
+            });
           } else if (ann.type === 'rect') {
             pdfPage.drawRectangle({
               x: ann.x,
@@ -3207,6 +4257,24 @@ const PdfEditor: React.FC = () => {
               yScale: ry,
               borderColor: annColor,
               borderWidth: ann.strokeWidth || 2,
+              color: ann.fillColor && ann.fillColor !== 'transparent' ? hexToRgb(ann.fillColor) : undefined,
+            });
+          } else if (
+            ann.type === 'rounded-rect' ||
+            ann.type === 'triangle' ||
+            ann.type === 'diamond' ||
+            ann.type === 'pentagon' ||
+            ann.type === 'hexagon' ||
+            ann.type === 'star' ||
+            ann.type === 'callout'
+          ) {
+            const bw = ann.strokeWidth || 2;
+            const svgPath = buildBoxShapeSvgPath(ann.type, ann.width || 24, ann.height || 24, bw / 2);
+            pdfPage.drawSvgPath(svgPath, {
+              x: ann.x,
+              y: height - ann.y,
+              borderColor: annColor,
+              borderWidth: bw,
               color: ann.fillColor && ann.fillColor !== 'transparent' ? hexToRgb(ann.fillColor) : undefined,
             });
           } else if (ann.type === 'form-check') {
@@ -3262,6 +4330,7 @@ const PdfEditor: React.FC = () => {
       if (resultUrl) URL.revokeObjectURL(resultUrl);
       setResultUrl(URL.createObjectURL(blob));
       setStep('success');
+      emitDocumentDirty();
     } catch (err: any) {
       console.error('Save PDF error:', err);
       setErrorBanner(
@@ -3284,6 +4353,7 @@ const PdfEditor: React.FC = () => {
     setResultUrl(null);
     setErrorBanner(null);
     setSelectedId(null);
+    emitDocumentCleared();
   };
 
   const ToolbarButton = ({
@@ -3324,7 +4394,7 @@ const PdfEditor: React.FC = () => {
   );
 
   const renderSejdaToolbar = () => (
-    <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-[60px] z-40 shadow-xs py-2">
+    <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-xs py-2">
       <div className="max-w-[1440px] mx-auto px-4 flex items-center gap-1.5 flex-wrap min-h-[44px]">
         <div className="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 items-center gap-0.5">
           <ToolbarButton
@@ -3548,28 +4618,91 @@ const PdfEditor: React.FC = () => {
           {openDropdown === 'shapes' && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 rounded-xl p-1.5 min-w-[165px] z-[70] space-y-0.5"
+              className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 rounded-xl p-2 min-w-[300px] z-[70] grid grid-cols-2 gap-1"
             >
               <button
                 type="button"
                 onClick={() => { setActiveTool('shape-rect'); setOpenDropdown(null); }}
-                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200"
+                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap"
               >
-                <Square className="w-4 h-4 text-brand-600 dark:text-brand-400" /> Rectangle
+                <Square className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" /> Rectangle
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTool('shape-rounded-rect'); setOpenDropdown(null); }}
+                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap"
+              >
+                <Square className="w-4 h-4 rounded text-brand-600 dark:text-brand-400 shrink-0" /> Rounded Rect
               </button>
               <button
                 type="button"
                 onClick={() => { setActiveTool('shape-circle'); setOpenDropdown(null); }}
-                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200"
+                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap"
               >
-                <Circle className="w-4 h-4 text-brand-600 dark:text-brand-400" /> Ellipse
+                <Circle className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" /> Ellipse
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTool('shape-triangle'); setOpenDropdown(null); }}
+                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap"
+              >
+                <Triangle className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" /> Triangle
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTool('shape-diamond'); setOpenDropdown(null); }}
+                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap"
+              >
+                <Diamond className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" /> Diamond
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTool('shape-pentagon'); setOpenDropdown(null); }}
+                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap"
+              >
+                <Pentagon className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" /> Pentagon
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTool('shape-hexagon'); setOpenDropdown(null); }}
+                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap"
+              >
+                <Hexagon className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" /> Hexagon
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTool('shape-star'); setOpenDropdown(null); }}
+                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap"
+              >
+                <Star className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" /> Star
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTool('shape-callout'); setOpenDropdown(null); }}
+                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap"
+              >
+                <MessageSquare className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" /> Callout
               </button>
               <button
                 type="button"
                 onClick={() => { setActiveTool('shape-line'); setOpenDropdown(null); }}
-                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200"
+                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap"
               >
-                <Minus className="w-4 h-4 text-brand-600 dark:text-brand-400" /> Line
+                <Minus className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" /> Line
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTool('shape-arrow'); setOpenDropdown(null); }}
+                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap"
+              >
+                <ArrowUpRight className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" /> Arrow
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTool('shape-double-arrow'); setOpenDropdown(null); }}
+                className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap"
+              >
+                <MoveHorizontal className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" /> Double Arrow
               </button>
             </div>
           )}
@@ -3599,6 +4732,173 @@ const PdfEditor: React.FC = () => {
         <div className="flex-1 min-w-[16px]" />
 
         <div className="flex items-center gap-1.5">
+          {/* Alignment Grid & Snap Settings Popover */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpenDropdown((p) => (p === 'grid' ? null : 'grid'));
+              }}
+              className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+                showTextGrid && gridOpacity > 0
+                  ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800'
+                  : 'text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+              title="Alignment grid visibility, opacity, cell size & snap settings"
+            >
+              <Grid3X3 className="w-4 h-4" />
+              <span className="hidden sm:inline">Grid</span>
+              <ChevronDown className="w-3.5 h-3.5 opacity-60" />
+            </button>
+
+            {openDropdown === 'grid' && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                className="absolute top-full right-0 mt-1.5 w-72 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 rounded-2xl p-4 z-[80] space-y-4"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Grid3X3 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                    <span className="text-sm font-bold text-slate-800 dark:text-slate-100">Alignment Grid</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (showTextGrid) {
+                        setShowTextGrid(false);
+                      } else {
+                        setShowTextGrid(true);
+                        if (gridOpacity === 0) setGridOpacity(55);
+                      }
+                    }}
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                      showTextGrid && gridOpacity > 0
+                        ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800'
+                        : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+                    }`}
+                  >
+                    {showTextGrid && gridOpacity > 0 ? (
+                      <>
+                        <Eye className="w-3.5 h-3.5" /> Visible
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="w-3.5 h-3.5" /> Hidden
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Opacity slider */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <span>Grid Opacity</span>
+                    <span className="font-mono text-sky-600 dark:text-sky-400">
+                      {!showTextGrid || gridOpacity === 0 ? 'Hidden' : `${gridOpacity}%`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={showTextGrid ? gridOpacity : 0}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setGridOpacity(val);
+                      setShowTextGrid(val > 0);
+                    }}
+                    className="w-full accent-sky-600 cursor-pointer"
+                  />
+                </div>
+
+                {/* Cell Size selector */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <span>Cell Size</span>
+                    <span className="font-mono text-sky-600 dark:text-sky-400">{gridSpacing}pt</span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {[8, 12, 16, 24, 32].map((sizePt) => (
+                      <button
+                        key={sizePt}
+                        type="button"
+                        onClick={() => setGridSpacing(sizePt)}
+                        className={`py-1 rounded-lg text-xs font-bold border transition-colors ${
+                          gridSpacing === sizePt
+                            ? 'bg-sky-600 text-white border-sky-600'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        {sizePt}pt
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="range"
+                    min={6}
+                    max={48}
+                    step={2}
+                    value={gridSpacing}
+                    onChange={(e) => setGridSpacing(Number(e.target.value) || 12)}
+                    className="w-full accent-sky-600 cursor-pointer"
+                  />
+                </div>
+
+                {/* Magnetic snapping toggles */}
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setSnapToGrid((prev) => !prev)}
+                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                  >
+                    <div>
+                      <div className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                        <Magnet className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                        Snap to Grid
+                      </div>
+                      <div className="text-[11px] text-slate-400">Align to vertical &amp; horizontal grid lines</div>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                        snapToGrid
+                          ? 'bg-sky-600 text-white'
+                          : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {snapToGrid ? 'On' : 'Off'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSnapToLines((prev) => !prev)}
+                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                  >
+                    <div>
+                      <div className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                        <Magnet className="w-3.5 h-3.5 text-pink-600 dark:text-pink-400" />
+                        Snap to PDF Lines
+                      </div>
+                      <div className="text-[11px] text-slate-400">Align baseline &amp; column with existing text</div>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                        snapToLines
+                          ? 'bg-pink-600 text-white'
+                          : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {snapToLines ? 'On' : 'Off'}
+                    </span>
+                  </button>
+                  <p className="text-[10px] text-slate-400 text-center">Hold Shift while dragging to bypass snap</p>
+                </div>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={undo}
@@ -3623,19 +4923,77 @@ const PdfEditor: React.FC = () => {
   );
 
   const renderToolProperties = () => {
+    const hasSelectedText = Boolean(
+      selectedElement &&
+        (selectedElement.kind === 'textChange' || selectedElement.item.type === 'text')
+    );
     const showTextProps = activeTool === 'text';
+    const showAlignmentBar = showTextProps || hasSelectedText;
+    const showSelectionBar = Boolean(selectedElement);
     const showShapeProps = activeTool.startsWith('shape-');
     const showAnnotateProps = activeTool === 'annotate-pen' || activeTool === 'annotate-highlight';
     const showWhiteoutProps = activeTool === 'whiteout';
     const showSignBanner = activeTool === 'sign' && pendingSignature;
 
-    if (!showTextProps && !showShapeProps && !showAnnotateProps && !showWhiteoutProps && !showSignBanner) {
+    if (
+      !showAlignmentBar &&
+      !showSelectionBar &&
+      !showShapeProps &&
+      !showAnnotateProps &&
+      !showWhiteoutProps &&
+      !showSignBanner
+    ) {
       return null;
     }
 
+    const selectedLabel = selectedElement
+      ? selectedElement.kind === 'textChange' || selectedElement.item.type === 'text'
+        ? 'Selected Text'
+        : ['rect', 'rounded-rect', 'circle', 'triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'callout', 'line', 'arrow', 'double-arrow'].includes(selectedElement.item.type)
+        ? 'Selected Shape'
+        : 'Selected Element'
+      : '';
+
     return (
-      <div className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 py-2 px-4 flex justify-center z-30">
+      <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800 py-2 px-4 flex justify-center shadow-xs">
         <div className="flex items-center gap-3 flex-wrap justify-center">
+          {showSelectionBar && (
+            <div className="flex items-center gap-1.5 pr-2 border-r border-slate-200 dark:border-slate-700">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1 hidden sm:inline">
+                {selectedLabel}
+              </span>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={bringSelectedToFront}
+                className="h-9 px-2.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 dark:hover:bg-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                title="Bring selected element to front"
+              >
+                <BringToFront className="w-3.5 h-3.5" />
+                <span>Bring to Front</span>
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={sendSelectedToBack}
+                className="h-9 px-2.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 dark:hover:bg-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                title="Send selected element to back"
+              >
+                <SendToBack className="w-3.5 h-3.5" />
+                <span>Send to Back</span>
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={duplicateSelected}
+                className="h-9 px-2.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 dark:hover:bg-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                title="Duplicate selected element (Ctrl+D)"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Duplicate</span>
+              </button>
+            </div>
+          )}
           {showSignBanner && (
             <div className="flex items-center gap-3 text-sm font-semibold text-brand-700 dark:text-brand-200 bg-brand-50 dark:bg-brand-950 border border-brand-200 dark:border-brand-800 px-4 py-1.5 rounded-xl">
               <span>Click anywhere on a page to place your signature</span>
@@ -3718,6 +5076,68 @@ const PdfEditor: React.FC = () => {
             </>
           )}
 
+          {showAlignmentBar && (
+            <div className="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => {
+                  if (showTextGrid && gridOpacity > 0) {
+                    setShowTextGrid(false);
+                  } else {
+                    setShowTextGrid(true);
+                    if (gridOpacity === 0) setGridOpacity(55);
+                  }
+                }}
+                className={`h-9 px-2.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  showTextGrid && gridOpacity > 0
+                    ? 'bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-700'
+                    : 'bg-white text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                }`}
+                title="Show or hide alignment grid overlay"
+              >
+                {showTextGrid && gridOpacity > 0 ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                <span>{showTextGrid && gridOpacity > 0 ? 'Grid On' : 'Grid Off'}</span>
+              </button>
+              <select
+                value={gridSpacing}
+                onChange={(e) => setGridSpacing(Number(e.target.value) || 12)}
+                data-no-translate="true"
+                title="Grid cell size"
+                className="h-9 text-xs font-semibold border border-slate-200 dark:border-slate-700 rounded-lg px-2 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+              >
+                <option value={8}>8pt</option>
+                <option value={12}>12pt</option>
+                <option value={16}>16pt</option>
+                <option value={24}>24pt</option>
+                <option value={32}>32pt</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => setSnapToGrid((prev) => !prev)}
+                className={`h-9 px-2.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  snapToGrid
+                    ? 'bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-700'
+                    : 'bg-white text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                }`}
+                title="Magnetically snap text to nearest vertical & horizontal grid lines (hold Shift to bypass)"
+              >
+                <Magnet className="w-3.5 h-3.5" /> Snap Grid
+              </button>
+              <button
+                type="button"
+                onClick={() => setSnapToLines((prev) => !prev)}
+                className={`h-9 px-2.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  snapToLines
+                    ? 'bg-pink-50 text-pink-700 border-pink-300 dark:bg-pink-950/60 dark:text-pink-300 dark:border-pink-700'
+                    : 'bg-white text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                }`}
+                title="Snap text baseline & column alignment to nearby PDF lines (hold Shift to bypass)"
+              >
+                <Magnet className="w-3.5 h-3.5" /> Snap Lines
+              </button>
+            </div>
+          )}
+
           {showShapeProps && (
             <>
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Shape</span>
@@ -3730,7 +5150,9 @@ const PdfEditor: React.FC = () => {
                   className="w-8 h-8 rounded-lg border border-slate-200 cursor-pointer"
                 />
               </label>
-              {activeTool !== 'shape-line' && (
+              {activeTool !== 'shape-line' &&
+                activeTool !== 'shape-arrow' &&
+                activeTool !== 'shape-double-arrow' && (
                 <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
                   Fill:
                   <button
@@ -4181,8 +5603,10 @@ const PdfEditor: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-transparent flex flex-col font-sans relative">
-      {renderSejdaToolbar()}
-      {renderToolProperties()}
+      <div className="sticky top-[60px] z-40">
+        {renderSejdaToolbar()}
+        {renderToolProperties()}
+      </div>
       {renderSearchPanel()}
 
       {errorBanner && (
@@ -4257,6 +5681,13 @@ const PdfEditor: React.FC = () => {
                       shapeSettings={shapeSettings}
                       annotateSettings={annotateSettings}
                       whiteoutColor={whiteoutColor}
+                      textSettings={textSettings}
+                      showTextGrid={showTextGrid}
+                      gridOpacity={gridOpacity}
+                      isGridSettingsOpen={openDropdown === 'grid'}
+                      snapToGrid={snapToGrid}
+                      snapToLines={snapToLines}
+                      gridSpacing={gridSpacing}
                       searchResults={searchResults}
                       currentMatchId={searchResults[currentMatchIndex]?.id || null}
                       onSelect={(id) => {
@@ -4266,7 +5697,7 @@ const PdfEditor: React.FC = () => {
                       onMouseDown={(e) => handleMouseDown(e, idx)}
                       onMouseMove={(e) => handleMouseMove(e, idx)}
                       onMouseUp={() => handleMouseUp(idx)}
-                      onPageClick={(e) => handlePageClick(e, idx)}
+                      onPageClick={(e, snappedPoint) => handlePageClick(e, idx, snappedPoint)}
                       onEdit={(change, recordHistory = true) => {
                         updatePages((prevPages) => {
                           const newPages = [...prevPages];
@@ -4304,31 +5735,7 @@ const PdfEditor: React.FC = () => {
                           return newPages;
                         }, false);
                       }}
-                      onDuplicate={(change) => {
-                        const newAnn: Annotation = {
-                          id: uid(),
-                          type: 'text',
-                          x: Math.round(change.viewportX + 12),
-                          y: Math.round(Math.max(0, change.viewportY - change.fontSize + 12)),
-                          content: change.newText,
-                          fontSize: change.fontSize,
-                          fontFamily: change.fontFamily,
-                          color: change.color || '#000000',
-                          fontWeight: change.fontWeight,
-                          fontStyle: change.fontStyle,
-                          textDecoration: change.textDecoration,
-                        };
-                        updatePages((prevPages) => {
-                          const newPages = [...prevPages];
-                          if (!newPages[idx]) return prevPages;
-                          newPages[idx] = {
-                            ...newPages[idx],
-                            annotations: [...newPages[idx].annotations, newAnn],
-                          };
-                          return newPages;
-                        }, true);
-                        setSelectedId(newAnn.id);
-                      }}
+                      onDuplicate={(change) => duplicateElement(idx, change.id)}
                       onUpdateAnnotation={(id, updates, recordHistory = true) => {
                         updatePages((prevPages) => {
                           const newPages = [...prevPages];
@@ -4354,25 +5761,9 @@ const PdfEditor: React.FC = () => {
                         updatePages(newPages, true);
                         setSelectedId(null);
                       }}
-                      onDuplicateAnnotation={(id) => {
-                        const newPages = [...pages];
-                        const target = newPages[idx].annotations.find((a) => a.id === id);
-                        if (target) {
-                          const copy: Annotation = {
-                            ...target,
-                            id: uid(),
-                            x: target.x + 16,
-                            y: target.y + 16,
-                            isNew: false,
-                          };
-                          newPages[idx] = {
-                            ...newPages[idx],
-                            annotations: [...newPages[idx].annotations, copy],
-                          };
-                          updatePages(newPages, true);
-                          setSelectedId(copy.id);
-                        }
-                      }}
+                      onDuplicateAnnotation={(id) => duplicateElement(idx, id)}
+                      onBringToFront={(id) => reorderElement(idx, id, 'front')}
+                      onSendToBack={(id) => reorderElement(idx, id, 'back')}
                     />
                   </div>
                 </div>

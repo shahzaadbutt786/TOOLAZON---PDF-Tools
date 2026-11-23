@@ -41,11 +41,13 @@ import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { RatingsProvider } from './contexts/RatingsContext';
 import { FavoritesProvider } from './contexts/FavoritesContext';
+import { UnsavedChangesProvider, useUnsavedChanges } from './contexts/UnsavedChangesContext';
 import ToolRatingSection from './components/ToolRatingSection';
 import ToolHowToTour from './components/ToolHowToTour';
+import ToolazonLoadingScreen from './components/ToolazonLoadingScreen';
 import { View } from './types';
 import { isToolView } from './utils/toolNavigation';
-import { ArrowUp, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowUp, RefreshCw } from 'lucide-react';
 
 const RECENT_TOOLS_SESSION_KEY = 'toolazon_recent_tools';
 const MAX_RECENT_TOOLS = 6;
@@ -160,9 +162,16 @@ const resolveInitialView = (): { view: View; isEmbed: boolean } => {
 
 const AppContent: React.FC = () => {
   const { themeColor } = useTheme();
+  const { hasUnsavedChanges, clearDirty } = useUnsavedChanges();
   const initialRoute = resolveInitialView();
   const [isEmbedMode] = useState<boolean>(initialRoute.isEmbed);
   const [currentView, setCurrentView] = useState<View>(initialRoute.view);
+  const [pendingView, setPendingView] = useState<View | null>(null);
+  const allowHashNavigationRef = React.useRef(false);
+  const hasUnsavedRef = React.useRef(hasUnsavedChanges);
+  hasUnsavedRef.current = hasUnsavedChanges;
+  const currentViewRef = React.useRef(currentView);
+  currentViewRef.current = currentView;
   const [recentTools, setRecentTools] = useState<View[]>(() => {
     try {
       if (typeof window !== 'undefined' && 'sessionStorage' in window) {
@@ -188,6 +197,7 @@ const AppContent: React.FC = () => {
   });
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [showStartupLoader, setShowStartupLoader] = useState(true);
 
   const recordRecentTool = (view: View) => {
     if (!isToolView(view)) return;
@@ -211,7 +221,10 @@ const AppContent: React.FC = () => {
     } catch {}
   };
 
-  const handleNavigate = (view: View) => {
+  const commitNavigation = (view: View) => {
+    clearDirty();
+    setPendingView(null);
+    allowHashNavigationRef.current = true;
     setCurrentView(view);
     recordRecentTool(view);
     try {
@@ -223,7 +236,19 @@ const AppContent: React.FC = () => {
         window.location.hash = view;
       }
     } catch (e) {}
+    window.setTimeout(() => {
+      allowHashNavigationRef.current = false;
+    }, 60);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigate = (view: View) => {
+    if (view === currentView) return;
+    if (hasUnsavedChanges && isToolView(currentView)) {
+      setPendingView(view);
+      return;
+    }
+    commitNavigation(view);
   };
 
   // Sync view with URL hash and parameters (e.g. #html-to-pdf, #jpg-to-pdf, ?tool=create-forms&embed=1)
@@ -234,10 +259,34 @@ const AppContent: React.FC = () => {
       const queryTool = params.get('tool')?.toLowerCase();
       const target = hash || queryTool;
 
-      if (!target) return;
+      if (!target) {
+        if (
+          !allowHashNavigationRef.current &&
+          hasUnsavedRef.current &&
+          isToolView(currentViewRef.current)
+        ) {
+          try {
+            history.replaceState(null, '', `#${currentViewRef.current}`);
+          } catch {}
+          setPendingView('home');
+        }
+        return;
+      }
 
       if (TOOL_ROUTE_MAPPING[target]) {
         const mappedView = TOOL_ROUTE_MAPPING[target];
+        if (
+          !allowHashNavigationRef.current &&
+          hasUnsavedRef.current &&
+          isToolView(currentViewRef.current) &&
+          mappedView !== currentViewRef.current
+        ) {
+          try {
+            history.replaceState(null, '', `#${currentViewRef.current}`);
+          } catch {}
+          setPendingView(mappedView);
+          return;
+        }
         setCurrentView(mappedView);
         recordRecentTool(mappedView);
       }
@@ -277,6 +326,12 @@ const AppContent: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-white dark:bg-slate-950 text-gray-900 dark:text-gray-100 flex flex-col relative transition-colors duration-200">
+      {showStartupLoader && (
+        <ToolazonLoadingScreen
+          durationMs={5000}
+          onComplete={() => setShowStartupLoader(false)}
+        />
+      )}
       {/* Scroll Progress Line pinned at the very top of the page */}
       {!isEmbedMode && (
         <div className="fixed top-0 left-0 right-0 h-1 z-[100] bg-transparent pointer-events-none">
@@ -433,6 +488,55 @@ const AppContent: React.FC = () => {
         </button>
       </div>
       )}
+      {/* Unsaved Document Changes Warning Modal */}
+      {pendingView && (
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="unsaved-doc-modal-title"
+          aria-describedby="unsaved-doc-modal-desc"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6">
+            <div className="flex items-start gap-4">
+              <div className="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3
+                  id="unsaved-doc-modal-title"
+                  className="text-base font-bold text-slate-900 dark:text-white"
+                >
+                  Document Not Downloaded
+                </h3>
+                <p
+                  id="unsaved-doc-modal-desc"
+                  className="mt-1.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed"
+                >
+                  Your current document has been changed and has not been downloaded yet. If you switch tools now, your unsaved changes will be lost.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPendingView(null)}
+                className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
+              >
+                Stay on Current Tool
+              </button>
+              <button
+                type="button"
+                onClick={() => commitNavigation(pendingView)}
+                className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold shadow-sm transition-colors whitespace-nowrap shrink-0"
+              >
+                Leave Without Downloading
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -444,7 +548,9 @@ const App: React.FC = () => {
         <LanguageProvider>
           <RatingsProvider>
             <FavoritesProvider>
-              <AppContent />
+              <UnsavedChangesProvider>
+                <AppContent />
+              </UnsavedChangesProvider>
             </FavoritesProvider>
           </RatingsProvider>
         </LanguageProvider>

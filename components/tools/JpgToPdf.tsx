@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import ProcessingOverlay from '../ProcessingOverlay';
 
 interface ImageItem {
@@ -85,6 +86,7 @@ const JpgToPdf: React.FC = () => {
 
     setImages(prev => [...prev, ...newItems]);
     setStep('organize');
+    if (newItems.length > 0) emitDocumentDirty();
   };
 
   const onFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -116,6 +118,9 @@ const JpgToPdf: React.FC = () => {
       const updated = prev.filter(img => img.id !== id);
       if (updated.length === 0) {
         setStep('upload');
+        emitDocumentCleared();
+      } else {
+        emitDocumentDirty();
       }
       return updated;
     });
@@ -128,6 +133,7 @@ const JpgToPdf: React.FC = () => {
       }
       return img;
     }));
+    emitDocumentDirty();
   };
 
   const moveImage = (index: number, direction: 'up' | 'down') => {
@@ -141,6 +147,7 @@ const JpgToPdf: React.FC = () => {
       copy[targetIndex] = temp;
       return copy;
     });
+    emitDocumentDirty();
   };
 
   // Convert an image item to a clean rotated dataURL with guaranteed fallback
@@ -298,6 +305,7 @@ const JpgToPdf: React.FC = () => {
       const url = URL.createObjectURL(pdfBlob);
       setResultUrl(url);
       setStep('success');
+      emitDocumentDirty();
     } catch (err: any) {
       console.error('Error generating PDF from images:', err);
       setErrorMessage(err.message || 'Failed to convert images to PDF. Please try again.');
@@ -313,6 +321,7 @@ const JpgToPdf: React.FC = () => {
     setStep('upload');
     setResultUrl(null);
     setErrorMessage(null);
+    emitDocumentCleared();
   };
 
   return (

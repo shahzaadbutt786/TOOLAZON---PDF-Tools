@@ -1,6 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { FileUp, HelpCircle, Loader2, ZoomIn, ZoomOut, Check, ChevronDown, ArrowRight } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
+import {
+  emitDocumentCleared,
+  emitDocumentDirty,
+  emitDocumentDownloaded,
+} from '../../contexts/UnsavedChangesContext';
 import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument } from 'pdf-lib';
 import ProcessingOverlay from '../ProcessingOverlay';
@@ -126,6 +131,7 @@ const ExtractPages: React.FC = () => {
     if (remaining.length === 0) {
       setActiveTaskId(null);
       setPages([]);
+      emitDocumentCleared();
     } else if (id === activeTaskId) {
       const nextPending = remaining.find((item) => item.status === 'pending') || remaining[0];
       await loadPdfPages(nextPending);
@@ -136,18 +142,22 @@ const ExtractPages: React.FC = () => {
     setPages((prev) =>
       prev.map((p) => (p.index === index ? { ...p, selected: !p.selected } : p))
     );
+    emitDocumentDirty();
   };
 
   const selectOdd = () => {
     setPages((prev) => prev.map((p) => ({ ...p, selected: (p.index + 1) % 2 !== 0 })));
+    emitDocumentDirty();
   };
 
   const selectEven = () => {
     setPages((prev) => prev.map((p) => ({ ...p, selected: (p.index + 1) % 2 === 0 })));
+    emitDocumentDirty();
   };
 
   const resetSelection = () => {
     setPages((prev) => prev.map((p) => ({ ...p, selected: false })));
+    emitDocumentDirty();
   };
 
   const handleRangeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -178,6 +188,7 @@ const ExtractPages: React.FC = () => {
         selected: newSelection.has(p.index),
       }))
     );
+    emitDocumentDirty();
   };
 
   const handleExtract = async () => {
@@ -238,6 +249,7 @@ const ExtractPages: React.FC = () => {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      emitDocumentDownloaded();
     } catch (error: any) {
       clearInterval(progressInterval);
       console.error('Error extracting pages', error);

@@ -18,6 +18,7 @@ import { PDFDocument } from 'pdf-lib';
 import JSZip from 'jszip';
 import Tesseract from 'tesseract.js';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import PendingQueueStrip from '../PendingQueueStrip';
 import BatchTaskQueue, {
   BatchQueueTask,
@@ -166,6 +167,7 @@ const SplitPdf: React.FC = () => {
       }
       return next;
     });
+    emitDocumentDirty();
   };
 
   const handleAutoSplit = async () => {
@@ -211,6 +213,7 @@ const SplitPdf: React.FC = () => {
       }
 
       setSplitPoints(newSplitPoints);
+      if (newSplitPoints.size > 0) emitDocumentDirty();
       if (newSplitPoints.size === 0) {
         setSearchNotice(`No matches found for "${searchText}".`);
       } else {
@@ -312,6 +315,7 @@ const SplitPdf: React.FC = () => {
     setSearchText('');
     setSearchNotice('');
     setProgress(0);
+    emitDocumentCleared();
   };
 
   if (step === 'upload') {

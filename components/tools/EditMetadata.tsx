@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { PDFDocument } from 'pdf-lib';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import BatchTaskQueue, {
   BatchQueueTask,
   createBatchTasks,
@@ -48,6 +49,17 @@ const EditMetadata: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const tasksRef = useRef<BatchQueueTask[]>(tasks);
   tasksRef.current = tasks;
+  const skipNextMetaDirtyRef = useRef(true);
+
+  useEffect(() => {
+    if (skipNextMetaDirtyRef.current) {
+      skipNextMetaDirtyRef.current = false;
+      return;
+    }
+    if (tasks.length > 0 && step === 'editor') {
+      emitDocumentDirty();
+    }
+  }, [meta]);
 
   useEffect(() => {
     return () => revokeBatchTaskUrls(tasksRef.current);
@@ -66,6 +78,7 @@ const EditMetadata: React.FC = () => {
       try {
         const arrayBuffer = await newTasks[0].file.arrayBuffer();
         const pdfDoc = await PDFDocument.load(arrayBuffer, { password: '' } as any);
+        skipNextMetaDirtyRef.current = true;
         setMeta({
           title: pdfDoc.getTitle() || '',
           author: pdfDoc.getAuthor() || '',
@@ -171,7 +184,9 @@ const EditMetadata: React.FC = () => {
     revokeBatchTaskUrls(tasks);
     setTasks([]);
     setStep('upload');
+    skipNextMetaDirtyRef.current = true;
     setMeta({ title: '', author: '', subject: '', keywords: '', creator: '', producer: '' });
+    emitDocumentCleared();
   };
 
   if (step === 'upload') {

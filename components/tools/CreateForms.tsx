@@ -42,8 +42,16 @@ import {
   Info,
   Minus,
   ShieldAlert,
+  Image as ImageIcon,
+  Upload,
+  HelpCircle,
 } from 'lucide-react';
 import { SignatureModal } from './SignatureModal';
+import {
+  emitDocumentCleared,
+  emitDocumentDirty,
+  emitDocumentDownloaded,
+} from '../../contexts/UnsavedChangesContext';
 import {
   exportInteractivePdf,
   loadUploadedPdf,
@@ -90,6 +98,7 @@ const ELEMENT_ICONS: Record<FieldType, React.ComponentType<{ className?: string 
   email: Mail,
   signature: PenTool,
   initials: Feather,
+  image: ImageIcon,
   submit: Send,
   label: Type,
 };
@@ -172,6 +181,8 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
   // Refs
   const canvasScrollRef = useRef<HTMLDivElement>(null);
   const pdfFileInputRef = useRef<HTMLInputElement>(null);
+  const imageBoxFileInputRef = useRef<HTMLInputElement>(null);
+  const imageBoxTargetRef = useRef<{ fieldId: string; target: 'designer' | 'preview' } | null>(null);
 
   // Sync activePageId when pages first initialize
   useEffect(() => {
@@ -193,6 +204,7 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
   const commitHistory = useCallback(
     (nextPages: FormPage[], nextFields: FormField[]) => {
       if (isApplyingHistoryRef.current) return;
+      emitDocumentDirty();
       const snapshot: HistorySnapshot = {
         pages: nextPages.map((p) => ({ ...p })),
         fields: JSON.parse(JSON.stringify(nextFields)),
@@ -317,6 +329,7 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
 
   const updateFieldLive = useCallback((id: string, updates: Partial<FormField>) => {
     setFields((prev) => prev.map((f) => (f.id === id ? { ...f, ...updates } : f)));
+    emitDocumentDirty();
   }, []);
 
   const deleteFieldById = useCallback(
@@ -512,6 +525,7 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
     setMode('scratch');
     setHistory([{ pages: [freshPage], fields: [] }]);
     setHistoryIndex(0);
+    emitDocumentCleared();
     pushToast('info', 'Started a new blank PDF form.');
   }, [pagePreset, pushToast]);
 
@@ -573,6 +587,7 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
       setMode('upload');
       setHistory([{ pages: result.pages.map((p) => ({ ...p })), fields: [] }]);
       setHistoryIndex(0);
+      emitDocumentDirty();
 
       pushToast(
         'success',
@@ -584,6 +599,76 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
       setBusyState({ active: false, percent: 0, stage: '' });
     }
   };
+
+  // Image Box upload helpers (Designer & Preview)
+  const openImageBoxPicker = useCallback(
+    (fieldId: string, target: 'designer' | 'preview') => {
+      imageBoxTargetRef.current = { fieldId, target };
+      imageBoxFileInputRef.current?.click();
+    },
+    []
+  );
+
+  const handleImageBoxFileSelected = useCallback(
+    (file: File) => {
+      const targetInfo = imageBoxTargetRef.current;
+      imageBoxTargetRef.current = null;
+      if (!targetInfo) return;
+
+      const isImage =
+        file.type.startsWith('image/') ||
+        /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(file.name);
+      if (!isImage) {
+        pushToast('error', 'Please select a valid image file (PNG, JPG, WebP, GIF, or SVG).');
+        return;
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        pushToast('error', 'Image exceeds the 15 MB size limit.');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+        if (!dataUrl) {
+          pushToast('error', 'Could not read the selected image.');
+          return;
+        }
+
+        if (targetInfo.target === 'preview') {
+          setPreviewValues((prev) => ({
+            ...prev,
+            [targetInfo.fieldId]: {
+              dataUrl,
+              label: file.name,
+            },
+          }));
+          setPreviewMissingIds((prev) => {
+            const next = new Set(prev);
+            next.delete(targetInfo.fieldId);
+            return next;
+          });
+          pushToast('success', `Uploaded "${file.name}" into image box.`);
+        } else {
+          setFields((prev) => {
+            const nextFields = prev.map((f) =>
+              f.id === targetInfo.fieldId
+                ? { ...f, imageDataUrl: dataUrl, imageFileName: file.name }
+                : f
+            );
+            commitHistory(pages, nextFields);
+            return nextFields;
+          });
+          pushToast('success', `Attached "${file.name}" to image box.`);
+        }
+      };
+      reader.onerror = () => {
+        pushToast('error', 'Failed to read the selected image file.');
+      };
+      reader.readAsDataURL(file);
+    },
+    [commitHistory, pages, pushToast]
+  );
 
   // Export Interactive Fillable PDF
   const handleDownloadPdf = async (includePreviewAnswers = false) => {
@@ -626,6 +711,7 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+      emitDocumentDownloaded();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
 
       pushToast(
@@ -876,6 +962,13 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
       } else if (f.type === 'signature' || f.type === 'initials') {
         const sig = previewValues[f.id] as PreviewSignatureValue | undefined;
         if (!sig?.dataUrl) missing.add(f.id);
+      } else if (f.type === 'image') {
+        const pv = previewValues[f.id];
+        const resolvedUrl =
+          pv && typeof pv === 'object'
+            ? (pv as PreviewSignatureValue).dataUrl
+            : f.imageDataUrl;
+        if (!resolvedUrl) missing.add(f.id);
       } else {
         const val = String(previewValues[f.id] ?? '').trim();
         if (!val) missing.add(f.id);
@@ -950,6 +1043,17 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) handlePdfUploadFile(f);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={imageBoxFileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleImageBoxFileSelected(f);
           e.target.value = '';
         }}
       />
@@ -1373,9 +1477,21 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset</span>
                 </button>
+                {!embedded && (
+                  <button
+                    type="button"
+                    data-tour-trigger="true"
+                    onClick={() => window.dispatchEvent(new CustomEvent('toolazon:toggle-tour'))}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 text-slate-700 dark:text-slate-200 font-medium transition-colors whitespace-nowrap shrink-0"
+                    title="How to use Create PDF Forms"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                    <span>How to use</span>
+                  </button>
+                )}
               </div>
             ) : (
-              <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-2.5 text-slate-500 dark:text-slate-400">
                 <span className="font-mono tabular-nums">
                   {fields.length} field{fields.length === 1 ? '' : 's'}
                 </span>
@@ -1386,6 +1502,18 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
                       {uploadedFileName}
                     </span>
                   </>
+                )}
+                {!embedded && (
+                  <button
+                    type="button"
+                    data-tour-trigger="true"
+                    onClick={() => window.dispatchEvent(new CustomEvent('toolazon:toggle-tour'))}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 text-slate-700 dark:text-slate-200 font-medium transition-colors whitespace-nowrap shrink-0"
+                    title="How to use Create PDF Forms"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                    <span>How to use</span>
+                  </button>
                 )}
               </div>
             )}
@@ -1608,9 +1736,13 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
                             : field.borderColor || '#94a3b8',
                         borderWidth: isSelected
                           ? 2
-                          : Math.max(field.type === 'label' ? 0 : 1, field.borderWidth || 0),
+                          : field.type === 'image' && field.imageDataUrl
+                            ? Math.max(0, field.borderWidth || 0)
+                            : Math.max(field.type === 'label' ? 0 : 1, field.borderWidth || 0),
                         borderStyle:
-                          field.type === 'signature' || field.type === 'initials'
+                          field.type === 'signature' ||
+                          field.type === 'initials' ||
+                          (field.type === 'image' && !field.imageDataUrl && !previewValues[field.id])
                             ? 'dashed'
                             : 'solid',
                       };
@@ -1791,6 +1923,71 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
                                     </span>
                                   )}
                                 </button>
+                              ) : field.type === 'image' ? (
+                                (() => {
+                                  const previewImg = previewValues[field.id] as
+                                    | PreviewSignatureValue
+                                    | undefined;
+                                  const activeImgUrl =
+                                    previewImg !== undefined
+                                      ? previewImg.dataUrl
+                                      : field.imageDataUrl;
+                                  return (
+                                    <div className="relative w-full h-full flex items-center justify-center group">
+                                      <button
+                                        type="button"
+                                        disabled={field.readOnly}
+                                        onClick={() => openImageBoxPicker(field.id, 'preview')}
+                                        className={`w-full h-full flex items-center justify-center overflow-hidden transition-colors ${
+                                          field.readOnly
+                                            ? 'cursor-default'
+                                            : 'hover:bg-indigo-50/50 cursor-pointer'
+                                        }`}
+                                        title={
+                                          field.readOnly
+                                            ? field.label || 'Image'
+                                            : 'Click to upload or replace image'
+                                        }
+                                      >
+                                        {activeImgUrl ? (
+                                          <img
+                                            src={activeImgUrl}
+                                            alt={field.label || 'Uploaded Form Image'}
+                                            className={`w-full h-full ${
+                                              field.imageFit === 'cover'
+                                                ? 'object-cover'
+                                                : 'object-contain'
+                                            }`}
+                                          />
+                                        ) : (
+                                          <div className="flex flex-col items-center justify-center gap-1 px-2 text-center text-slate-500">
+                                            <ImageIcon className="w-5 h-5 shrink-0 opacity-75" />
+                                            <span className="text-[11px] font-medium truncate max-w-full">
+                                              {field.placeholder || field.label || 'Click to Upload Image'}
+                                            </span>
+                                          </div>
+                                        )}
+                                      </button>
+                                      {activeImgUrl && !field.readOnly && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setPreviewValues((prev) => ({
+                                              ...prev,
+                                              [field.id]: { dataUrl: '', label: '' },
+                                            }));
+                                          }}
+                                          className="absolute top-1 right-1 p-1 rounded bg-slate-900/75 text-white opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600"
+                                          title="Clear image"
+                                          aria-label="Clear image"
+                                        >
+                                          <X className="w-3 h-3" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  );
+                                })()
                               ) : field.type === 'submit' ? (
                                 <button
                                   type="button"
@@ -1875,6 +2072,19 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
                                 <span className="px-1.5 font-mono truncate max-w-[110px]">
                                   {field.name}
                                 </span>
+                                {field.type === 'image' && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openImageBoxPicker(field.id, 'designer');
+                                    }}
+                                    className="p-1 hover:bg-indigo-600 rounded"
+                                    title="Upload Image"
+                                  >
+                                    <Upload className="w-3 h-3" />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -1943,6 +2153,24 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
                                     (field.type === 'initials' ? 'Initials' : 'Visual Signature')}
                                 </span>
                               </div>
+                            ) : field.type === 'image' ? (
+                              field.imageDataUrl ? (
+                                <img
+                                  src={field.imageDataUrl}
+                                  alt={field.label || 'Form Image'}
+                                  draggable={false}
+                                  className={`w-full h-full pointer-events-none select-none ${
+                                    field.imageFit === 'cover' ? 'object-cover' : 'object-contain'
+                                  }`}
+                                />
+                              ) : (
+                                <div className="w-full h-full flex flex-col items-center justify-center gap-1 px-2 text-slate-500 pointer-events-none overflow-hidden text-center">
+                                  <ImageIcon className="w-5 h-5 shrink-0 opacity-75" />
+                                  <span className="text-[10px] font-medium truncate max-w-full">
+                                    {field.label || 'Image Box'}
+                                  </span>
+                                </div>
+                              )
                             ) : (
                               <div className="w-full h-full flex items-center justify-between px-2 pointer-events-none overflow-hidden gap-1">
                                 <span className="truncate opacity-65">
@@ -2279,13 +2507,14 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
                   />
                 </div>
 
-                {/* Placeholder (for input-like fields) */}
+                {/* Placeholder (for input-like fields & empty image box) */}
                 {(selectedField.type === 'text' ||
                   selectedField.type === 'textarea' ||
                   selectedField.type === 'date' ||
                   selectedField.type === 'number' ||
                   selectedField.type === 'email' ||
-                  selectedField.type === 'dropdown') && (
+                  selectedField.type === 'dropdown' ||
+                  selectedField.type === 'image') && (
                   <div className="space-y-1">
                     <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Placeholder (Preview Hint)
@@ -2299,6 +2528,87 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
                       onBlur={() => commitHistory(pages, fields)}
                       className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
                     />
+                  </div>
+                )}
+
+                {/* Image Box Source & Fit */}
+                {selectedField.type === 'image' && (
+                  <div className="space-y-2.5 p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Image Box
+                      </span>
+                      {selectedField.imageDataUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = fields.map((f) =>
+                              f.id === selectedField.id
+                                ? { ...f, imageDataUrl: undefined, imageFileName: undefined }
+                                : f
+                            );
+                            setFields(updated);
+                            commitHistory(pages, updated);
+                          }}
+                          className="text-[11px] font-medium text-red-600 dark:text-red-400 hover:underline"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+
+                    {selectedField.imageDataUrl ? (
+                      <div className="flex items-center gap-2.5 p-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                        <img
+                          src={selectedField.imageDataUrl}
+                          alt={selectedField.imageFileName || 'Selected image'}
+                          className="w-11 h-11 rounded object-contain bg-slate-100 dark:bg-slate-800 shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">
+                            {selectedField.imageFileName || 'Attached Image'}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Embedded in exported PDF
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                        Attach an image now or leave empty for users to upload in Preview mode.
+                      </p>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => openImageBoxPicker(selectedField.id, 'designer')}
+                      className="w-full py-1.5 px-3 rounded-md bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      {selectedField.imageDataUrl ? 'Replace Image' : 'Upload Image'}
+                    </button>
+
+                    <div className="space-y-1">
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Image Fit
+                      </span>
+                      <select
+                        value={selectedField.imageFit || 'contain'}
+                        onChange={(e) => {
+                          const fit = e.target.value as 'contain' | 'cover';
+                          const updated = fields.map((f) =>
+                            f.id === selectedField.id ? { ...f, imageFit: fit } : f
+                          );
+                          setFields(updated);
+                          commitHistory(pages, updated);
+                        }}
+                        data-no-translate="true"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100"
+                      >
+                        <option value="contain">Contain (Fit inside box)</option>
+                        <option value="cover">Cover (Fill entire box)</option>
+                      </select>
+                    </div>
                   </div>
                 )}
 

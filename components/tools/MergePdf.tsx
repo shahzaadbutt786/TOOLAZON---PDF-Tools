@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { FileUp, ChevronDown, Check, Loader2, FileText, Trash2, ArrowUp, ArrowDown, Download, RefreshCw, Plus, GripVertical } from 'lucide-react';
 import { PDFDocument } from 'pdf-lib';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import ProcessingOverlay from '../ProcessingOverlay';
 
 interface UploadedFile {
@@ -29,6 +30,7 @@ const MergePdf: React.FC = () => {
     }));
 
     setFiles(prev => [...prev, ...newFiles]);
+    if (newFiles.length > 0) emitDocumentDirty();
   };
 
   const moveFile = (index: number, direction: 'up' | 'down') => {
@@ -40,10 +42,16 @@ const MergePdf: React.FC = () => {
     
     [newFiles[index], newFiles[targetIndex]] = [newFiles[targetIndex], newFiles[index]];
     setFiles(newFiles);
+    emitDocumentDirty();
   };
 
   const removeFile = (id: string) => {
-    setFiles(prev => prev.filter(f => f.id !== id));
+    setFiles(prev => {
+      const next = prev.filter(f => f.id !== id);
+      if (next.length === 0) emitDocumentCleared();
+      else emitDocumentDirty();
+      return next;
+    });
   };
 
   // Drag and Drop Handlers
@@ -69,6 +77,7 @@ const MergePdf: React.FC = () => {
     
     setFiles(newFiles);
     setDraggedIndex(null);
+    emitDocumentDirty();
   };
 
   const handleMerge = async () => {
@@ -98,6 +107,7 @@ const MergePdf: React.FC = () => {
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       setResultUrl(url);
+      emitDocumentDirty();
 
     } catch (error) {
       console.error("Merge error:", error);
@@ -112,6 +122,7 @@ const MergePdf: React.FC = () => {
     setResultUrl(null);
     setProgress(0);
     if (resultUrl) URL.revokeObjectURL(resultUrl);
+    emitDocumentCleared();
   };
 
   // 1. Initial Upload View

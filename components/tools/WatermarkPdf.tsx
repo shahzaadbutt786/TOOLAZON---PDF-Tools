@@ -13,6 +13,7 @@ import {
 import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument, rgb, degrees, StandardFonts } from 'pdf-lib';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import BatchTaskQueue, {
   BatchQueueTask,
   createBatchTasks,
@@ -63,6 +64,17 @@ const WatermarkPdf: React.FC = () => {
   const watermarkImageInputRef = useRef<HTMLInputElement>(null);
   const tasksRef = useRef<BatchQueueTask[]>(tasks);
   tasksRef.current = tasks;
+  const configInitializedRef = useRef(false);
+
+  useEffect(() => {
+    if (!configInitializedRef.current) {
+      configInitializedRef.current = true;
+      return;
+    }
+    if (tasks.length > 0 && step === 'editor') {
+      emitDocumentDirty();
+    }
+  }, [config]);
 
   useEffect(() => {
     return () => revokeBatchTaskUrls(tasksRef.current);
@@ -256,6 +268,7 @@ const WatermarkPdf: React.FC = () => {
     setStep('upload');
     setPreviewImage(null);
     setProgress(0);
+    emitDocumentCleared();
   };
 
   if (step === 'upload') {

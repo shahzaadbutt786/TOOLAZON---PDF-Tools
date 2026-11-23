@@ -208,6 +208,92 @@ const sanitizeForStandardPdfEncoding = (value: string): string => {
   return value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, ' ').replace(/[^\x20-\xFF]/g, '?');
 };
 
+const rasterizeImageDataUrl = (
+  dataUrl: string,
+  targetAspect?: number,
+  mode: 'contain' | 'cover' = 'contain'
+): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const img = new window.Image();
+    img.onload = () => {
+      const srcW = Math.max(1, img.naturalWidth || img.width || 1);
+      const srcH = Math.max(1, img.naturalHeight || img.height || 1);
+      const canvas = document.createElement('canvas');
+
+      if (mode === 'cover' && targetAspect && targetAspect > 0) {
+        const outW = targetAspect >= 1 ? 800 : Math.max(200, Math.round(800 * targetAspect));
+        const outH = targetAspect >= 1 ? Math.max(200, Math.round(800 / targetAspect)) : 800;
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas context unavailable'));
+          return;
+        }
+        const srcAspect = srcW / srcH;
+        let sx = 0;
+        let sy = 0;
+        let sw = srcW;
+        let sh = srcH;
+        if (srcAspect > targetAspect) {
+          sw = srcH * targetAspect;
+          sx = (srcW - sw) / 2;
+        } else if (srcAspect < targetAspect) {
+          sh = srcW / targetAspect;
+          sy = (srcH - sh) / 2;
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+      } else {
+        const maxDim = 1600;
+        const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+        canvas.width = Math.max(1, Math.round(srcW * scale));
+        canvas.height = Math.max(1, Math.round(srcH * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas context unavailable'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      }
+
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => reject(new Error('Could not decode uploaded image'));
+    img.src = dataUrl;
+  });
+};
+
+const embedFlexibleImage = async (
+  pdfDoc: PDFDocument,
+  dataUrl: string,
+  targetAspect?: number,
+  fit: 'contain' | 'cover' = 'contain'
+) => {
+  if (fit === 'cover' && targetAspect && targetAspect > 0) {
+    const croppedPng = await rasterizeImageDataUrl(dataUrl, targetAspect, 'cover');
+    return pdfDoc.embedPng(croppedPng);
+  }
+  const lower = dataUrl.slice(0, 40).toLowerCase();
+  if (lower.startsWith('data:image/png')) {
+    try {
+      return await pdfDoc.embedPng(dataUrl);
+    } catch {
+      const pngUrl = await rasterizeImageDataUrl(dataUrl);
+      return pdfDoc.embedPng(pngUrl);
+    }
+  }
+  if (lower.startsWith('data:image/jpeg') || lower.startsWith('data:image/jpg')) {
+    try {
+      return await pdfDoc.embedJpg(dataUrl);
+    } catch {
+      const pngUrl = await rasterizeImageDataUrl(dataUrl);
+      return pdfDoc.embedPng(pngUrl);
+    }
+  }
+  const pngUrl = await rasterizeImageDataUrl(dataUrl);
+  return pdfDoc.embedPng(pngUrl);
+};
+
 export interface ExportPdfOptions {
   pages: FormPage[];
   fields: FormField[];
@@ -395,6 +481,63 @@ export const exportInteractivePdf = async ({
           font,
           color: textColor,
         });
+        continue;
+      }
+
+      if (field.type === 'image') {
+        pdfPage.drawRectangle({
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+          ...(bgColor ? { color: bgColor } : {}),
+          ...(borderColor && borderWidth > 0 ? { borderColor, borderWidth } : {}),
+        });
+
+        const previewImgEntry = embedPreviewValues ? previewValues?.[field.id] : undefined;
+        const resolvedImageDataUrl =
+          previewImgEntry && typeof previewImgEntry === 'object'
+            ? previewImgEntry.dataUrl
+            : field.imageDataUrl;
+
+        if (resolvedImageDataUrl) {
+          try {
+            const pad = Math.min(
+              borderWidth > 0 ? borderWidth + 1 : 0,
+              Math.min(rect.width, rect.height) * 0.1
+            );
+            const innerW = Math.max(2, rect.width - pad * 2);
+            const innerH = Math.max(2, rect.height - pad * 2);
+            const fitMode = field.imageFit === 'cover' ? 'cover' : 'contain';
+            const embeddedImg = await embedFlexibleImage(
+              pdfDoc,
+              resolvedImageDataUrl,
+              innerW / innerH,
+              fitMode
+            );
+            const dims = embeddedImg.scale(1);
+            if (fitMode === 'cover') {
+              pdfPage.drawImage(embeddedImg, {
+                x: rect.x + pad,
+                y: rect.y + pad,
+                width: innerW,
+                height: innerH,
+              });
+            } else {
+              const fitRatio = Math.min(innerW / dims.width, innerH / dims.height);
+              const drawW = dims.width * fitRatio;
+              const drawH = dims.height * fitRatio;
+              pdfPage.drawImage(embeddedImg, {
+                x: rect.x + pad + (innerW - drawW) / 2,
+                y: rect.y + pad + (innerH - drawH) / 2,
+                width: drawW,
+                height: drawH,
+              });
+            }
+          } catch {
+            // Ignore malformed image data URL cleanly
+          }
+        }
         continue;
       }
 

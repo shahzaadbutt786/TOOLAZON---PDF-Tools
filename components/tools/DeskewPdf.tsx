@@ -17,6 +17,7 @@ import {
 import * as pdfjsLib from 'pdfjs-dist';
 import { jsPDF } from 'jspdf';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import ProcessingOverlay from '../ProcessingOverlay';
 import PendingQueueStrip from '../PendingQueueStrip';
 import BatchTaskQueue, {
@@ -154,6 +155,7 @@ const DeskewPdf: React.FC = () => {
     setPages((prev) =>
       prev.map((p, i) => (i === activePageIndex ? { ...p, angle: newAngle } : p))
     );
+    emitDocumentDirty();
   };
 
   const autoDeskew = () => {
@@ -172,6 +174,7 @@ const DeskewPdf: React.FC = () => {
     if (!current) return;
     const currentAngle = current.angle;
     setPages((prev) => prev.map((p) => ({ ...p, angle: currentAngle })));
+    emitDocumentDirty();
   };
 
   const handleProcess = async () => {
@@ -288,6 +291,7 @@ const DeskewPdf: React.FC = () => {
     setStep('upload');
     setPages([]);
     setProgress(0);
+    emitDocumentCleared();
   };
 
   // 1. Upload View

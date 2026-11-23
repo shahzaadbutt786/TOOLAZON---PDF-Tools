@@ -9,6 +9,7 @@ export type FieldType =
   | 'email'
   | 'signature'
   | 'initials'
+  | 'image'
   | 'submit'
   | 'label';
 
@@ -66,6 +67,9 @@ export interface FormField {
   transparentBg: boolean;
   borderColor: string;
   borderWidth: number;
+  imageDataUrl?: string;
+  imageFileName?: string;
+  imageFit?: 'contain' | 'cover';
 }
 
 export interface PreviewSignatureValue {
@@ -102,7 +106,7 @@ export interface PaletteElementSpec {
   type: FieldType;
   label: string;
   shortDesc: string;
-  category: 'input' | 'choice' | 'signature' | 'action';
+  category: 'input' | 'choice' | 'signature' | 'media' | 'action';
 }
 
 export const PALETTE_ELEMENTS: PaletteElementSpec[] = [
@@ -116,6 +120,7 @@ export const PALETTE_ELEMENTS: PaletteElementSpec[] = [
   { type: 'email', label: 'Email Field', shortDesc: 'Email address input', category: 'input' },
   { type: 'signature', label: 'Signature Field', shortDesc: 'Visual handwritten signature', category: 'signature' },
   { type: 'initials', label: 'Initials Field', shortDesc: 'Visual signer initials box', category: 'signature' },
+  { type: 'image', label: 'Image Box', shortDesc: 'Add or upload an image', category: 'media' },
   { type: 'submit', label: 'Submit Button', shortDesc: 'Interactive action button', category: 'action' },
 ];
 
@@ -140,6 +145,7 @@ export const generateNextFieldName = (type: FieldType, existingFields: FormField
     email: 'email_address',
     signature: 'signature',
     initials: 'initials',
+    image: 'image_box',
     submit: 'submit_button',
     label: 'static_label',
   };
@@ -294,6 +300,18 @@ export const createDefaultField = (
       borderWidth: 1,
       color: '#1e293b',
     },
+    image: {
+      width: 160,
+      height: 110,
+      label: 'Image',
+      showLabel: false,
+      placeholder: 'Click to Upload Image',
+      bgColor: '#f8fafc',
+      transparentBg: false,
+      borderColor: '#94a3b8',
+      borderWidth: 1,
+      color: '#475569',
+    },
     submit: {
       width: 150,
       height: 36,
@@ -357,5 +375,6 @@ export const createDefaultField = (
     transparentBg: d.transparentBg,
     borderColor: d.borderColor,
     borderWidth: d.borderWidth,
+    imageFit: type === 'image' ? 'contain' : undefined,
   };
 };

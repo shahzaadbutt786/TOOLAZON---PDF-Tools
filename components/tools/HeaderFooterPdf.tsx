@@ -16,6 +16,7 @@ import {
 import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import BatchTaskQueue, {
   BatchQueueTask,
   createBatchTasks,
@@ -79,6 +80,17 @@ const HeaderFooterPdf: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const tasksRef = useRef<BatchQueueTask[]>(tasks);
   tasksRef.current = tasks;
+  const skipConfigDirtyRef = useRef(true);
+
+  useEffect(() => {
+    if (skipConfigDirtyRef.current) {
+      skipConfigDirtyRef.current = false;
+      return;
+    }
+    if (tasks.length > 0 && step === 'editor') {
+      emitDocumentDirty();
+    }
+  }, [config]);
 
   useEffect(() => {
     return () => revokeBatchTaskUrls(tasksRef.current);
@@ -148,6 +160,7 @@ const HeaderFooterPdf: React.FC = () => {
       ...prev,
       [positionId]: prev[positionId] + ` ${macro}`,
     }));
+    emitDocumentDirty();
   };
 
   const handleApply = async () => {
@@ -280,6 +293,8 @@ const HeaderFooterPdf: React.FC = () => {
     setStep('upload');
     setPreviewImage(null);
     setProgress(0);
+    emitDocumentCleared();
+    skipConfigDirtyRef.current = true;
     setConfig({
       topLeft: '',
       topCenter: '',

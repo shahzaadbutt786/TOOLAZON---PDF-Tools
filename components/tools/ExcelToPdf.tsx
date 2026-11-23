@@ -7,6 +7,7 @@ import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import autoTable, { UserOptions } from 'jspdf-autotable';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
 import ProcessingOverlay from '../ProcessingOverlay';
 
 interface SheetInfo {
@@ -125,6 +126,7 @@ const ExcelToPdf: React.FC = () => {
       setSheets(parsedSheets);
       setActivePreviewSheet(0);
       setStep('options');
+      emitDocumentDirty();
     } catch (err: any) {
       console.error("Error reading Excel workbook:", err);
       alert("Failed to parse Excel file. Please ensure it is a valid .xlsx, .xls, or .csv document.");
@@ -155,10 +157,12 @@ const ExcelToPdf: React.FC = () => {
 
   const toggleSheetSelection = (index: number) => {
     setSheets(prev => prev.map((s, i) => i === index ? { ...s, selected: !s.selected } : s));
+    emitDocumentDirty();
   };
 
   const selectAllSheets = (select: boolean) => {
     setSheets(prev => prev.map(s => ({ ...s, selected: select })));
+    emitDocumentDirty();
   };
 
   const getThemePalette = (t: ColorTheme) => {
@@ -341,6 +345,7 @@ const ExcelToPdf: React.FC = () => {
       const url = URL.createObjectURL(pdfBlob);
       setResultUrl(url);
       setStep('success');
+      emitDocumentDirty();
     } catch (err: any) {
       console.error("PDF generation failed:", err);
       alert("Failed to generate PDF from spreadsheet: " + (err.message || err));
@@ -356,6 +361,7 @@ const ExcelToPdf: React.FC = () => {
     setSheets([]);
     setResultUrl(null);
     setStep('upload');
+    emitDocumentCleared();
   };
 
   return (
