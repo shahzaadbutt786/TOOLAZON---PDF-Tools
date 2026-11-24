@@ -7,6 +7,7 @@ export type ToolType =
   | 'text'
   | 'link'
   | 'image'
+  | 'image-edit'
   | 'whiteout'
   | 'annotate-pen'
   | 'annotate-highlight'
@@ -76,6 +77,7 @@ export interface Annotation {
   zOrder?: number;
   groupId?: string;
   isNew?: boolean;
+  sourcePdfImageId?: string;
 }
 
 export interface TextChange {
@@ -120,12 +122,26 @@ export interface TextChange {
   isNew?: boolean;
 }
 
+export interface OriginalImageMask {
+  id: string;
+  pdfX: number;
+  pdfY: number;
+  pdfWidth: number;
+  pdfHeight: number;
+  viewportX: number;
+  viewportY: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  bgColor: string;
+}
+
 export interface PageState {
   index: number;
   rotation: number;
   scale: number;
   annotations: Annotation[];
   textChanges: Record<string, TextChange>;
+  maskedOriginalImages?: Record<string, OriginalImageMask>;
   isInserted?: boolean;
 }
 
@@ -164,6 +180,22 @@ export interface PdfTextItem {
   color: string;
   bgColor: string;
   transform: number[];
+}
+
+export interface PdfImageItem {
+  id: string;
+  pdfX: number;
+  pdfY: number;
+  pdfWidth: number;
+  pdfHeight: number;
+  viewportX: number;
+  viewportY: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  dataUrl: string;
+  bgColor: string;
+  naturalWidth: number;
+  naturalHeight: number;
 }
 
 export interface SavedSignature {
@@ -2167,4 +2199,388 @@ export function reorderPageElements(
     changed: true,
   };
 }
+
+export function isPromotedImageModified(
+  ann: Annotation,
+  mask: OriginalImageMask
+): boolean {
+  return (
+    Math.abs(ann.x - mask.viewportX) > 0.5 ||
+    Math.abs(ann.y - mask.viewportY) > 0.5 ||
+    Math.abs((ann.width || 0) - mask.viewportWidth) > 0.5 ||
+    Math.abs((ann.height || 0) - mask.viewportHeight) > 0.5 ||
+    normalizeRotation(ann.rotation) !== 0 ||
+    Boolean(ann.flipX) ||
+    Boolean(ann.flipY)
+  );
+}
+
+function mulAffineMatrix(m1: number[], m2: number[]): number[] {
+  return [
+    m1[0] * m2[0] + m1[2] * m2[1],
+    m1[1] * m2[0] + m1[3] * m2[1],
+    m1[0] * m2[2] + m1[2] * m2[3],
+    m1[1] * m2[2] + m1[3] * m2[3],
+    m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+    m1[1] * m2[4] + m1[3] * m2[5] + m1[5],
+  ];
+}
+
+function applyAffinePoint(m: number[], x: number, y: number): { x: number; y: number } {
+  return {
+    x: m[0] * x + m[2] * y + m[4],
+    y: m[1] * x + m[3] * y + m[5],
+  };
+}
+
+function pdfImageObjToRawCanvas(imgObj: any): HTMLCanvasElement | null {
+  try {
+    if (!imgObj || !imgObj.width || !imgObj.height) return null;
+    const { width, height } = imgObj;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    if (imgObj.bitmap) {
+      ctx.drawImage(imgObj.bitmap, 0, 0);
+      return canvas;
+    }
+
+    const raw = imgObj.data;
+    if (!raw) return null;
+
+    const rgba = new Uint8ClampedArray(width * height * 4);
+    const totalPixels = width * height;
+    if (raw.length === totalPixels * 4) {
+      rgba.set(raw);
+    } else if (raw.length === totalPixels * 3) {
+      for (let i = 0, j = 0; i < totalPixels; i++, j += 3) {
+        rgba[i * 4] = raw[j];
+        rgba[i * 4 + 1] = raw[j + 1];
+        rgba[i * 4 + 2] = raw[j + 2];
+        rgba[i * 4 + 3] = 255;
+      }
+    } else if (raw.length === totalPixels) {
+      for (let i = 0; i < totalPixels; i++) {
+        const g = raw[i];
+        rgba[i * 4] = g;
+        rgba[i * 4 + 1] = g;
+        rgba[i * 4 + 2] = g;
+        rgba[i * 4 + 3] = 255;
+      }
+    } else {
+      return null;
+    }
+
+    ctx.putImageData(new ImageData(rgba, width, height), 0, 0);
+    return canvas;
+  } catch {
+    return null;
+  }
+}
+
+function renderOrientedImageDataUrl(
+  rawCanvas: HTMLCanvasElement,
+  vp01: { x: number; y: number },
+  vp11: { x: number; y: number },
+  vp00: { x: number; y: number },
+  vpMinX: number,
+  vpMinY: number,
+  vpW: number,
+  vpH: number
+): { dataUrl: string; naturalWidth: number; naturalHeight: number } {
+  // Check if already upright axis-aligned (vp01=topLeft, vp11=topRight, vp00=bottomLeft)
+  const ux = vp11.x - vp01.x;
+  const uy = vp11.y - vp01.y;
+  const vx = vp00.x - vp01.x;
+  const vy = vp00.y - vp01.y;
+
+  const isUpright =
+    ux > 0.5 &&
+    Math.abs(uy) < 1 &&
+    vy > 0.5 &&
+    Math.abs(vx) < 1;
+
+  if (isUpright) {
+    return {
+      dataUrl: rawCanvas.toDataURL('image/png'),
+      naturalWidth: rawCanvas.width,
+      naturalHeight: rawCanvas.height,
+    };
+  }
+
+  // Transform raw canvas pixels through exact viewport orientation so visual appearance matches PDF
+  const resScale = Math.max(1, Math.min(3, Math.max(rawCanvas.width / Math.max(1, vpW), rawCanvas.height / Math.max(1, vpH))));
+  const outW = Math.max(2, Math.round(vpW * resScale));
+  const outH = Math.max(2, Math.round(vpH * resScale));
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = outW;
+  outCanvas.height = outH;
+  const outCtx = outCanvas.getContext('2d');
+  if (!outCtx) {
+    return {
+      dataUrl: rawCanvas.toDataURL('image/png'),
+      naturalWidth: rawCanvas.width,
+      naturalHeight: rawCanvas.height,
+    };
+  }
+
+  // Map rawCanvas (0,0)->(vp01-vpMin)*resScale, (rw,0)->(vp11-vpMin)*resScale, (0,rh)->(vp00-vpMin)*resScale
+  const rw = Math.max(1, rawCanvas.width);
+  const rh = Math.max(1, rawCanvas.height);
+  const a = (ux * resScale) / rw;
+  const b = (uy * resScale) / rw;
+  const c = (vx * resScale) / rh;
+  const d = (vy * resScale) / rh;
+  const e = (vp01.x - vpMinX) * resScale;
+  const f = (vp01.y - vpMinY) * resScale;
+
+  outCtx.save();
+  outCtx.setTransform(a, b, c, d, e, f);
+  outCtx.drawImage(rawCanvas, 0, 0);
+  outCtx.restore();
+
+  return {
+    dataUrl: outCanvas.toDataURL('image/png'),
+    naturalWidth: outW,
+    naturalHeight: outH,
+  };
+}
+
+function sampleImagePerimeterBgColor(
+  ctx: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  vxPx: number,
+  vyPx: number,
+  vwPx: number,
+  vhPx: number
+): string {
+  try {
+    const samples: [number, number, number][] = [];
+    const pad = 2;
+    const xStart = Math.max(0, Math.floor(vxPx));
+    const xEnd = Math.min(canvasWidth - 1, Math.ceil(vxPx + vwPx));
+    const yStart = Math.max(0, Math.floor(vyPx));
+    const yEnd = Math.min(canvasHeight - 1, Math.ceil(vyPx + vhPx));
+
+    const sampleRing = (sx: number, sy: number) => {
+      if (sx < 0 || sy < 0 || sx >= canvasWidth || sy >= canvasHeight) return;
+      const d = ctx.getImageData(sx, sy, 1, 1).data;
+      samples.push([d[0], d[1], d[2]]);
+    };
+
+    const topY = Math.max(0, yStart - pad);
+    const botY = Math.min(canvasHeight - 1, yEnd + pad);
+    const leftX = Math.max(0, xStart - pad);
+    const rightX = Math.min(canvasWidth - 1, xEnd + pad);
+
+    const stepX = Math.max(1, Math.floor((xEnd - xStart) / 10));
+    for (let x = xStart; x <= xEnd; x += stepX) {
+      if (yStart >= pad) sampleRing(x, topY);
+      if (yEnd + pad < canvasHeight) sampleRing(x, botY);
+    }
+    const stepY = Math.max(1, Math.floor((yEnd - yStart) / 10));
+    for (let y = yStart; y <= yEnd; y += stepY) {
+      if (xStart >= pad) sampleRing(leftX, y);
+      if (xEnd + pad < canvasWidth) sampleRing(rightX, y);
+    }
+
+    if (samples.length === 0) return '#ffffff';
+    samples.sort((a, b) => a[0] + a[1] + a[2] - (b[0] + b[1] + b[2]));
+    const mid = samples[Math.floor(samples.length * 0.5)] || [255, 255, 255];
+    if (mid[0] > 242 && mid[1] > 242 && mid[2] > 242) return '#ffffff';
+    return rgbToHex(mid[0], mid[1], mid[2]);
+  } catch {
+    return '#ffffff';
+  }
+}
+
+export async function extractPageImagesWithPositions(params: {
+  pdfPage: any;
+  unscaledViewport: { width: number; height: number; transform: number[] };
+  renderCtx: CanvasRenderingContext2D;
+  canvasWidth: number;
+  canvasHeight: number;
+  pdfPageIndex: number;
+  pageScale: number;
+  OPS: any;
+}): Promise<PdfImageItem[]> {
+  const {
+    pdfPage,
+    unscaledViewport,
+    renderCtx,
+    canvasWidth,
+    canvasHeight,
+    pdfPageIndex,
+    pageScale,
+    OPS,
+  } = params;
+
+  const opList = await pdfPage.getOperatorList();
+  const fnArray: number[] = opList?.fnArray || [];
+  const argsArray: any[] = opList?.argsArray || [];
+
+  const results: PdfImageItem[] = [];
+  let ctm: number[] = [1, 0, 0, 1, 0, 0];
+  const ctmStack: number[][] = [];
+  let occIdx = 0;
+
+  const recordImageOccurrence = (imgObj: any, localCtm: number[]) => {
+    const rawCanvas = pdfImageObjToRawCanvas(imgObj);
+    if (!rawCanvas || rawCanvas.width < 8 || rawCanvas.height < 8) return;
+
+    // PDF image XObject occupies unit square [0,0]..[1,1] in local PDF user space
+    const p00 = applyAffinePoint(localCtm, 0, 0);
+    const p10 = applyAffinePoint(localCtm, 1, 0);
+    const p01 = applyAffinePoint(localCtm, 0, 1);
+    const p11 = applyAffinePoint(localCtm, 1, 1);
+
+    const pdfMinX = Math.min(p00.x, p10.x, p01.x, p11.x);
+    const pdfMaxX = Math.max(p00.x, p10.x, p01.x, p11.x);
+    const pdfMinY = Math.min(p00.y, p10.y, p01.y, p11.y);
+    const pdfMaxY = Math.max(p00.y, p10.y, p01.y, p11.y);
+    const pdfW = pdfMaxX - pdfMinX;
+    const pdfH = pdfMaxY - pdfMinY;
+
+    const vp00 = applyAffinePoint(unscaledViewport.transform, p00.x, p00.y);
+    const vp10 = applyAffinePoint(unscaledViewport.transform, p10.x, p10.y);
+    const vp01 = applyAffinePoint(unscaledViewport.transform, p01.x, p01.y);
+    const vp11 = applyAffinePoint(unscaledViewport.transform, p11.x, p11.y);
+
+    const vpMinX = Math.min(vp00.x, vp10.x, vp01.x, vp11.x);
+    const vpMaxX = Math.max(vp00.x, vp10.x, vp01.x, vp11.x);
+    const vpMinY = Math.min(vp00.y, vp10.y, vp01.y, vp11.y);
+    const vpMaxY = Math.max(vp00.y, vp10.y, vp01.y, vp11.y);
+    const vpW = vpMaxX - vpMinX;
+    const vpH = vpMaxY - vpMinY;
+
+    if (vpW < 12 || vpH < 12) return;
+    if (
+      vpMaxX <= 0 ||
+      vpMaxY <= 0 ||
+      vpMinX >= unscaledViewport.width ||
+      vpMinY >= unscaledViewport.height
+    ) {
+      return;
+    }
+
+    // Deduplicate stacked identical paint calls at exact same rectangle
+    const duplicate = results.find(
+      (r) =>
+        Math.abs(r.viewportX - vpMinX) < 1 &&
+        Math.abs(r.viewportY - vpMinY) < 1 &&
+        Math.abs(r.viewportWidth - vpW) < 1 &&
+        Math.abs(r.viewportHeight - vpH) < 1
+    );
+    if (duplicate) return;
+
+    const oriented = renderOrientedImageDataUrl(
+      rawCanvas,
+      vp01,
+      vp11,
+      vp00,
+      vpMinX,
+      vpMinY,
+      vpW,
+      vpH
+    );
+
+    const bgColor = sampleImagePerimeterBgColor(
+      renderCtx,
+      canvasWidth,
+      canvasHeight,
+      vpMinX * pageScale,
+      vpMinY * pageScale,
+      vpW * pageScale,
+      vpH * pageScale
+    );
+
+    results.push({
+      id: `orig-img-${pdfPageIndex}-${occIdx++}`,
+      pdfX: pdfMinX,
+      pdfY: pdfMinY,
+      pdfWidth: pdfW,
+      pdfHeight: pdfH,
+      viewportX: Math.round(vpMinX * 10) / 10,
+      viewportY: Math.round(vpMinY * 10) / 10,
+      viewportWidth: Math.round(vpW * 10) / 10,
+      viewportHeight: Math.round(vpH * 10) / 10,
+      dataUrl: oriented.dataUrl,
+      bgColor,
+      naturalWidth: oriented.naturalWidth,
+      naturalHeight: oriented.naturalHeight,
+    });
+  };
+
+  for (let i = 0; i < fnArray.length; i++) {
+    const fn = fnArray[i];
+    const args = argsArray[i];
+
+    if (fn === OPS.save) {
+      ctmStack.push([...ctm]);
+    } else if (fn === OPS.restore) {
+      const prev = ctmStack.pop();
+      if (prev) ctm = prev;
+    } else if (fn === OPS.transform && Array.isArray(args) && args.length >= 6) {
+      ctm = mulAffineMatrix(ctm, args);
+    } else if (fn === OPS.paintFormXObjectBegin) {
+      ctmStack.push([...ctm]);
+      const mat = args?.[0];
+      if (Array.isArray(mat) && mat.length >= 6) {
+        ctm = mulAffineMatrix(ctm, mat);
+      }
+    } else if (fn === OPS.paintFormXObjectEnd) {
+      const prev = ctmStack.pop();
+      if (prev) ctm = prev;
+    } else if (
+      fn === OPS.paintImageXObject ||
+      (OPS.paintJpegXObject && fn === OPS.paintJpegXObject)
+    ) {
+      const imgName = args?.[0];
+      if (!imgName) continue;
+      let imgObj: any = null;
+      try {
+        imgObj = pdfPage.objs?.has?.(imgName)
+          ? pdfPage.objs.get(imgName)
+          : pdfPage.commonObjs?.has?.(imgName)
+          ? pdfPage.commonObjs.get(imgName)
+          : null;
+      } catch {
+        imgObj = null;
+      }
+      if (imgObj) recordImageOccurrence(imgObj, ctm);
+    } else if (fn === OPS.paintInlineImageXObject) {
+      const inlineObj = args?.[0];
+      if (inlineObj) recordImageOccurrence(inlineObj, ctm);
+    } else if (fn === OPS.paintImageXObjectRepeat) {
+      const imgName = args?.[0];
+      const scaleX = Number(args?.[1]) || 1;
+      const scaleY = Number(args?.[2]) || 1;
+      const positions = args?.[3];
+      if (!imgName || !Array.isArray(positions)) continue;
+      let imgObj: any = null;
+      try {
+        imgObj = pdfPage.objs?.has?.(imgName)
+          ? pdfPage.objs.get(imgName)
+          : pdfPage.commonObjs?.has?.(imgName)
+          ? pdfPage.commonObjs.get(imgName)
+          : null;
+      } catch {
+        imgObj = null;
+      }
+      if (imgObj && positions.length <= 60) {
+        for (let p = 0; p + 1 < positions.length; p += 2) {
+          const repCtm = mulAffineMatrix(ctm, [scaleX, 0, 0, scaleY, positions[p], positions[p + 1]]);
+          recordImageOccurrence(imgObj, repCtm);
+        }
+      }
+    }
+  }
+
+  return results;
+}
+
 

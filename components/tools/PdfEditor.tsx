@@ -69,6 +69,10 @@ import {
   flipPageElements,
   rotatePageElements,
   alignPageElements,
+  PdfImageItem,
+  OriginalImageMask,
+  isPromotedImageModified,
+  extractPageImagesWithPositions,
 } from './pdfEditorHelpers';
 import { SignatureModal } from './SignatureModal';
 
@@ -2290,7 +2294,9 @@ interface PdfPageRendererProps {
   searchResults: SearchMatch[];
   currentMatchId: string | null;
   onPageDims?: (pageIdx: number, dims: { width: number; height: number }) => void;
+  onPageImages?: (pageIdx: number, images: PdfImageItem[]) => void;
   onSelect: (id: string, e?: React.MouseEvent, phase?: 'down' | 'click') => void;
+  onPromoteOriginalImage?: (img: PdfImageItem, selectNow?: boolean) => void;
   onMouseDown: (e: React.MouseEvent) => void;
   onMouseMove: (e: React.MouseEvent) => void;
   onMouseUp: (e?: React.MouseEvent) => void;
@@ -2333,7 +2339,9 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
   searchResults,
   currentMatchId,
   onPageDims,
+  onPageImages,
   onSelect,
+  onPromoteOriginalImage,
   onMouseDown,
   onMouseMove,
   onMouseUp,
@@ -2356,7 +2364,10 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
   const [originalDims, setOriginalDims] = useState<{ width: number; height: number } | null>(null);
   const onPageDimsRef = useRef(onPageDims);
   onPageDimsRef.current = onPageDims;
+  const onPageImagesRef = useRef(onPageImages);
+  onPageImagesRef.current = onPageImages;
   const [textItems, setTextItems] = useState<PdfTextItem[]>([]);
+  const [pdfImages, setPdfImages] = useState<PdfImageItem[]>([]);
   const [hoverPreview, setHoverPreview] = useState<{
     leftX: number;
     baselineY: number;
@@ -2398,7 +2409,11 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
               ctx.fillRect(0, 0, vw, vh);
             }
           }
-          if (isMounted) setTextItems([]);
+          if (isMounted) {
+            setTextItems([]);
+            setPdfImages([]);
+            onPageImagesRef.current?.(index, []);
+          }
           return;
         }
 
@@ -2418,9 +2433,23 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
         const ctx = offscreen.getContext('2d', { willReadFrequently: true });
         if (!ctx) return;
 
-        // Render page first so fonts populate commonObjs and pixels can be color-sampled
+        // Render page first so fonts & XObject images populate objs/commonObjs and pixels can be color-sampled
         await pdfPage.render({ canvasContext: ctx, viewport }).promise;
         if (!isMounted) return;
+
+        const extractedImages = await extractPageImagesWithPositions({
+          pdfPage,
+          unscaledViewport,
+          renderCtx: ctx,
+          canvasWidth: offscreen.width,
+          canvasHeight: offscreen.height,
+          pdfPageIndex: page.index,
+          pageScale: page.scale,
+          OPS: pdfjs.OPS || {},
+        });
+        if (!isMounted) return;
+        setPdfImages(extractedImages);
+        onPageImagesRef.current?.(index, extractedImages);
 
         const textContent = await pdfPage.getTextContent();
         const rawItems: PdfTextItem[] = [];
@@ -2779,6 +2808,21 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
         bottom: b.y + b.height,
       });
     }
+    for (const img of pdfImages) {
+      if (page.maskedOriginalImages?.[img.id]) continue;
+      if (img.viewportWidth >= pageUnscaledW * 0.92 && img.viewportHeight >= pageUnscaledH * 0.92) continue;
+      list.push({
+        id: img.id,
+        x: img.viewportX,
+        y: img.viewportY,
+        width: img.viewportWidth,
+        height: img.viewportHeight,
+        centerX: img.viewportX + img.viewportWidth / 2,
+        centerY: img.viewportY + img.viewportHeight / 2,
+        right: img.viewportX + img.viewportWidth,
+        bottom: img.viewportY + img.viewportHeight,
+      });
+    }
     for (const t of allAlignmentTargets) {
       if (page.annotations.some((a) => a.id === t.id)) continue;
       const w = Math.max(8, t.rightX - t.leftX);
@@ -2797,7 +2841,7 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
       });
     }
     return list;
-  }, [page.annotations, allAlignmentTargets, pageUnscaledW, pageUnscaledH, getAnnotationBounds]);
+  }, [page.annotations, page.maskedOriginalImages, pdfImages, allAlignmentTargets, pageUnscaledW, pageUnscaledH, getAnnotationBounds]);
 
   const getFilteredBoxTargets = useCallback(
     (excludeId?: string) => {
@@ -3175,7 +3219,7 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
           ? 'cursor-grab'
           : activeTool === 'text'
           ? 'cursor-text'
-          : activeTool === 'cursor'
+          : activeTool === 'cursor' || activeTool === 'image-edit'
           ? 'cursor-default'
           : 'cursor-crosshair'
       }`}
@@ -3227,6 +3271,131 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
           </svg>
         );
       })()}
+
+      {/* Solid background masks for deleted or moved/resized original PDF images */}
+      {Object.values(page.maskedOriginalImages || {}).map((mask: OriginalImageMask) => {
+        const matchingAnn = page.annotations.find((a) => a.id === mask.id);
+        const shouldShowMask = !matchingAnn || isPromotedImageModified(matchingAnn, mask);
+        if (!shouldShowMask) return null;
+        return (
+          <div
+            key={`img-mask-${mask.id}`}
+            style={{
+              position: 'absolute',
+              left: mask.viewportX * page.scale - 0.5,
+              top: mask.viewportY * page.scale - 0.5,
+              width: Math.max(4, mask.viewportWidth * page.scale + 1),
+              height: Math.max(4, mask.viewportHeight * page.scale + 1),
+              backgroundColor: mask.bgColor || '#ffffff',
+              pointerEvents: 'none',
+              zIndex: 14,
+            }}
+          />
+        );
+      })}
+
+      {/* Interactive hitboxes for existing embedded PDF images */}
+      {!page.isInserted &&
+        originalDims &&
+        (activeTool === 'image-edit' || activeTool === 'cursor') &&
+        pdfImages.map((img) => {
+          if (page.maskedOriginalImages?.[img.id]) return null;
+          const isFullPageBg =
+            img.viewportWidth >= pageUnscaledW * 0.92 &&
+            img.viewportHeight >= pageUnscaledH * 0.92;
+          if (activeTool === 'cursor' && isFullPageBg) return null;
+
+          const startOriginalImageDrag = (e: React.MouseEvent) => {
+            e.stopPropagation();
+            if (e.button !== 0) return;
+            if (e.shiftKey) {
+              onPromoteOriginalImage?.(img, false);
+              onSelect(img.id, e, 'down');
+              return;
+            }
+            onPromoteOriginalImage?.(img, true);
+            const startMouseX = e.clientX;
+            const startMouseY = e.clientY;
+            const origX = img.viewportX;
+            const origY = img.viewportY;
+            const boxW = img.viewportWidth;
+            const boxH = img.viewportHeight;
+            let moved = false;
+
+            const computePos = (ev: MouseEvent) => {
+              const dx = (ev.clientX - startMouseX) / page.scale;
+              const dy = (ev.clientY - startMouseY) / page.scale;
+              const rawX = Math.max(0, Math.round((origX + dx) * 10) / 10);
+              const rawY = Math.max(0, Math.round((origY + dy) * 10) / 10);
+              return handleSnapBoxDrag(rawX, rawY, boxW, boxH, ev.shiftKey, {
+                id: img.id,
+                type: 'image',
+                x: rawX,
+                y: rawY,
+                width: boxW,
+                height: boxH,
+              });
+            };
+
+            const onMove = (ev: MouseEvent) => {
+              if (Math.hypot(ev.clientX - startMouseX, ev.clientY - startMouseY) > 2) {
+                moved = true;
+              }
+              if (!moved) return;
+              const pos = computePos(ev);
+              onUpdateAnnotation(img.id, pos, false);
+            };
+
+            const onUp = (ev: MouseEvent) => {
+              window.removeEventListener('mousemove', onMove);
+              window.removeEventListener('mouseup', onUp);
+              setActiveBoxDragGuide(null);
+              if (moved) {
+                const finalPos = computePos(ev);
+                onDragComplete?.();
+                onUpdateAnnotation(img.id, finalPos, true);
+              } else {
+                onDragComplete?.();
+              }
+            };
+
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+          };
+
+          return (
+            <div
+              key={img.id}
+              onMouseDown={startOriginalImageDrag}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'absolute',
+                left: img.viewportX * page.scale,
+                top: img.viewportY * page.scale,
+                width: Math.max(12, img.viewportWidth * page.scale),
+                height: Math.max(12, img.viewportHeight * page.scale),
+                cursor: 'move',
+                zIndex: activeTool === 'image-edit' ? 35 : 11,
+                border:
+                  activeTool === 'image-edit'
+                    ? '1.5px dashed rgba(2, 132, 199, 0.65)'
+                    : undefined,
+              }}
+              className={`group rounded-sm transition-colors ${
+                activeTool === 'image-edit'
+                  ? 'hover:ring-2 hover:ring-brand-500 hover:bg-brand-500/5'
+                  : 'hover:ring-2 hover:ring-brand-400'
+              }`}
+              title="Click to select image (drag to move, resize corners, or delete)"
+            >
+              {activeTool === 'image-edit' && (
+                <span className="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none absolute top-1 left-1 px-1.5 py-0.5 rounded bg-brand-600 text-white text-[10px] font-bold shadow-xs">
+                  PDF Image
+                </span>
+              )}
+            </div>
+          );
+        })}
 
       {/* Interactive hitboxes for existing PDF text (Sejda-style inline editing in Text & Select modes) */}
       {!page.isInserted &&
@@ -4078,6 +4247,7 @@ const PdfEditor: React.FC = () => {
   const selectedPageIdxRef = useRef<number | null>(selectedPageIdx);
   selectedPageIdxRef.current = selectedPageIdx;
   const pageDimsRef = useRef<Record<number, { width: number; height: number }>>({});
+  const pdfImagesByPageRef = useRef<Record<number, PdfImageItem[]>>({});
   const marqueeRectRef = useRef(marqueeRect);
   marqueeRectRef.current = marqueeRect;
   const dragStartRef = useRef(dragStart);
@@ -4103,6 +4273,90 @@ const PdfEditor: React.FC = () => {
       }
     },
     []
+  );
+
+  const cleanupUnmodifiedPromotedImages = useCallback(
+    (keepIds: string[]) => {
+      const keepSet = new Set(keepIds);
+      let anyRemoved = false;
+      const cleaned = pagesRef.current.map((p) => {
+        if (!p.maskedOriginalImages) return p;
+        const removeIds = new Set<string>();
+        p.annotations.forEach((ann) => {
+          if (!ann.sourcePdfImageId || keepSet.has(ann.id) || ann.groupId) return;
+          const mask = p.maskedOriginalImages?.[ann.sourcePdfImageId];
+          if (mask && !isPromotedImageModified(ann, mask)) {
+            removeIds.add(ann.id);
+          }
+        });
+        if (removeIds.size === 0) return p;
+        anyRemoved = true;
+        const nextMasks = { ...p.maskedOriginalImages };
+        removeIds.forEach((id) => delete nextMasks[id]);
+        return {
+          ...p,
+          annotations: p.annotations.filter((a) => !removeIds.has(a.id)),
+          maskedOriginalImages: Object.keys(nextMasks).length > 0 ? nextMasks : undefined,
+        };
+      });
+      if (anyRemoved) {
+        updatePages(cleaned, false);
+      }
+    },
+    [updatePages]
+  );
+
+  const promoteOriginalImage = useCallback(
+    (pageIdx: number, img: PdfImageItem, selectNow = true) => {
+      const currentPages = pagesRef.current;
+      const targetPage = currentPages[pageIdx];
+      if (!targetPage) return;
+
+      const existing = targetPage.annotations.find((a) => a.id === img.id);
+      if (!existing) {
+        const mask: OriginalImageMask = {
+          id: img.id,
+          pdfX: img.pdfX,
+          pdfY: img.pdfY,
+          pdfWidth: img.pdfWidth,
+          pdfHeight: img.pdfHeight,
+          viewportX: img.viewportX,
+          viewportY: img.viewportY,
+          viewportWidth: img.viewportWidth,
+          viewportHeight: img.viewportHeight,
+          bgColor: img.bgColor,
+        };
+        const newAnn: Annotation = {
+          id: img.id,
+          type: 'image',
+          sourcePdfImageId: img.id,
+          x: img.viewportX,
+          y: img.viewportY,
+          width: img.viewportWidth,
+          height: img.viewportHeight,
+          rotation: 0,
+          dataUrl: img.dataUrl,
+          zOrder: getNextPageZOrder(targetPage),
+        };
+        const nextPages = [...currentPages];
+        nextPages[pageIdx] = {
+          ...targetPage,
+          maskedOriginalImages: {
+            ...(targetPage.maskedOriginalImages || {}),
+            [img.id]: mask,
+          },
+          annotations: [...targetPage.annotations, newAnn],
+        };
+        updatePages(nextPages, false);
+      }
+
+      if (selectNow) {
+        cleanupUnmodifiedPromotedImages([img.id]);
+        setSelectedPageIdx(pageIdx);
+        setSelectedIds([img.id]);
+      }
+    },
+    [updatePages, cleanupUnmodifiedPromotedImages]
   );
 
   const undo = useCallback(() => {
@@ -4232,15 +4486,16 @@ const PdfEditor: React.FC = () => {
         if (phase === 'click') return; // already toggled on mousedown
         setSelectedPageIdx(pageIdx);
         if (curPage !== null && curPage !== pageIdx) {
+          cleanupUnmodifiedPromotedImages(groupExpanded);
           setSelectedIds(groupExpanded);
           return;
         }
         const allPresent = groupExpanded.every((gid) => curIds.includes(gid));
-        if (allPresent) {
-          setSelectedIds(curIds.filter((cid) => !groupExpanded.includes(cid)));
-        } else {
-          setSelectedIds(Array.from(new Set([...curIds, ...groupExpanded])));
-        }
+        const nextIds = allPresent
+          ? curIds.filter((cid) => !groupExpanded.includes(cid))
+          : Array.from(new Set([...curIds, ...groupExpanded]));
+        cleanupUnmodifiedPromotedImages(nextIds);
+        setSelectedIds(nextIds);
         return;
       }
 
@@ -4249,16 +4504,18 @@ const PdfEditor: React.FC = () => {
           // Keep current multi-selection intact during mousedown so user can drag the whole selection
           return;
         }
+        cleanupUnmodifiedPromotedImages(groupExpanded);
         setSelectedPageIdx(pageIdx);
         setSelectedIds(groupExpanded);
         return;
       }
 
       // phase === 'click' without Shift: narrow multi-selection down to the clicked element (or its group)
+      cleanupUnmodifiedPromotedImages(groupExpanded);
       setSelectedPageIdx(pageIdx);
       setSelectedIds(groupExpanded);
     },
-    []
+    [cleanupUnmodifiedPromotedImages]
   );
 
   const handleMultiDragStart = useCallback((pageIdx: number) => {
@@ -4379,6 +4636,7 @@ const PdfEditor: React.FC = () => {
         const copy: Annotation = {
           ...ann,
           id: copyId,
+          sourcePdfImageId: undefined,
           x: Math.round((ann.x + offset) * 10) / 10,
           y: Math.round((ann.y + offset) * 10) / 10,
           points: ann.points
@@ -4723,6 +4981,7 @@ const PdfEditor: React.FC = () => {
           return;
         }
         if (!inInput) {
+          cleanupUnmodifiedPromotedImages([]);
           setSelectedIds([]);
           setPendingSignature(null);
         }
@@ -4736,7 +4995,7 @@ const PdfEditor: React.FC = () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('click', onWindowClick);
     };
-  }, [undo, redo, deleteSelected, duplicateSelected, selectedItemsInfo, step, isSearchOpen, gridSpacing, updatePages]);
+  }, [undo, redo, deleteSelected, duplicateSelected, cleanupUnmodifiedPromotedImages, selectedItemsInfo, step, isSearchOpen, gridSpacing, updatePages]);
 
   const jumpToMatch = useCallback((idx: number, resultsList?: SearchMatch[]) => {
     const list = resultsList ?? searchResultsRef.current;
@@ -5269,8 +5528,9 @@ const PdfEditor: React.FC = () => {
 
     setSelectedPageIdx(pageIndex);
 
-    if (activeTool === 'cursor' || activeTool === 'lasso') {
-      if (activeTool === 'cursor') {
+    if (activeTool === 'cursor' || activeTool === 'lasso' || activeTool === 'image-edit') {
+      if (activeTool === 'cursor' || activeTool === 'image-edit') {
+        cleanupUnmodifiedPromotedImages([]);
         setSelectedIds([]);
       }
       return;
@@ -5479,14 +5739,77 @@ const PdfEditor: React.FC = () => {
             }
           });
 
-          const expanded = expandSelectionWithGroups(targetPage, hitIds);
+          const pagePdfImgs = pdfImagesByPageRef.current[pageIndex] || [];
+          const toPromote: PdfImageItem[] = [];
+          pagePdfImgs.forEach((img) => {
+            if (targetPage.maskedOriginalImages?.[img.id]) return;
+            const isFullPageBg =
+              img.viewportWidth >= dims.width * 0.92 &&
+              img.viewportHeight >= dims.height * 0.92;
+            if (isFullPageBg) return;
+            if (
+              rectIntersects(
+                { x: img.viewportX, y: img.viewportY, width: img.viewportWidth, height: img.viewportHeight },
+                mRect
+              )
+            ) {
+              toPromote.push(img);
+              hitIds.push(img.id);
+            }
+          });
+
+          if (toPromote.length > 0) {
+            let nextZ = getNextPageZOrder(targetPage);
+            const nextMasks = { ...(targetPage.maskedOriginalImages || {}) };
+            const promotedAnns: Annotation[] = [];
+            toPromote.forEach((img) => {
+              nextMasks[img.id] = {
+                id: img.id,
+                pdfX: img.pdfX,
+                pdfY: img.pdfY,
+                pdfWidth: img.pdfWidth,
+                pdfHeight: img.pdfHeight,
+                viewportX: img.viewportX,
+                viewportY: img.viewportY,
+                viewportWidth: img.viewportWidth,
+                viewportHeight: img.viewportHeight,
+                bgColor: img.bgColor,
+              };
+              promotedAnns.push({
+                id: img.id,
+                type: 'image',
+                sourcePdfImageId: img.id,
+                x: img.viewportX,
+                y: img.viewportY,
+                width: img.viewportWidth,
+                height: img.viewportHeight,
+                rotation: 0,
+                dataUrl: img.dataUrl,
+                zOrder: nextZ++,
+              });
+            });
+            const nextPages = [...pagesRef.current];
+            nextPages[pageIndex] = {
+              ...targetPage,
+              maskedOriginalImages: nextMasks,
+              annotations: [...targetPage.annotations, ...promotedAnns],
+            };
+            updatePages(nextPages, false);
+          }
+
+          const latestPage = pagesRef.current[pageIndex] || targetPage;
+          const expanded = expandSelectionWithGroups(latestPage, hitIds);
           setSelectedPageIdx(pageIndex);
           if (shiftHeld && selectedPageIdxRef.current === pageIndex) {
-            setSelectedIds(Array.from(new Set([...selectedIdsRef.current, ...expanded])));
+            const merged = Array.from(new Set([...selectedIdsRef.current, ...expanded]));
+            cleanupUnmodifiedPromotedImages(merged);
+            setSelectedIds(merged);
           } else {
+            cleanupUnmodifiedPromotedImages(expanded);
             setSelectedIds(expanded);
           }
         } else if (!shiftHeld) {
+          cleanupUnmodifiedPromotedImages([]);
           setSelectedIds([]);
         }
         return;
@@ -5656,6 +5979,20 @@ const PdfEditor: React.FC = () => {
           }
         });
 
+        // 1b. Mask deleted or moved/resized original PDF images
+        Object.values(pageState.maskedOriginalImages || {}).forEach((mask: OriginalImageMask) => {
+          const matchingAnn = pageState.annotations.find((a) => a.id === mask.id);
+          const shouldMask = !matchingAnn || isPromotedImageModified(matchingAnn, mask);
+          if (!shouldMask) return;
+          pdfPage.drawRectangle({
+            x: Math.max(0, mask.pdfX - 0.5),
+            y: Math.max(0, mask.pdfY - 0.5),
+            width: mask.pdfWidth + 1,
+            height: mask.pdfHeight + 1,
+            color: hexToRgb(mask.bgColor || '#ffffff'),
+          });
+        });
+
         // 2. Sort all foreground elements (edited PDF text + annotations) by unified layer order
         type DrawableEntry =
           | { kind: 'textChange'; z: number; seq: number; change: TextChange }
@@ -5671,6 +6008,12 @@ const PdfEditor: React.FC = () => {
           });
         });
         pageState.annotations.forEach((ann, idx) => {
+          if (ann.sourcePdfImageId) {
+            const mask = pageState.maskedOriginalImages?.[ann.sourcePdfImageId];
+            if (mask && !isPromotedImageModified(ann, mask)) {
+              return;
+            }
+          }
           drawableQueue.push({
             kind: 'annotation',
             z: ann.zOrder ?? idx + 1,
@@ -6158,15 +6501,33 @@ const PdfEditor: React.FC = () => {
             icon={ImageIcon}
             label="Images"
             dropdown
-            active={activeTool === 'image' || openDropdown === 'image'}
+            active={activeTool === 'image' || activeTool === 'image-edit' || openDropdown === 'image'}
             onClick={() => setOpenDropdown((p) => (p === 'image' ? null : 'image'))}
-            tooltip="Upload and insert an image"
+            tooltip="Select/edit existing PDF images or upload a new image"
           />
           {openDropdown === 'image' && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 rounded-xl p-1.5 min-w-[180px] z-[70]"
+              className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 rounded-xl p-1.5 min-w-[230px] z-[70] space-y-0.5"
             >
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTool(activeTool === 'image-edit' ? 'cursor' : 'image-edit');
+                  setOpenDropdown(null);
+                }}
+                className={`flex items-center justify-between gap-2.5 w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                  activeTool === 'image-edit'
+                    ? 'bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-200'
+                    : 'hover:bg-brand-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <MousePointer2 className="w-4 h-4 text-brand-500" />
+                  <span>Select / Edit PDF Images</span>
+                </span>
+                {activeTool === 'image-edit' && <Check className="w-3.5 h-3.5 text-brand-600" />}
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -6175,7 +6536,7 @@ const PdfEditor: React.FC = () => {
                 }}
                 className="flex items-center gap-2.5 w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-200"
               >
-                <FileUp className="w-4 h-4 text-brand-500" /> Upload Image
+                <FileUp className="w-4 h-4 text-brand-500" /> Upload New Image
               </button>
             </div>
           )}
@@ -6688,6 +7049,7 @@ const PdfEditor: React.FC = () => {
     const showAnnotateProps = activeTool === 'annotate-pen' || activeTool === 'annotate-highlight';
     const showWhiteoutProps = activeTool === 'whiteout';
     const showSignBanner = activeTool === 'sign' && pendingSignature;
+    const showImageEditBanner = activeTool === 'image-edit' && selectedItemsInfo.count === 0;
 
     if (
       !showAlignmentBar &&
@@ -6695,7 +7057,8 @@ const PdfEditor: React.FC = () => {
       !showShapeProps &&
       !showAnnotateProps &&
       !showWhiteoutProps &&
-      !showSignBanner
+      !showSignBanner &&
+      !showImageEditBanner
     ) {
       return null;
     }
@@ -7031,6 +7394,25 @@ const PdfEditor: React.FC = () => {
                 className="text-xs underline hover:text-brand-900 dark:hover:text-brand-100"
               >
                 Cancel
+              </button>
+            </div>
+          )}
+          {showImageEditBanner && (
+            <div className="flex items-center gap-3 text-xs sm:text-sm font-semibold text-sky-700 dark:text-sky-200 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-4 py-1.5 rounded-xl flex-wrap justify-center">
+              <span>Click any outlined image in the PDF to select, drag to move, drag corners to resize, or press Delete to remove.</span>
+              <button
+                type="button"
+                onClick={() => imageInputRef.current?.click()}
+                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-sky-200 dark:border-sky-700 text-xs font-bold hover:bg-sky-100 dark:hover:bg-slate-700 transition-colors"
+              >
+                + Upload Image
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTool('cursor')}
+                className="text-xs underline hover:text-sky-900 dark:hover:text-sky-100"
+              >
+                Done
               </button>
             </div>
           )}
@@ -7683,6 +8065,7 @@ const PdfEditor: React.FC = () => {
         className={`flex-1 flex justify-center py-10 px-4 overflow-y-auto ${activeTool === 'hand' ? 'cursor-grab active:cursor-grabbing' : ''}`}
         onClick={() => {
           if (Date.now() - lastDragEndTimeRef.current < 150) return;
+          cleanupUnmodifiedPromotedImages([]);
           setSelectedId(null);
         }}
         onMouseDown={handleGlobalMouseDown}
@@ -7763,7 +8146,11 @@ const PdfEditor: React.FC = () => {
                       onPageDims={(pageIdx, dims) => {
                         pageDimsRef.current[pageIdx] = dims;
                       }}
+                      onPageImages={(pageIdx, images) => {
+                        pdfImagesByPageRef.current[pageIdx] = images;
+                      }}
                       onSelect={(id, e, phase) => handleSelectElement(idx, id, e, phase)}
+                      onPromoteOriginalImage={(img, selectNow) => promoteOriginalImage(idx, img, selectNow)}
                       onMouseDown={(e) => handleMouseDown(e, idx)}
                       onMouseMove={(e) => handleMouseMove(e, idx)}
                       onMouseUp={(e) => handleMouseUp(idx, Boolean(e?.shiftKey))}
@@ -7827,7 +8214,7 @@ const PdfEditor: React.FC = () => {
                         handleMultiDragMove(idx, dx, dy, recordHistory)
                       }
                       onDeleteAnnotation={(id) => {
-                        const newPages = [...pages];
+                        const newPages = [...pagesRef.current];
                         newPages[idx] = {
                           ...newPages[idx],
                           annotations: newPages[idx].annotations.filter((a) => a.id !== id),

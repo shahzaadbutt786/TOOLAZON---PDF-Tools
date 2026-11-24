@@ -56,9 +56,9 @@ export const TOOL_TOURS: Partial<Record<View, ToolTourConfig>> = {
       },
       {
         id: 'sign-forms',
-        title: 'Add Signatures, Links, Images & Checkmarks',
+        title: 'Add Signatures, Edit PDF Images & Checkmarks',
         description:
-          'Open the Sign menu to draw, type, or upload a signature and stamp it anywhere. Use Links, Images, or Forms to insert clickable URLs, logos, and checkmarks.',
+          'Open the Sign menu to draw or upload a signature. Use Images -> Select / Edit PDF Images (or Select mode) to move, resize, flip, or delete existing photos in the PDF, or upload new images and checkmarks.',
         tip: 'Saved signatures stay ready in your Sign dropdown for quick reuse across pages.',
         selector: '[data-tour="pdf-editor-sign"]',
         stageHint: 'Editor toolbar',
