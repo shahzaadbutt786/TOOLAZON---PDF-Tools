@@ -7,7 +7,7 @@ import {
   Plus, Hand, Search, ArrowLeft, ArrowRight, Underline, ExternalLink, AlertCircle,
   AlignLeft, AlignCenter, AlignRight, Grid3X3, Magnet, Eye, EyeOff,
   Triangle, Diamond, Pentagon, Hexagon, Star, MessageSquare, ArrowUpRight, MoveHorizontal,
-  BringToFront, SendToBack
+  BringToFront, SendToBack, PaintBucket, Ban
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument, rgb, degrees } from 'pdf-lib';
@@ -57,6 +57,18 @@ const COLOR_PRESETS = [
   '#dc2626', '#ea580c', '#ca8a04', '#16a34a',
   '#0d9488', '#2563eb', '#4f46e5', '#9333ea',
 ];
+
+const FILLABLE_SHAPE_TYPES: ReadonlySet<string> = new Set([
+  'rect',
+  'rounded-rect',
+  'circle',
+  'triangle',
+  'diamond',
+  'pentagon',
+  'hexagon',
+  'star',
+  'callout',
+]);
 
 const cssFontFamily = (family?: string) => {
   if (!family) return 'Helvetica, Arial, sans-serif';
@@ -370,21 +382,17 @@ const ItemActionToolbar: React.FC<{
 }> = ({ ann, onUpdate, onDelete, onDuplicate, onBringToFront, onSendToBack, isNearTop }) => {
   const [urlDraft, setUrlDraft] = useState(ann.url || 'https://');
   const [colorOpen, setColorOpen] = useState(false);
+  const [fillColorOpen, setFillColorOpen] = useState(false);
 
   useEffect(() => {
     setUrlDraft(ann.url || 'https://');
   }, [ann.url]);
 
+  const supportsFill = FILLABLE_SHAPE_TYPES.has(ann.type);
+  const isNoFill = !ann.fillColor || ann.fillColor === 'transparent';
+
   const supportsColor =
-    ann.type === 'rect' ||
-    ann.type === 'rounded-rect' ||
-    ann.type === 'circle' ||
-    ann.type === 'triangle' ||
-    ann.type === 'diamond' ||
-    ann.type === 'pentagon' ||
-    ann.type === 'hexagon' ||
-    ann.type === 'star' ||
-    ann.type === 'callout' ||
+    supportsFill ||
     ann.type === 'line' ||
     ann.type === 'arrow' ||
     ann.type === 'double-arrow' ||
@@ -396,15 +404,7 @@ const ItemActionToolbar: React.FC<{
     ann.type === 'whiteout';
 
   const supportsStrokeWidth =
-    ann.type === 'rect' ||
-    ann.type === 'rounded-rect' ||
-    ann.type === 'circle' ||
-    ann.type === 'triangle' ||
-    ann.type === 'diamond' ||
-    ann.type === 'pentagon' ||
-    ann.type === 'hexagon' ||
-    ann.type === 'star' ||
-    ann.type === 'callout' ||
+    supportsFill ||
     ann.type === 'line' ||
     ann.type === 'arrow' ||
     ann.type === 'double-arrow' ||
@@ -456,9 +456,12 @@ const ItemActionToolbar: React.FC<{
         <div className="relative">
           <button
             type="button"
-            onClick={() => setColorOpen((p) => !p)}
+            onClick={() => {
+              setFillColorOpen(false);
+              setColorOpen((p) => !p);
+            }}
             className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 border border-slate-200 dark:border-slate-700"
-            title={ann.type === 'whiteout' ? 'Mask Color' : 'Color'}
+            title={supportsFill ? 'Stroke Color' : ann.type === 'whiteout' ? 'Mask Color' : 'Color'}
           >
             <span
               className="w-4 h-4 rounded-full border border-slate-300 dark:border-slate-600"
@@ -467,19 +470,107 @@ const ItemActionToolbar: React.FC<{
             <ChevronDown className="w-3 h-3 text-slate-400" />
           </button>
           {colorOpen && (
-            <div className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl z-[120] w-40 grid grid-cols-4 gap-1.5">
-              {COLOR_PRESETS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className="w-7 h-7 rounded-full border border-slate-300 dark:border-slate-600 hover:scale-110 transition-transform"
-                  style={{ backgroundColor: c }}
-                  onClick={() => {
-                    onUpdate({ color: c }, true);
-                    setColorOpen(false);
-                  }}
+            <div className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl z-[120] w-44">
+              <div className="grid grid-cols-4 gap-1.5 mb-2">
+                {COLOR_PRESETS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`w-7 h-7 rounded-full border transition-transform hover:scale-110 ${
+                      (ann.color || '#000000').toLowerCase() === c
+                        ? 'ring-2 ring-brand-500 border-white'
+                        : 'border-slate-300 dark:border-slate-600'
+                    }`}
+                    style={{ backgroundColor: c }}
+                    onClick={() => {
+                      onUpdate({ color: c }, true);
+                      setColorOpen(false);
+                    }}
+                  />
+                ))}
+              </div>
+              <label className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300 pt-2 border-t border-slate-100 dark:border-slate-800 cursor-pointer">
+                <span>Custom</span>
+                <input
+                  type="color"
+                  value={ann.color && ann.color.startsWith('#') && ann.color.length === 7 ? ann.color : '#000000'}
+                  onChange={(e) => onUpdate({ color: e.target.value }, true)}
+                  className="w-7 h-6 rounded border border-slate-300 cursor-pointer bg-transparent"
                 />
-              ))}
+              </label>
+            </div>
+          )}
+        </div>
+      )}
+
+      {supportsFill && (
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setColorOpen(false);
+              setFillColorOpen((p) => !p);
+            }}
+            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 border border-slate-200 dark:border-slate-700"
+            title={isNoFill ? 'Fill: No Fill' : `Fill Color: ${ann.fillColor}`}
+          >
+            <PaintBucket className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+            {isNoFill ? (
+              <span className="relative w-4 h-4 rounded-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 overflow-hidden flex items-center justify-center">
+                <span className="w-5 h-0.5 bg-red-500 -rotate-45 block" />
+              </span>
+            ) : (
+              <span
+                className="w-4 h-4 rounded-full border border-slate-300 dark:border-slate-600"
+                style={{ backgroundColor: ann.fillColor }}
+              />
+            )}
+            <ChevronDown className="w-3 h-3 text-slate-400" />
+          </button>
+          {fillColorOpen && (
+            <div className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl z-[120] w-44 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdate({ fillColor: 'transparent' }, true);
+                  setFillColorOpen(false);
+                }}
+                className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                  isNoFill
+                    ? 'bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-950 dark:text-brand-200 dark:border-brand-700'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                }`}
+              >
+                <Ban className="w-3.5 h-3.5 text-red-500" />
+                <span>No Fill</span>
+              </button>
+              <div className="grid grid-cols-4 gap-1.5">
+                {COLOR_PRESETS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`w-7 h-7 rounded-full border transition-transform hover:scale-110 ${
+                      !isNoFill && ann.fillColor?.toLowerCase() === c
+                        ? 'ring-2 ring-brand-500 border-white'
+                        : 'border-slate-300 dark:border-slate-600'
+                    }`}
+                    style={{ backgroundColor: c }}
+                    onClick={() => {
+                      onUpdate({ fillColor: c }, true);
+                      setFillColorOpen(false);
+                    }}
+                  />
+                ))}
+              </div>
+              <label className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300 pt-2 border-t border-slate-100 dark:border-slate-800 cursor-pointer">
+                <span>Custom Fill</span>
+                <input
+                  type="color"
+                  value={!isNoFill && ann.fillColor?.startsWith('#') && ann.fillColor.length === 7 ? ann.fillColor : '#bae6fd'}
+                  onChange={(e) => onUpdate({ fillColor: e.target.value }, true)}
+                  className="w-7 h-6 rounded border border-slate-300 cursor-pointer bg-transparent"
+                />
+              </label>
             </div>
           )}
         </div>
@@ -706,6 +797,18 @@ const EditableTextItem: React.FC<{
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isEditing, commitEdit]);
+
+  useEffect(() => {
+    if (!isEditing) return;
+    const handleFlushEdit = () => {
+      if (valRef.current !== change.newText || change.isNew) {
+        onSaveRef.current({ newText: valRef.current, isNew: false }, false);
+      }
+      setIsEditing(false);
+    };
+    window.addEventListener('toolazon:commit-text-edit', handleFlushEdit);
+    return () => window.removeEventListener('toolazon:commit-text-edit', handleFlushEdit);
+  }, [isEditing, change.newText, change.isNew]);
 
   // Handle drag-to-move for existing text block
   useEffect(() => {
@@ -1201,6 +1304,18 @@ const AnnotationItem: React.FC<{
     document.addEventListener('mousedown', onOutside);
     return () => document.removeEventListener('mousedown', onOutside);
   }, [isEditing, commitTextEdit]);
+
+  useEffect(() => {
+    if (!isEditing || ann.type !== 'text') return;
+    const handleFlushEdit = () => {
+      if (val.trim() && (val !== ann.content || ann.isNew)) {
+        onUpdateRef.current({ content: val, isNew: false }, false);
+      }
+      setIsEditing(false);
+    };
+    window.addEventListener('toolazon:commit-text-edit', handleFlushEdit);
+    return () => window.removeEventListener('toolazon:commit-text-edit', handleFlushEdit);
+  }, [isEditing, ann.type, ann.content, ann.isNew, val]);
 
   // Global mouse listeners for dragging & resizing
   const startDrag = (e: React.MouseEvent, forceMove = false) => {
@@ -2878,6 +2993,7 @@ const PdfEditor: React.FC = () => {
     fillColor: 'transparent',
     strokeWidth: 2,
   });
+  const lastFilledShapeColorRef = useRef<string>('#bae6fd');
 
   const [annotateSettings, setAnnotateSettings] = useState({
     penColor: '#2563eb',
@@ -3085,16 +3201,19 @@ const PdfEditor: React.FC = () => {
 
   const bringSelectedToFront = useCallback(() => {
     if (!selectedElement) return;
+    window.dispatchEvent(new Event('toolazon:commit-text-edit'));
     reorderElement(selectedElement.pageIdx, selectedElement.item.id, 'front');
   }, [selectedElement, reorderElement]);
 
   const sendSelectedToBack = useCallback(() => {
     if (!selectedElement) return;
+    window.dispatchEvent(new Event('toolazon:commit-text-edit'));
     reorderElement(selectedElement.pageIdx, selectedElement.item.id, 'back');
   }, [selectedElement, reorderElement]);
 
   const duplicateSelected = useCallback(() => {
     if (!selectedElement) return;
+    window.dispatchEvent(new Event('toolazon:commit-text-edit'));
     duplicateElement(selectedElement.pageIdx, selectedElement.item.id);
   }, [selectedElement, duplicateElement]);
 
@@ -3663,15 +3782,17 @@ const PdfEditor: React.FC = () => {
   };
 
   const updateSelectedAnnotation = (updates: Partial<Annotation>, recordHistory = true) => {
-    if (selectedPageIdx === null || !selectedId) return;
-    const newPages = [...pages];
-    const page = { ...newPages[selectedPageIdx] };
-    const idx = page.annotations.findIndex((a) => a.id === selectedId);
+    const targetPageIdx = selectedElement?.kind === 'annotation' ? selectedElement.pageIdx : selectedPageIdx;
+    if (targetPageIdx === null || !selectedId) return;
+    const currentPages = pagesRef.current;
+    const targetPage = currentPages[targetPageIdx];
+    if (!targetPage) return;
+    const idx = targetPage.annotations.findIndex((a) => a.id === selectedId);
     if (idx !== -1) {
-      const updated = [...page.annotations];
+      const updated = [...targetPage.annotations];
       updated[idx] = { ...updated[idx], ...updates };
-      page.annotations = updated;
-      newPages[selectedPageIdx] = page;
+      const newPages = [...currentPages];
+      newPages[targetPageIdx] = { ...targetPage, annotations: updated };
       updatePages(newPages, recordHistory);
     }
   };
@@ -4946,10 +5067,19 @@ const PdfEditor: React.FC = () => {
       return null;
     }
 
+    const selectedAnn = selectedElement?.kind === 'annotation' ? selectedElement.item : null;
+    const selectedIsShape = Boolean(
+      selectedAnn &&
+        (FILLABLE_SHAPE_TYPES.has(selectedAnn.type) ||
+          ['line', 'arrow', 'double-arrow'].includes(selectedAnn.type))
+    );
+    const selectedIsFillableShape = Boolean(selectedAnn && FILLABLE_SHAPE_TYPES.has(selectedAnn.type));
+    const selectedFillIsNone = !selectedAnn?.fillColor || selectedAnn.fillColor === 'transparent';
+
     const selectedLabel = selectedElement
       ? selectedElement.kind === 'textChange' || selectedElement.item.type === 'text'
         ? 'Selected Text'
-        : ['rect', 'rounded-rect', 'circle', 'triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'callout', 'line', 'arrow', 'double-arrow'].includes(selectedElement.item.type)
+        : selectedIsShape
         ? 'Selected Shape'
         : 'Selected Element'
       : '';
@@ -4958,10 +5088,112 @@ const PdfEditor: React.FC = () => {
       <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800 py-2 px-4 flex justify-center shadow-xs">
         <div className="flex items-center gap-3 flex-wrap justify-center">
           {showSelectionBar && (
-            <div className="flex items-center gap-1.5 pr-2 border-r border-slate-200 dark:border-slate-700">
+            <div className="flex items-center gap-1.5 pr-2 border-r border-slate-200 dark:border-slate-700 flex-wrap justify-center">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1 hidden sm:inline">
                 {selectedLabel}
               </span>
+              {selectedIsShape && selectedAnn && (
+                <div className="flex items-center gap-2 pr-2 mr-1 border-r border-slate-200 dark:border-slate-700 flex-wrap">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <span>Stroke:</span>
+                    <input
+                      type="color"
+                      value={selectedAnn.color || '#0f172a'}
+                      onChange={(e) => updateSelectedAnnotation({ color: e.target.value }, true)}
+                      title="Shape stroke color"
+                      className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer bg-white dark:bg-slate-800 p-0.5"
+                    />
+                  </label>
+                  {selectedIsFillableShape && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Fill:</span>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          if (!selectedFillIsNone && selectedAnn.fillColor) {
+                            lastFilledShapeColorRef.current = selectedAnn.fillColor;
+                          }
+                          updateSelectedAnnotation({ fillColor: 'transparent' }, true);
+                        }}
+                        className={`h-8 px-2.5 rounded-lg text-xs font-semibold border flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                          selectedFillIsNone
+                            ? 'bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-950 dark:text-brand-200 dark:border-brand-700'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                        }`}
+                        title="No Fill (transparent background)"
+                      >
+                        <Ban className="w-3.5 h-3.5 text-red-500" />
+                        <span>No Fill</span>
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() =>
+                          updateSelectedAnnotation(
+                            {
+                              fillColor: selectedFillIsNone
+                                ? lastFilledShapeColorRef.current
+                                : selectedAnn.fillColor,
+                            },
+                            true
+                          )
+                        }
+                        className={`h-8 px-2.5 rounded-lg text-xs font-semibold border flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                          !selectedFillIsNone
+                            ? 'bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-950 dark:text-brand-200 dark:border-brand-700'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                        }`}
+                        title="Fill shape with color"
+                      >
+                        <PaintBucket className="w-3.5 h-3.5" />
+                        <span>Fill Color</span>
+                      </button>
+                      <input
+                        type="color"
+                        value={
+                          !selectedFillIsNone && selectedAnn.fillColor?.startsWith('#') && selectedAnn.fillColor.length === 7
+                            ? selectedAnn.fillColor
+                            : lastFilledShapeColorRef.current
+                        }
+                        onChange={(e) => {
+                          lastFilledShapeColorRef.current = e.target.value;
+                          updateSelectedAnnotation({ fillColor: e.target.value }, true);
+                        }}
+                        title="Choose fill color"
+                        className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer bg-white dark:bg-slate-800 p-0.5"
+                      />
+                    </div>
+                  )}
+                  <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 h-8 px-1">
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() =>
+                        updateSelectedAnnotation({ strokeWidth: Math.max(1, (selectedAnn.strokeWidth || 2) - 1) }, true)
+                      }
+                      className="p-1 text-slate-500 hover:text-slate-800 dark:hover:text-white"
+                      title="Decrease stroke width"
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <span className="text-xs font-bold px-1.5 text-slate-700 dark:text-slate-200">
+                      {selectedAnn.strokeWidth || 2}px
+                    </span>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() =>
+                        updateSelectedAnnotation({ strokeWidth: Math.min(20, (selectedAnn.strokeWidth || 2) + 1) }, true)
+                      }
+                      className="p-1 text-slate-500 hover:text-slate-800 dark:hover:text-white"
+                      title="Increase stroke width"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              )}
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
@@ -5153,33 +5385,65 @@ const PdfEditor: React.FC = () => {
               {activeTool !== 'shape-line' &&
                 activeTool !== 'shape-arrow' &&
                 activeTool !== 'shape-double-arrow' && (
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Fill:
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Fill:</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (shapeSettings.fillColor !== 'transparent') {
+                        lastFilledShapeColorRef.current = shapeSettings.fillColor;
+                      }
+                      setShapeSettings((s) => ({
+                        ...s,
+                        fillColor: 'transparent',
+                      }));
+                    }}
+                    className={`h-8 px-2.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                      shapeSettings.fillColor === 'transparent'
+                        ? 'border-brand-400 bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-200'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
+                    }`}
+                    title="No Fill (transparent background)"
+                  >
+                    <Ban className="w-3.5 h-3.5 text-red-500" />
+                    <span>No Fill</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() =>
                       setShapeSettings((s) => ({
                         ...s,
-                        fillColor: s.fillColor === 'transparent' ? '#bae6fd' : 'transparent',
+                        fillColor:
+                          s.fillColor === 'transparent'
+                            ? lastFilledShapeColorRef.current
+                            : s.fillColor,
                       }))
                     }
-                    className={`px-2.5 py-1 rounded-lg border text-xs ${
-                      shapeSettings.fillColor === 'transparent'
-                        ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                        : 'border-brand-400 bg-brand-50 dark:bg-brand-900 text-brand-700 dark:text-brand-200'
+                    className={`h-8 px-2.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                      shapeSettings.fillColor !== 'transparent'
+                        ? 'border-brand-400 bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-200'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
                     }`}
+                    title="Fill shape with color"
                   >
-                    {shapeSettings.fillColor === 'transparent' ? 'None' : 'Filled'}
+                    <PaintBucket className="w-3.5 h-3.5" />
+                    <span>Fill Color</span>
                   </button>
-                  {shapeSettings.fillColor !== 'transparent' && (
-                    <input
-                      type="color"
-                      value={shapeSettings.fillColor}
-                      onChange={(e) => setShapeSettings({ ...shapeSettings, fillColor: e.target.value })}
-                      className="w-8 h-8 rounded-lg border border-slate-200 cursor-pointer"
-                    />
-                  )}
-                </label>
+                  <input
+                    type="color"
+                    value={
+                      shapeSettings.fillColor !== 'transparent'
+                        ? shapeSettings.fillColor
+                        : lastFilledShapeColorRef.current
+                    }
+                    onChange={(e) => {
+                      lastFilledShapeColorRef.current = e.target.value;
+                      setShapeSettings({ ...shapeSettings, fillColor: e.target.value });
+                    }}
+                    title="Choose fill color"
+                    className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer bg-white dark:bg-slate-800 p-0.5"
+                  />
+                </div>
               )}
               <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 h-8 px-1">
                 <button

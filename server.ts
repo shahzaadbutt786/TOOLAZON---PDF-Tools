@@ -168,31 +168,66 @@ async function startServer() {
     });
   });
 
-  app.get('/api/download-blogger-html', (_req: Request, res: Response) => {
-    const candidates = [
-      path.join(__dirname, 'public', 'toolazon-blogger.html'),
+  const pickNewestFile = (candidates: string[]): string | undefined => {
+    let newestPath: string | undefined;
+    let newestMtime = -1;
+    for (const candidate of candidates) {
+      if (!fs.existsSync(candidate)) continue;
+      try {
+        const stat = fs.statSync(candidate);
+        if (stat.isFile() && stat.mtimeMs >= newestMtime) {
+          newestMtime = stat.mtimeMs;
+          newestPath = candidate;
+        }
+      } catch {
+        // Ignore stat error
+      }
+    }
+    return newestPath;
+  };
+
+  const sendBloggerHtmlDownload = (res: Response, asAttachment: boolean) => {
+    const target = pickNewestFile([
       path.join(__dirname, 'dist', 'toolazon-blogger.html'),
+      path.join(__dirname, 'public', 'toolazon-blogger.html'),
       path.join(__dirname, 'toolazon-blogger.html'),
-    ];
-    const target = candidates.find((p) => fs.existsSync(p));
+    ]);
     if (!target) {
       res.status(404).json({ error: 'Blogger HTML file not found. Run build first.' });
       return;
     }
-    res.download(target, 'toolazon-blogger.html');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    if (asAttachment) {
+      res.download(target, 'toolazon-blogger.html');
+    } else {
+      res.sendFile(target);
+    }
+  };
+
+  app.get('/api/download-blogger-html', (_req: Request, res: Response) => {
+    sendBloggerHtmlDownload(res, true);
+  });
+
+  app.get('/toolazon-blogger.html', (_req: Request, res: Response) => {
+    sendBloggerHtmlDownload(res, false);
+  });
+
+  app.get('/toolazon-standalone.html', (_req: Request, res: Response) => {
+    sendBloggerHtmlDownload(res, false);
   });
 
   app.get('/api/download-blogger-xml', (_req: Request, res: Response) => {
-    const candidates = [
-      path.join(__dirname, 'public', 'toolazon-blogger-theme.xml'),
+    const target = pickNewestFile([
       path.join(__dirname, 'dist', 'toolazon-blogger-theme.xml'),
+      path.join(__dirname, 'public', 'toolazon-blogger-theme.xml'),
       path.join(__dirname, 'blogger-template.xml'),
-    ];
-    const target = candidates.find((p) => fs.existsSync(p));
+    ]);
     if (!target) {
       res.status(404).json({ error: 'Blogger XML file not found. Run build first.' });
       return;
     }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.download(target, 'toolazon-blogger-theme.xml');
   });
 
