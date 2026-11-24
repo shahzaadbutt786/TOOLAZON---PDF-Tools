@@ -7,6 +7,7 @@ import Footer from './components/Footer';
 import ExtractPages from './components/tools/ExtractPages';
 import CompressPdf from './components/tools/CompressPdf';
 import MergePdf from './components/tools/MergePdf';
+import AlternateMixPdf from './components/tools/AlternateMixPdf';
 import DeletePages from './components/tools/DeletePages';
 import CropPdf from './components/tools/CropPdf';
 import PdfEditor from './components/tools/PdfEditor';
@@ -29,6 +30,7 @@ import ResizePdf from './components/tools/ResizePdf';
 import BatesNumbering from './components/tools/BatesNumbering';
 import BatchRenamePdf from './components/tools/BatchRenamePdf';
 import GenerateQrCode from './components/tools/GenerateQrCode';
+import FlipPdf from './components/tools/FlipPdf';
 import DeskewPdf from './components/tools/DeskewPdf';
 import JpgToPdf from './components/tools/JpgToPdf';
 import HtmlToPdf from './components/tools/HtmlToPdf';
@@ -108,6 +110,9 @@ const TOOL_ROUTE_MAPPING: Record<string, View> = {
   'extract-pages': 'extract-pages',
   'compress-pdf': 'compress-pdf',
   'merge-pdf': 'merge-pdf',
+  'alternate-mix': 'alternate-mix',
+  'alternate': 'alternate-mix',
+  'alternate-and-mix': 'alternate-mix',
   'delete-pages': 'delete-pages',
   'crop-pdf': 'crop-pdf',
   'pdf-editor': 'pdf-editor',
@@ -134,6 +139,9 @@ const TOOL_ROUTE_MAPPING: Record<string, View> = {
   'generateqrcode': 'generate-qr-code',
   'qr-code': 'generate-qr-code',
   'qrcode': 'generate-qr-code',
+  'flip-pdf': 'flip-pdf',
+  'flip': 'flip-pdf',
+  'flippdf': 'flip-pdf',
   'deskew-pdf': 'deskew-pdf',
   'terms': 'terms',
   'privacy': 'privacy',
@@ -365,6 +373,8 @@ const AppContent: React.FC = () => {
           <CompressPdf />
           ) : currentView === 'merge-pdf' ? (
           <MergePdf />
+          ) : currentView === 'alternate-mix' ? (
+          <AlternateMixPdf />
           ) : currentView === 'delete-pages' ? (
           <DeletePages />
           ) : currentView === 'crop-pdf' ? (
@@ -409,6 +419,8 @@ const AppContent: React.FC = () => {
           <BatchRenamePdf />
           ) : currentView === 'generate-qr-code' ? (
           <GenerateQrCode />
+          ) : currentView === 'flip-pdf' ? (
+          <FlipPdf />
           ) : currentView === 'deskew-pdf' ? (
           <DeskewPdf />
           ) : currentView === 'jpg-to-pdf' ? (

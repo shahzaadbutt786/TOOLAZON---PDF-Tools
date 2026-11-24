@@ -87,11 +87,13 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
   ];
 
   const moreTools: { view: Parameters<NavProps['onNavigate']>[0]; labelKey: string; fallback: string }[] = [
+    { view: 'alternate-mix', labelKey: 'tool.alternate.title', fallback: 'Alternate & Mix' },
     { view: 'extract-pages', labelKey: 'tool.extract.title', fallback: 'Extract Pages' },
     { view: 'organize-pdf', labelKey: 'tool.organize.title', fallback: 'Organize PDF' },
     { view: 'header-footer', labelKey: 'tool.page-numbers.title', fallback: 'Page Numbers' },
     { view: 'batch-rename', labelKey: 'tool.batch-rename.title', fallback: 'Batch Rename' },
     { view: 'generate-qr-code', labelKey: 'tool.generate-qr-code.title', fallback: 'QR Code Generator' },
+    { view: 'flip-pdf', labelKey: 'tool.flip-pdf.title', fallback: 'Flip PDF' },
     { view: 'bates-numbering', labelKey: 'tool.bates.title', fallback: 'Bates Numbering' },
     { view: 'protect-pdf', labelKey: 'tool.protect.title', fallback: 'Protect PDF' },
     { view: 'watermark-pdf', labelKey: 'tool.watermark.title', fallback: 'Watermark PDF' },

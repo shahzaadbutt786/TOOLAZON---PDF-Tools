@@ -115,7 +115,8 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
     else if (toolId === 'pdf-to-word' || toolId === 'pdf-word-2' || toolId === 'pdf-ppt' || toolId === 'pdf-text') onNavigate('pdf-to-word');
     else if (toolId === 'split' || toolId === 'split-pages' || toolId === 'split-bookmarks' || toolId === 'split-half' || toolId === 'split-size' || toolId === 'split-text') onNavigate('split-pdf');
     else if (toolId === 'edit-metadata') onNavigate('edit-metadata');
-    else if (toolId === 'organize' || toolId === 'alternate') onNavigate('organize-pdf');
+    else if (toolId === 'organize') onNavigate('organize-pdf');
+    else if (toolId === 'alternate') onNavigate('alternate-mix');
     else if (toolId === 'header-footer' || toolId === 'page-numbers') onNavigate('header-footer');
     else if (toolId === 'excel-pdf') onNavigate('excel-to-pdf');
     else if (toolId === 'pdf-jpg') onNavigate('pdf-to-jpg');
@@ -131,6 +132,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
     else if (toolId === 'bates') onNavigate('bates-numbering');
     else if (toolId === 'batch-rename') onNavigate('batch-rename');
     else if (toolId === 'generate-qr-code' || toolId === 'qr-code') onNavigate('generate-qr-code');
+    else if (toolId === 'flip-pdf' || toolId === 'flip') onNavigate('flip-pdf');
     else if (toolId === 'deskew') onNavigate('deskew-pdf');
     else if (toolId === 'jpg-pdf') onNavigate('jpg-to-pdf');
     else if (toolId === 'html-pdf') onNavigate('html-to-pdf');

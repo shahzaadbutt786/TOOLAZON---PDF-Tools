@@ -142,6 +142,51 @@ export const TOOL_TOURS: Partial<Record<View, ToolTourConfig>> = {
     ],
   },
 
+  'alternate-mix': {
+    toolName: 'Alternate & Mix PDF Pages',
+    tagline: 'Interleave odd and even PDF scans or alternate pages from 2 or more PDFs with custom step counts.',
+    autoNudgeOnWorkspace: true,
+    steps: [
+      {
+        id: 'upload',
+        title: 'Upload Odd & Even PDF Files',
+        description:
+          'Click Upload PDF files or drag and drop two or more PDFs onto the page to start alternating pages.',
+        tip: 'Place the odd pages PDF on the left and the even pages PDF on the right.',
+        selector: '[data-tour="alternate-upload"]',
+        stageHint: 'Upload step',
+      },
+      {
+        id: 'order',
+        title: 'Reorder Files & Set Pick Order or Step',
+        description:
+          'Drag and drop file cards (or use Swap Left / Right) to set document order, toggle Normal or Reverse Order per file, and adjust "Switch document after reading" step size.',
+        tip: 'Use Reverse Order on the right file when even pages were scanned backwards (10, 8, 6, 4, 2).',
+        selector: '[data-tour="alternate-grid"]',
+        stageHint: 'Mix workspace',
+        isWorkspaceStep: true,
+      },
+      {
+        id: 'reverse-preset',
+        title: 'One-Click Collate Reversed Even Preset',
+        description:
+          'Click Collate Reversed Even in the top bar to automatically keep the left (odd) file in Normal Order and switch the right (even) file to Reverse Order.',
+        selector: '[data-tour="alternate-reverse-preset"]',
+        stageHint: 'Top action bar',
+        isWorkspaceStep: true,
+      },
+      {
+        id: 'submit',
+        title: 'Alternate, Mix & Download',
+        description:
+          'Verify the live Resulting Page Sequence Preview, then click Alternate & Mix at the bottom to build and download your collated PDF.',
+        selector: '[data-tour="alternate-submit"]',
+        stageHint: 'Bottom action bar',
+        isWorkspaceStep: true,
+      },
+    ],
+  },
+
   'create-forms': {
     toolName: 'Create PDF Forms',
     tagline: 'Design interactive, fillable AcroForm PDFs from scratch or on top of an existing PDF.',
@@ -479,6 +524,60 @@ export const TOOL_TOURS: Partial<Record<View, ToolTourConfig>> = {
         title: 'Straighten & Export PDF',
         description: 'Save the deskewed PDF with crisp aligned pages ready for reading or OCR.',
         stageHint: 'Bottom bar',
+      },
+    ],
+  },
+
+  'flip-pdf': {
+    toolName: 'Flip PDF',
+    tagline: 'Mirror PDF pages horizontally, vertically, or both with an instant live preview.',
+    autoNudgeOnWorkspace: true,
+    steps: [
+      {
+        id: 'upload',
+        title: 'Upload Your PDF Document',
+        description:
+          'Select one or more PDFs from your computer or drag and drop them onto the upload zone to render crisp page thumbnails.',
+        tip: 'All page rendering and flipping runs 100% locally in your browser.',
+        selector: '[data-tour="flip-upload"]',
+        stageHint: 'Upload step',
+      },
+      {
+        id: 'controls',
+        title: 'Choose Scope & Flip Horizontal, Vertical, or Both',
+        description:
+          'Pick All, Current, Odd, or Even pages, then toggle Flip Horizontal, Flip Vertical, or Both (H + V) to mirror pages immediately.',
+        tip: 'Switch between All and Current Page anytime to combine different mirror directions within one PDF.',
+        selector: '[data-tour="flip-controls"]',
+        stageHint: 'Top studio toolbar',
+        isWorkspaceStep: true,
+      },
+      {
+        id: 'preview',
+        title: 'Inspect Live Preview & Side-by-Side Compare',
+        description:
+          'Check the mirrored result in real time, zoom in to inspect details, toggle center Axis Guides, or turn on Compare Original to view before and after side-by-side.',
+        selector: '[data-tour="flip-preview"]',
+        stageHint: 'Live preview stage',
+        isWorkspaceStep: true,
+      },
+      {
+        id: 'pages',
+        title: 'Fine-Tune Individual Pages',
+        description:
+          'Click any thumbnail in the Pages Overview grid to preview it, or use each card’s H and V toggles to flip specific pages independently.',
+        selector: '[data-tour="flip-pages"]',
+        stageHint: 'Pages overview grid',
+        isWorkspaceStep: true,
+      },
+      {
+        id: 'export',
+        title: 'Apply Flip & Download Your PDF',
+        description:
+          'Once your live preview looks right, click Apply Flip & Download PDF at the bottom to save your mirrored PDF document.',
+        selector: '[data-tour="flip-export"]',
+        stageHint: 'Bottom action bar',
+        isWorkspaceStep: true,
       },
     ],
   },

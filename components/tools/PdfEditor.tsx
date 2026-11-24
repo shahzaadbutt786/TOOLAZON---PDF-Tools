@@ -7,7 +7,11 @@ import {
   Plus, Hand, Search, ArrowLeft, ArrowRight, Underline, ExternalLink, AlertCircle,
   AlignLeft, AlignCenter, AlignRight, Grid3X3, Magnet, Eye, EyeOff,
   Triangle, Diamond, Pentagon, Hexagon, Star, MessageSquare, ArrowUpRight, MoveHorizontal,
-  BringToFront, SendToBack, PaintBucket, Ban
+  BringToFront, SendToBack, PaintBucket, Ban,
+  Lasso, Group, Ungroup,
+  AlignStartVertical, AlignCenterVertical, AlignEndVertical,
+  AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
+  FlipHorizontal2, FlipVertical2
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument, rgb, degrees } from 'pdf-lib';
@@ -26,6 +30,7 @@ import {
   BoxAlignmentTarget,
   BoxSnapGuideResult,
   BoxShapeType,
+  AlignDirection,
   hexToRgb,
   escapeRegExp,
   detectPdfFontStyle,
@@ -47,6 +52,23 @@ import {
   getNextPageZOrder,
   getPageLayerRanks,
   reorderPageElement,
+  reorderPageElements,
+  normalizeRotation,
+  rotatePdfPointAroundCenter,
+  getPdfRotatedRectOrigin,
+  getPdfRotatedSvgOrigin,
+  getAnnotationRawBox,
+  getTextChangeRawBox,
+  getRotatedAABB,
+  rectIntersects,
+  translateAnnotationBy,
+  translateTextChangeBy,
+  expandSelectionWithGroups,
+  FlipAxis,
+  isFlippableAnnotation,
+  flipPageElements,
+  rotatePageElements,
+  alignPageElements,
 } from './pdfEditorHelpers';
 import { SignatureModal } from './SignatureModal';
 
@@ -382,8 +404,9 @@ const ItemActionToolbar: React.FC<{
   onDuplicate: () => void;
   onBringToFront?: () => void;
   onSendToBack?: () => void;
+  onFlip?: (axis: FlipAxis) => void;
   isNearTop?: boolean;
-}> = ({ ann, onUpdate, onDelete, onDuplicate, onBringToFront, onSendToBack, isNearTop }) => {
+}> = ({ ann, onUpdate, onDelete, onDuplicate, onBringToFront, onSendToBack, onFlip, isNearTop }) => {
   const [urlDraft, setUrlDraft] = useState(ann.url || 'https://');
   const [colorOpen, setColorOpen] = useState(false);
   const [fillColorOpen, setFillColorOpen] = useState(false);
@@ -600,6 +623,35 @@ const ItemActionToolbar: React.FC<{
         </div>
       )}
 
+      {isFlippableAnnotation(ann) && onFlip && (
+        <>
+          <button
+            type="button"
+            onClick={() => onFlip('horizontal')}
+            className={`p-1.5 rounded-lg transition-colors ${
+              ann.flipX
+                ? 'bg-brand-100 text-brand-700 dark:bg-brand-900 dark:text-brand-200'
+                : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400'
+            }`}
+            title="Flip Horizontal"
+          >
+            <FlipHorizontal2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onFlip('vertical')}
+            className={`p-1.5 rounded-lg transition-colors ${
+              ann.flipY
+                ? 'bg-brand-100 text-brand-700 dark:bg-brand-900 dark:text-brand-200'
+                : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400'
+            }`}
+            title="Flip Vertical"
+          >
+            <FlipVertical2 className="w-4 h-4" />
+          </button>
+        </>
+      )}
+
       {onBringToFront && (
         <button
           type="button"
@@ -654,8 +706,12 @@ const EditableTextItem: React.FC<{
   onSendToBack: () => void;
   layerZIndex: number;
   isSelected: boolean;
-  onSelect: () => void;
+  isMultiSelected?: boolean;
+  disablePointerEvents?: boolean;
+  onSelect: (e?: React.MouseEvent, phase?: 'down' | 'click') => void;
   onDragComplete?: () => void;
+  onMultiDragStart?: () => void;
+  onMultiDragMove?: (dx: number, dy: number, recordHistory: boolean) => void;
   onSnapMove?: (
     candidateVx: number,
     candidateVy: number,
@@ -675,8 +731,12 @@ const EditableTextItem: React.FC<{
   onSendToBack,
   layerZIndex,
   isSelected,
+  isMultiSelected = false,
+  disablePointerEvents = false,
   onSelect,
   onDragComplete,
+  onMultiDragStart,
+  onMultiDragMove,
   onSnapMove,
   onSnapEnd,
 }) => {
@@ -700,6 +760,12 @@ const EditableTextItem: React.FC<{
   valRef.current = val;
   const onDragCompleteRef = useRef(onDragComplete);
   onDragCompleteRef.current = onDragComplete;
+  const onMultiDragStartRef = useRef(onMultiDragStart);
+  onMultiDragStartRef.current = onMultiDragStart;
+  const onMultiDragMoveRef = useRef(onMultiDragMove);
+  onMultiDragMoveRef.current = onMultiDragMove;
+  const isMultiSelectedRef = useRef(isMultiSelected);
+  isMultiSelectedRef.current = isMultiSelected;
   const onSnapMoveRef = useRef(onSnapMove);
   onSnapMoveRef.current = onSnapMove;
   const onSnapEndRef = useRef(onSnapEnd);
@@ -763,6 +829,7 @@ const EditableTextItem: React.FC<{
       change.textDecoration !== 'none' ||
       (change.textAlign && change.textAlign !== 'left') ||
       change.boxWidth !== undefined ||
+      normalizeRotation(change.rotation) !== 0 ||
       Math.abs(change.viewportX - change.origViewportX) > 0.5 ||
       Math.abs(change.viewportY - change.origViewportY) > 0.5,
     [change]
@@ -861,6 +928,10 @@ const EditableTextItem: React.FC<{
       if (!start.moved) return;
       const coords = computeCoords(e.clientX, e.clientY, e.shiftKey);
       start.lastCoords = coords;
+      if (isMultiSelectedRef.current && onMultiDragMoveRef.current) {
+        onMultiDragMoveRef.current(coords.viewportX - start.origVx, coords.viewportY - start.origVy, false);
+        return;
+      }
       onSaveRef.current(
         {
           newText: valRef.current,
@@ -880,14 +951,18 @@ const EditableTextItem: React.FC<{
       if (moved) {
         justDraggedRef.current = true;
         onDragCompleteRef.current?.();
-        onSaveRef.current(
-          {
-            newText: valRef.current,
-            isNew: false,
-            ...finalCoords,
-          },
-          true
-        );
+        if (isMultiSelectedRef.current && onMultiDragMoveRef.current) {
+          onMultiDragMoveRef.current(finalCoords.viewportX - start.origVx, finalCoords.viewportY - start.origVy, true);
+        } else {
+          onSaveRef.current(
+            {
+              newText: valRef.current,
+              isNew: false,
+              ...finalCoords,
+            },
+            true
+          );
+        }
         setTimeout(() => {
           justDraggedRef.current = false;
         }, 80);
@@ -903,6 +978,9 @@ const EditableTextItem: React.FC<{
   }, [isDragging, scale, pageRotation]);
 
   const handleStartMove = (e: React.MouseEvent) => {
+    if (isMultiSelectedRef.current) {
+      onMultiDragStartRef.current?.();
+    }
     setIsDragging(true);
     dragStartRef.current = {
       mouseX: e.clientX,
@@ -1028,11 +1106,12 @@ const EditableTextItem: React.FC<{
   // Rendered text box aligned pixel-for-pixel at PDF baseline
   const left = change.viewportX * scale;
   const top = change.viewportY * scale - liveBaselineOffset;
-  const isNearTop = top < 70;
+  const itemRotation = normalizeRotation(change.rotation || 0);
   const isDeleted = change.newText === '';
   const isMoved =
     Math.abs(change.viewportX - change.origViewportX) > 2 ||
-    Math.abs(change.viewportY - change.origViewportY) > 2;
+    Math.abs(change.viewportY - change.origViewportY) > 2 ||
+    itemRotation !== 0;
 
   // Match textarea and committed preview box widths identically so wrapped lines never collapse into 1 line
   const activeText = isEditing ? val : change.newText;
@@ -1053,6 +1132,9 @@ const EditableTextItem: React.FC<{
           Math.ceil(measuredLineWidthPx + (isEditing ? 10 : 4))
         )
       );
+  const visualHeightPx = containerRef.current?.offsetHeight || Math.ceil(styleState.size * 1.18 * scale);
+  const visualAABB = getRotatedAABB(left, top, computedBoxWidthPx, visualHeightPx, itemRotation);
+  const isNearTop = visualAABB.y < 70;
 
   const cssStyle: React.CSSProperties = {
     fontSize: `${styleState.size * scale}px`,
@@ -1091,15 +1173,15 @@ const EditableTextItem: React.FC<{
         }}
       />
 
-      {!isDeleted && (isSelected || isEditing) && (
+      {!isDeleted && ((isSelected && !isMultiSelected) || isEditing) && (
         <div
           ref={toolbarRef}
           style={{
             position: 'absolute',
-            left,
-            top,
-            width: `${computedBoxWidthPx}px`,
-            height: containerRef.current?.offsetHeight || Math.ceil(styleState.size * 1.18 * scale),
+            left: visualAABB.x,
+            top: visualAABB.y,
+            width: `${visualAABB.width}px`,
+            height: `${visualAABB.height}px`,
             pointerEvents: 'none',
             zIndex: 1100,
           }}
@@ -1122,6 +1204,23 @@ const EditableTextItem: React.FC<{
             isEditing={isEditing}
             isNearTop={isNearTop}
           />
+        </div>
+      )}
+
+      {!isDeleted && ((isSelected && !isMultiSelected) || isEditing) && (
+        <div
+          style={{
+            position: 'absolute',
+            left,
+            top,
+            width: `${computedBoxWidthPx}px`,
+            height: visualHeightPx,
+            transform: itemRotation ? `rotate(${itemRotation}deg)` : undefined,
+            transformOrigin: 'center center',
+            pointerEvents: 'none',
+            zIndex: 1100,
+          }}
+        >
           <div
             onMouseDown={handleStartWidthResize}
             onDoubleClick={(e) => {
@@ -1141,19 +1240,25 @@ const EditableTextItem: React.FC<{
         <div
           ref={containerRef}
           onMouseDown={(e) => {
+            if (disablePointerEvents) return;
             e.stopPropagation();
             if (!isEditing && e.button === 0) {
-              onSelect();
-              handleStartMove(e);
+              onSelect(e, 'down');
+              if (!e.shiftKey) {
+                handleStartMove(e);
+              }
             }
           }}
           onClick={(e) => {
+            if (disablePointerEvents) return;
             e.stopPropagation();
             if (justDraggedRef.current) return;
-            onSelect();
-            if (!isEditing) setIsEditing(true);
+            onSelect(e, 'click');
+            if (!isEditing && !e.shiftKey && !isMultiSelected) setIsEditing(true);
           }}
-          className={`absolute pointer-events-auto rounded-sm ${
+          className={`absolute rounded-sm ${
+            disablePointerEvents ? 'pointer-events-none' : 'pointer-events-auto'
+          } ${
             isSelected || isEditing
               ? 'ring-2 ring-brand-500'
               : 'hover:ring-1 hover:ring-brand-400'
@@ -1164,6 +1269,8 @@ const EditableTextItem: React.FC<{
             width: `${computedBoxWidthPx}px`,
             minHeight: styleState.size * 1.18 * scale + 'px',
             backgroundColor: isMoved ? 'transparent' : change.bgColor || '#ffffff',
+            transform: itemRotation ? `rotate(${itemRotation}deg)` : undefined,
+            transformOrigin: 'center center',
             zIndex: isEditing ? 1000 : layerZIndex,
           }}
         >
@@ -1202,7 +1309,9 @@ const EditableTextItem: React.FC<{
 const AnnotationItem: React.FC<{
   ann: Annotation;
   isSelected: boolean;
-  onSelect: () => void;
+  isMultiSelected?: boolean;
+  disablePointerEvents?: boolean;
+  onSelect: (e?: React.MouseEvent, phase?: 'down' | 'click') => void;
   scale: number;
   pageWidth: number;
   onUpdate: (updates: Partial<Annotation>, recordHistory?: boolean) => void;
@@ -1210,8 +1319,11 @@ const AnnotationItem: React.FC<{
   onDuplicate: () => void;
   onBringToFront: () => void;
   onSendToBack: () => void;
+  onFlip?: (axis: FlipAxis) => void;
   layerZIndex: number;
   onDragComplete?: () => void;
+  onMultiDragStart?: () => void;
+  onMultiDragMove?: (dx: number, dy: number, recordHistory: boolean) => void;
   onSnapTextDrag?: (
     candidateX: number,
     candidateY: number,
@@ -1237,6 +1349,8 @@ const AnnotationItem: React.FC<{
 }> = ({
   ann,
   isSelected,
+  isMultiSelected = false,
+  disablePointerEvents = false,
   onSelect,
   scale,
   pageWidth,
@@ -1245,8 +1359,11 @@ const AnnotationItem: React.FC<{
   onDuplicate,
   onBringToFront,
   onSendToBack,
+  onFlip,
   layerZIndex,
   onDragComplete,
+  onMultiDragStart,
+  onMultiDragMove,
   onSnapTextDrag,
   onSnapTextDragEnd,
   onSnapBoxDrag,
@@ -1258,10 +1375,17 @@ const AnnotationItem: React.FC<{
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const justDraggedRef = useRef(false);
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
   const onDragCompleteRef = useRef(onDragComplete);
   onDragCompleteRef.current = onDragComplete;
+  const onMultiDragStartRef = useRef(onMultiDragStart);
+  onMultiDragStartRef.current = onMultiDragStart;
+  const onMultiDragMoveRef = useRef(onMultiDragMove);
+  onMultiDragMoveRef.current = onMultiDragMove;
+  const isMultiSelectedRef = useRef(isMultiSelected);
+  isMultiSelectedRef.current = isMultiSelected;
   const onSnapTextDragRef = useRef(onSnapTextDrag);
   onSnapTextDragRef.current = onSnapTextDrag;
   const onSnapTextDragEndRef = useRef(onSnapTextDragEnd);
@@ -1347,9 +1471,13 @@ const AnnotationItem: React.FC<{
 
   // Global mouse listeners for dragging & resizing
   const startDrag = (e: React.MouseEvent, forceMove = false) => {
-    if ((!forceMove && isEditing) || e.button !== 0) return;
+    if ((!forceMove && isEditing) || e.button !== 0 || disablePointerEvents) return;
     e.stopPropagation();
-    onSelect();
+    onSelect(e, 'down');
+    if (e.shiftKey) return;
+    if (isMultiSelectedRef.current) {
+      onMultiDragStartRef.current?.();
+    }
     dragRef.current = { mouseX: e.clientX, mouseY: e.clientY, origX: ann.x, origY: ann.y, moved: false };
 
     const computePos = (ev: MouseEvent) => {
@@ -1373,11 +1501,18 @@ const AnnotationItem: React.FC<{
         dragRef.current.moved = true;
       }
       if (!dragRef.current.moved) return;
-      onUpdateRef.current(computePos(ev), false);
+      const pos = computePos(ev);
+      if (isMultiSelectedRef.current && onMultiDragMoveRef.current) {
+        onMultiDragMoveRef.current(pos.x - dragRef.current.origX, pos.y - dragRef.current.origY, false);
+        return;
+      }
+      onUpdateRef.current(pos, false);
     };
 
     const onUp = (ev: MouseEvent) => {
       const moved = Boolean(dragRef.current?.moved);
+      const origX = dragRef.current?.origX ?? ann.x;
+      const origY = dragRef.current?.origY ?? ann.y;
       const finalPos = moved ? computePos(ev) : null;
       dragRef.current = null;
       window.removeEventListener('mousemove', onMove);
@@ -1388,8 +1523,16 @@ const AnnotationItem: React.FC<{
         onSnapBoxDragEndRef.current?.();
       }
       if (moved && finalPos) {
+        justDraggedRef.current = true;
         onDragCompleteRef.current?.();
-        onUpdateRef.current(finalPos, true);
+        if (isMultiSelectedRef.current && onMultiDragMoveRef.current) {
+          onMultiDragMoveRef.current(finalPos.x - origX, finalPos.y - origY, true);
+        } else {
+          onUpdateRef.current(finalPos, true);
+        }
+        setTimeout(() => {
+          justDraggedRef.current = false;
+        }, 80);
       }
     };
 
@@ -1398,9 +1541,13 @@ const AnnotationItem: React.FC<{
   };
 
   const startPointsDrag = (e: React.MouseEvent) => {
-    if (e.button !== 0 || !ann.points || ann.points.length < 2) return;
+    if (e.button !== 0 || !ann.points || ann.points.length < 2 || disablePointerEvents) return;
     e.stopPropagation();
-    onSelect();
+    onSelect(e, 'down');
+    if (e.shiftKey) return;
+    if (isMultiSelectedRef.current) {
+      onMultiDragStartRef.current?.();
+    }
     const startMouseX = e.clientX;
     const startMouseY = e.clientY;
     const origPoints = ann.points.map((p) => ({ ...p }));
@@ -1423,12 +1570,16 @@ const AnnotationItem: React.FC<{
       const appliedDx = snapped.x - minX;
       const appliedDy = snapped.y - minY;
       return {
-        x: snapped.x,
-        y: snapped.y,
-        points: origPoints.map((pt) => ({
-          x: Math.max(0, Math.round((pt.x + appliedDx) * 10) / 10),
-          y: Math.max(0, Math.round((pt.y + appliedDy) * 10) / 10),
-        })),
+        appliedDx,
+        appliedDy,
+        update: {
+          x: snapped.x,
+          y: snapped.y,
+          points: origPoints.map((pt) => ({
+            x: Math.max(0, Math.round((pt.x + appliedDx) * 10) / 10),
+            y: Math.max(0, Math.round((pt.y + appliedDy) * 10) / 10),
+          })),
+        },
       };
     };
 
@@ -1437,17 +1588,30 @@ const AnnotationItem: React.FC<{
         moved = true;
       }
       if (!moved) return;
-      onUpdateRef.current(computePoints(ev), false);
+      const res = computePoints(ev);
+      if (isMultiSelectedRef.current && onMultiDragMoveRef.current) {
+        onMultiDragMoveRef.current(res.appliedDx, res.appliedDy, false);
+        return;
+      }
+      onUpdateRef.current(res.update, false);
     };
 
     const onUp = (ev: MouseEvent) => {
-      const finalUpdate = moved ? computePoints(ev) : null;
+      const finalRes = moved ? computePoints(ev) : null;
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
       onSnapBoxDragEndRef.current?.();
-      if (moved && finalUpdate) {
+      if (moved && finalRes) {
+        justDraggedRef.current = true;
         onDragCompleteRef.current?.();
-        onUpdateRef.current(finalUpdate, true);
+        if (isMultiSelectedRef.current && onMultiDragMoveRef.current) {
+          onMultiDragMoveRef.current(finalRes.appliedDx, finalRes.appliedDy, true);
+        } else {
+          onUpdateRef.current(finalRes.update, true);
+        }
+        setTimeout(() => {
+          justDraggedRef.current = false;
+        }, 80);
       }
     };
 
@@ -1458,7 +1622,8 @@ const AnnotationItem: React.FC<{
   const startResize = (e: React.MouseEvent, corner: 'nw' | 'ne' | 'sw' | 'se') => {
     e.stopPropagation();
     e.preventDefault();
-    onSelect();
+    onSelect(e, 'down');
+    const itemRot = normalizeRotation(ann.rotation || 0);
     resizeRef.current = {
       corner,
       mouseX: e.clientX,
@@ -1474,28 +1639,57 @@ const AnnotationItem: React.FC<{
       const r = resizeRef.current!;
       const dx = (ev.clientX - r.mouseX) / scale;
       const dy = (ev.clientY - r.mouseY) / scale;
-      let newX = r.origX;
-      let newY = r.origY;
+
+      if (itemRot === 0) {
+        let newX = r.origX;
+        let newY = r.origY;
+        let newW = r.origW;
+        let newH = r.origH;
+
+        if (r.corner.includes('e')) newW = Math.max(12, r.origW + dx);
+        if (r.corner.includes('s')) newH = Math.max(12, r.origH + dy);
+        if (r.corner.includes('w')) {
+          const w = Math.max(12, r.origW - dx);
+          newX = r.origX + (r.origW - w);
+          newW = w;
+        }
+        if (r.corner.includes('n')) {
+          const h = Math.max(12, r.origH - dy);
+          newY = r.origY + (r.origH - h);
+          newH = h;
+        }
+        const rawRect = { x: newX, y: newY, width: newW, height: newH };
+        if (onSnapBoxResizeRef.current) {
+          return onSnapBoxResizeRef.current(rawRect, r.corner, ev.shiftKey, ann);
+        }
+        return rawRect;
+      }
+
+      const rad = (itemRot * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const ldx = dx * cos + dy * sin;
+      const ldy = -dx * sin + dy * cos;
       let newW = r.origW;
       let newH = r.origH;
-
-      if (r.corner.includes('e')) newW = Math.max(12, r.origW + dx);
-      if (r.corner.includes('s')) newH = Math.max(12, r.origH + dy);
-      if (r.corner.includes('w')) {
-        const w = Math.max(12, r.origW - dx);
-        newX = r.origX + (r.origW - w);
-        newW = w;
-      }
-      if (r.corner.includes('n')) {
-        const h = Math.max(12, r.origH - dy);
-        newY = r.origY + (r.origH - h);
-        newH = h;
-      }
-      const rawRect = { x: newX, y: newY, width: newW, height: newH };
-      if (onSnapBoxResizeRef.current) {
-        return onSnapBoxResizeRef.current(rawRect, r.corner, ev.shiftKey, ann);
-      }
-      return rawRect;
+      if (r.corner.includes('e')) newW = Math.max(12, r.origW + ldx);
+      if (r.corner.includes('w')) newW = Math.max(12, r.origW - ldx);
+      if (r.corner.includes('s')) newH = Math.max(12, r.origH + ldy);
+      if (r.corner.includes('n')) newH = Math.max(12, r.origH - ldy);
+      const dW = newW - r.origW;
+      const dH = newH - r.origH;
+      const dcxLocal = r.corner.includes('w') ? -dW / 2 : dW / 2;
+      const dcyLocal = r.corner.includes('n') ? -dH / 2 : dH / 2;
+      const origCx = r.origX + r.origW / 2;
+      const origCy = r.origY + r.origH / 2;
+      const newCx = origCx + dcxLocal * cos - dcyLocal * sin;
+      const newCy = origCy + dcxLocal * sin + dcyLocal * cos;
+      return {
+        x: Math.round((newCx - newW / 2) * 10) / 10,
+        y: Math.round((newCy - newH / 2) * 10) / 10,
+        width: Math.round(newW * 10) / 10,
+        height: Math.round(newH * 10) / 10,
+      };
     };
 
     const onMove = (ev: MouseEvent) => {
@@ -1547,6 +1741,7 @@ const AnnotationItem: React.FC<{
   if (ann.type === 'text') {
     const fontSize = (ann.fontSize || 14) * scale;
     const fontFamily = cssFontFamily(ann.fontFamily);
+    const itemRotation = normalizeRotation(ann.rotation || 0);
     const styleState = {
       weight: ann.fontWeight || 'normal',
       style: ann.fontStyle || 'normal',
@@ -1556,13 +1751,15 @@ const AnnotationItem: React.FC<{
       family: ann.fontFamily || 'Helvetica',
       align: (ann.textAlign || 'left') as 'left' | 'center' | 'right',
     };
-    const isNearTop = ann.y * scale < 70;
     const activeText = isEditing ? val : (ann.content || '');
     const measuredW = measureMaxTextLineWidth(activeText || 'Type text...', fontSize, fontFamily, styleState.weight, styleState.style);
     const maxAllowedPx = Math.max(40, (pageWidth - ann.x - 8) * scale);
     const boxWidthPx = ann.boxWidth
       ? Math.max(24, ann.boxWidth * scale)
       : Math.min(maxAllowedPx, Math.max(80, Math.ceil(measuredW + 18)));
+    const boxHeightPx = containerRef.current?.offsetHeight || Math.ceil(fontSize * 1.3);
+    const visualAABB = getRotatedAABB(ann.x * scale, ann.y * scale, boxWidthPx, boxHeightPx, itemRotation);
+    const isNearTop = visualAABB.y < 70;
 
     const handleAnnStyleChange = (key: string, value: any) => {
       const updates: Partial<Annotation> = { content: val, isNew: false };
@@ -1579,7 +1776,7 @@ const AnnotationItem: React.FC<{
     const startTextBoxWidthResize = (e: React.MouseEvent) => {
       e.stopPropagation();
       e.preventDefault();
-      onSelect();
+      onSelect(e, 'down');
       const startX = e.clientX;
       const origWUnscaled = boxWidthPx / scale;
       let moved = false;
@@ -1607,15 +1804,15 @@ const AnnotationItem: React.FC<{
 
     return (
       <>
-        {(isSelected || isEditing) && (
+        {((isSelected && !isMultiSelected) || isEditing) && (
           <div
             ref={toolbarRef}
             style={{
               position: 'absolute',
-              left: ann.x * scale,
-              top: ann.y * scale,
-              width: `${boxWidthPx}px`,
-              height: containerRef.current?.offsetHeight || Math.ceil(fontSize * 1.3),
+              left: visualAABB.x,
+              top: visualAABB.y,
+              width: `${visualAABB.width}px`,
+              height: `${visualAABB.height}px`,
               pointerEvents: 'none',
               zIndex: 1100,
             }}
@@ -1638,6 +1835,23 @@ const AnnotationItem: React.FC<{
               isEditing={isEditing}
               isNearTop={isNearTop}
             />
+          </div>
+        )}
+
+        {((isSelected && !isMultiSelected) || isEditing) && (
+          <div
+            style={{
+              position: 'absolute',
+              left: ann.x * scale,
+              top: ann.y * scale,
+              width: `${boxWidthPx}px`,
+              height: `${boxHeightPx}px`,
+              transform: itemRotation ? `rotate(${itemRotation}deg)` : undefined,
+              transformOrigin: 'center center',
+              pointerEvents: 'none',
+              zIndex: 1100,
+            }}
+          >
             <div
               onMouseDown={startTextBoxWidthResize}
               onDoubleClick={(e) => {
@@ -1657,22 +1871,29 @@ const AnnotationItem: React.FC<{
           ref={containerRef}
           onMouseDown={startDrag}
           onClick={(e) => {
+            if (disablePointerEvents) return;
             e.stopPropagation();
-            onSelect();
+            if (justDraggedRef.current) return;
+            onSelect(e, 'click');
           }}
           onDoubleClick={(e) => {
+            if (disablePointerEvents) return;
             e.stopPropagation();
-            setIsEditing(true);
+            if (!isMultiSelected) setIsEditing(true);
           }}
           style={{
             position: 'absolute',
             left: ann.x * scale,
             top: ann.y * scale,
             width: `${boxWidthPx}px`,
+            transform: itemRotation ? `rotate(${itemRotation}deg)` : undefined,
+            transformOrigin: 'center center',
             zIndex: isEditing ? 1000 : layerZIndex,
             cursor: isEditing ? 'text' : 'move',
           }}
-          className={`group rounded ${isSelected || isEditing ? 'ring-2 ring-brand-500' : 'hover:ring-1 hover:ring-brand-300'}`}
+          className={`group rounded ${
+            disablePointerEvents ? 'pointer-events-none' : 'pointer-events-auto'
+          } ${isSelected || isEditing ? 'ring-2 ring-brand-500' : 'hover:ring-1 hover:ring-brand-300'}`}
         >
 
         {isEditing ? (
@@ -1787,7 +2008,7 @@ const AnnotationItem: React.FC<{
 
     return (
       <>
-        {isSelected && (
+        {isSelected && !isMultiSelected && (
           <div style={{ position: 'absolute', left: minX * scale, top: minY * scale, zIndex: 1100 }}>
             <ItemActionToolbar
               ann={ann}
@@ -1796,6 +2017,7 @@ const AnnotationItem: React.FC<{
               onDuplicate={onDuplicate}
               onBringToFront={onBringToFront}
               onSendToBack={onSendToBack}
+              onFlip={onFlip}
               isNearTop={minY * scale < 70}
             />
           </div>
@@ -1820,11 +2042,15 @@ const AnnotationItem: React.FC<{
             strokeLinecap="round"
             strokeLinejoin="round"
             opacity={ann.type === 'highlight' ? 0.35 : 1}
-            className={`pointer-events-auto cursor-move ${isSelected ? 'drop-shadow-[0_0_4px_rgba(14,165,233,0.9)]' : 'hover:opacity-80'}`}
+            className={`${
+              disablePointerEvents ? 'pointer-events-none' : 'pointer-events-auto cursor-move'
+            } ${isSelected ? 'drop-shadow-[0_0_4px_rgba(14,165,233,0.9)]' : 'hover:opacity-80'}`}
             onMouseDown={startPointsDrag}
             onClick={(e) => {
+              if (disablePointerEvents) return;
               e.stopPropagation();
-              onSelect();
+              if (justDraggedRef.current) return;
+              onSelect(e, 'click');
             }}
           />
           {arrowGeom &&
@@ -1833,11 +2059,13 @@ const AnnotationItem: React.FC<{
                 key={hpIdx}
                 d={hp}
                 fill={ann.color || '#2563eb'}
-                className="pointer-events-auto cursor-move"
+                className={disablePointerEvents ? 'pointer-events-none' : 'pointer-events-auto cursor-move'}
                 onMouseDown={startPointsDrag}
                 onClick={(e) => {
+                  if (disablePointerEvents) return;
                   e.stopPropagation();
-                  onSelect();
+                  if (justDraggedRef.current) return;
+                  onSelect(e, 'click');
                 }}
               />
             ))}
@@ -1849,7 +2077,9 @@ const AnnotationItem: React.FC<{
   // --- BOX-BASED ANNOTATIONS (Image, Signature, Shapes, Whiteout, Link, Forms) ---
   const w = (ann.width || 24) * scale;
   const h = (ann.height || 24) * scale;
-  const isNearTop = ann.y * scale < 70;
+  const itemRotation = normalizeRotation(ann.rotation || 0);
+  const visualAABB = getRotatedAABB(ann.x * scale, ann.y * scale, w, h, itemRotation);
+  const isNearTop = visualAABB.y < 70;
   const boxShapeTypes: BoxShapeType[] = [
     'rounded-rect',
     'triangle',
@@ -1863,37 +2093,56 @@ const AnnotationItem: React.FC<{
 
   return (
     <>
-      {isSelected && (
-        <div
-          style={{
-            position: 'absolute',
-            left: ann.x * scale,
-            top: ann.y * scale,
-            width: w,
-            height: h,
-            pointerEvents: 'none',
-            zIndex: 1100,
-          }}
-        >
-          <ItemActionToolbar
-            ann={ann}
-            onUpdate={onUpdate}
-            onDelete={onDelete}
-            onDuplicate={onDuplicate}
-            onBringToFront={onBringToFront}
-            onSendToBack={onSendToBack}
-            isNearTop={isNearTop}
-          />
-          {renderResizeHandles()}
-        </div>
+      {isSelected && !isMultiSelected && (
+        <>
+          <div
+            style={{
+              position: 'absolute',
+              left: visualAABB.x,
+              top: visualAABB.y,
+              width: visualAABB.width,
+              height: visualAABB.height,
+              pointerEvents: 'none',
+              zIndex: 1100,
+            }}
+          >
+            <ItemActionToolbar
+              ann={ann}
+              onUpdate={onUpdate}
+              onDelete={onDelete}
+              onDuplicate={onDuplicate}
+              onBringToFront={onBringToFront}
+              onSendToBack={onSendToBack}
+              onFlip={onFlip}
+              isNearTop={isNearTop}
+            />
+          </div>
+          <div
+            style={{
+              position: 'absolute',
+              left: ann.x * scale,
+              top: ann.y * scale,
+              width: w,
+              height: h,
+              transform: itemRotation ? `rotate(${itemRotation}deg)` : undefined,
+              transformOrigin: 'center center',
+              pointerEvents: 'none',
+              zIndex: 1100,
+            }}
+          >
+            {renderResizeHandles()}
+          </div>
+        </>
       )}
 
       <div
         ref={containerRef}
         onMouseDown={startDrag}
         onClick={(e) => {
+          if (disablePointerEvents) return;
           e.stopPropagation();
-          onSelect();
+          if (justDraggedRef.current) return;
+          onSelect(e, 'click');
         }}
         style={{
           position: 'absolute',
@@ -1901,16 +2150,18 @@ const AnnotationItem: React.FC<{
           top: ann.y * scale,
           width: w,
           height: h,
+          transform: itemRotation ? `rotate(${itemRotation}deg)` : undefined,
+          transformOrigin: 'center center',
           zIndex: layerZIndex,
           cursor: 'move',
         }}
-        className={
+        className={`${disablePointerEvents ? 'pointer-events-none' : 'pointer-events-auto'} ${
           isSelected
             ? 'ring-2 ring-brand-500'
             : ann.type === 'whiteout'
             ? ''
             : 'hover:ring-1 hover:ring-brand-300'
-        }
+        }`}
       >
 
       {ann.type === 'image' && ann.dataUrl && (
@@ -1918,6 +2169,11 @@ const AnnotationItem: React.FC<{
           src={ann.dataUrl}
           alt="Inserted"
           draggable={false}
+          style={
+            ann.flipX || ann.flipY
+              ? { transform: `scale(${ann.flipX ? -1 : 1}, ${ann.flipY ? -1 : 1})` }
+              : undefined
+          }
           className="w-full h-full object-contain pointer-events-none select-none"
         />
       )}
@@ -1949,7 +2205,9 @@ const AnnotationItem: React.FC<{
               ann.type as BoxShapeType,
               Math.max(1, w),
               Math.max(1, h),
-              ((ann.strokeWidth || 2) * scale) / 2
+              ((ann.strokeWidth || 2) * scale) / 2,
+              Boolean(ann.flipX),
+              Boolean(ann.flipY)
             )}
             stroke={ann.color || '#000000'}
             strokeWidth={(ann.strokeWidth || 2) * scale}
@@ -2014,7 +2272,8 @@ interface PdfPageRendererProps {
   index: number;
   file: File | null;
   activeTool: ToolType;
-  selectedId: string | null;
+  selectedIds: string[];
+  marqueeRect: { x: number; y: number; width: number; height: number } | null;
   isDrawing: boolean;
   currentPath: { x: number; y: number }[];
   dragStart: { x: number; y: number } | null;
@@ -2030,10 +2289,11 @@ interface PdfPageRendererProps {
   gridSpacing: number;
   searchResults: SearchMatch[];
   currentMatchId: string | null;
-  onSelect: (id: string) => void;
+  onPageDims?: (pageIdx: number, dims: { width: number; height: number }) => void;
+  onSelect: (id: string, e?: React.MouseEvent, phase?: 'down' | 'click') => void;
   onMouseDown: (e: React.MouseEvent) => void;
   onMouseMove: (e: React.MouseEvent) => void;
-  onMouseUp: () => void;
+  onMouseUp: (e?: React.MouseEvent) => void;
   onPageClick: (e: React.MouseEvent, snappedPoint?: { x: number; y: number }) => void;
   onEdit: (change: TextChange, recordHistory?: boolean) => void;
   onEditChange: (id: string, updates: Partial<TextChange>, fallbackChange: TextChange, recordHistory?: boolean) => void;
@@ -2044,7 +2304,10 @@ interface PdfPageRendererProps {
   onDuplicateAnnotation: (id: string) => void;
   onBringToFront: (id: string) => void;
   onSendToBack: (id: string) => void;
+  onFlipAnnotation?: (id: string, axis: FlipAxis) => void;
   onDragComplete?: () => void;
+  onMultiDragStart?: () => void;
+  onMultiDragMove?: (dx: number, dy: number, recordHistory: boolean) => void;
 }
 
 const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
@@ -2052,7 +2315,8 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
   index,
   file,
   activeTool,
-  selectedId,
+  selectedIds,
+  marqueeRect,
   isDrawing,
   currentPath,
   dragStart,
@@ -2068,6 +2332,7 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
   gridSpacing,
   searchResults,
   currentMatchId,
+  onPageDims,
   onSelect,
   onMouseDown,
   onMouseMove,
@@ -2082,10 +2347,15 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
   onDuplicateAnnotation,
   onBringToFront,
   onSendToBack,
+  onFlipAnnotation,
   onDragComplete,
+  onMultiDragStart,
+  onMultiDragMove,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [originalDims, setOriginalDims] = useState<{ width: number; height: number } | null>(null);
+  const onPageDimsRef = useRef(onPageDims);
+  onPageDimsRef.current = onPageDims;
   const [textItems, setTextItems] = useState<PdfTextItem[]>([]);
   const [hoverPreview, setHoverPreview] = useState<{
     leftX: number;
@@ -2114,7 +2384,9 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
     const renderPage = async () => {
       try {
         if (page.isInserted) {
-          setOriginalDims({ width: 612, height: 792 });
+          const insDims = { width: 612, height: 792 };
+          setOriginalDims(insDims);
+          onPageDimsRef.current?.(index, insDims);
           const vw = 612 * page.scale;
           const vh = 792 * page.scale;
           if (canvasRef.current) {
@@ -2135,7 +2407,9 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
         const pdfPage = await pdf.getPage(page.index + 1);
         const unscaledViewport = pdfPage.getViewport({ scale: 1, rotation: page.rotation });
         if (!isMounted) return;
-        setOriginalDims({ width: unscaledViewport.width, height: unscaledViewport.height });
+        const nextDims = { width: unscaledViewport.width, height: unscaledViewport.height };
+        setOriginalDims(nextDims);
+        onPageDimsRef.current?.(index, nextDims);
 
         const viewport = pdfPage.getViewport({ scale: page.scale, rotation: page.rotation });
         const offscreen = document.createElement('canvas');
@@ -2417,8 +2691,12 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
   }, [textItems, page.textChanges, page.annotations, page.scale]);
 
   const getFilteredTargets = useCallback(
-    (excludeId?: string) => (excludeId ? allAlignmentTargets.filter((t) => t.id !== excludeId) : allAlignmentTargets),
-    [allAlignmentTargets]
+    (excludeId?: string) => {
+      if (!excludeId) return allAlignmentTargets;
+      const excluded = new Set<string>(selectedIds.includes(excludeId) ? selectedIds : [excludeId]);
+      return allAlignmentTargets.filter((t) => !excluded.has(t.id));
+    },
+    [allAlignmentTargets, selectedIds]
   );
 
   const pageUnscaledW = originalDims ? originalDims.width : 612;
@@ -2522,28 +2800,16 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
   }, [page.annotations, allAlignmentTargets, pageUnscaledW, pageUnscaledH, getAnnotationBounds]);
 
   const getFilteredBoxTargets = useCallback(
-    (excludeId?: string) =>
-      excludeId ? allBoxAlignmentTargets.filter((t) => t.id !== excludeId) : allBoxAlignmentTargets,
-    [allBoxAlignmentTargets]
+    (excludeId?: string) => {
+      if (!excludeId) return allBoxAlignmentTargets;
+      const excluded = new Set<string>(selectedIds.includes(excludeId) ? selectedIds : [excludeId]);
+      return allBoxAlignmentTargets.filter((t) => !excluded.has(t.id));
+    },
+    [allBoxAlignmentTargets, selectedIds]
   );
 
-  const hasSelectedElementOnPage = Boolean(
-    selectedId &&
-      (page.textChanges[selectedId] || page.annotations.some((a) => a.id === selectedId))
-  );
-  const isGridVisible =
-    showTextGrid &&
-    gridOpacity > 0 &&
-    (activeTool === 'text' ||
-      activeTool === 'cursor' ||
-      activeTool.startsWith('shape-') ||
-      activeTool === 'link' ||
-      activeTool === 'whiteout' ||
-      activeTool.startsWith('form-') ||
-      isGridSettingsOpen ||
-      hasSelectedElementOnPage ||
-      activeDragGuide !== null ||
-      activeBoxDragGuide !== null);
+  const primarySelectedId = selectedIds.length === 1 ? selectedIds[0] : null;
+  const isGridVisible = showTextGrid && gridOpacity > 0;
 
   // Selected/editing static alignment feedback so users can see baseline or grid alignment even while typing or nudging
   const selectedTextGuide = useMemo<{
@@ -2551,13 +2817,13 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
     baselineY: number;
     guide: SnapGuideResult;
   } | null>(() => {
-    if (activeDragGuide || activeBoxDragGuide || !selectedId || (!isGridVisible && !snapToGrid && !snapToLines)) return null;
-    const selectedChange = page.textChanges[selectedId];
+    if (activeDragGuide || activeBoxDragGuide || !primarySelectedId || (!isGridVisible && !snapToGrid && !snapToLines)) return null;
+    const selectedChange = page.textChanges[primarySelectedId];
     if (selectedChange && selectedChange.newText !== '') {
       const guide = computeTextAlignment({
         candidateLeftX: selectedChange.viewportX,
         candidateBaselineY: selectedChange.viewportY,
-        targets: getFilteredTargets(selectedId),
+        targets: getFilteredTargets(primarySelectedId),
         snapToLines,
         snapToGrid,
         gridSpacing,
@@ -2566,14 +2832,14 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
       });
       return { leftX: selectedChange.viewportX, baselineY: selectedChange.viewportY, guide };
     }
-    const selectedAnn = page.annotations.find((a) => a.id === selectedId && a.type === 'text');
+    const selectedAnn = page.annotations.find((a) => a.id === primarySelectedId && a.type === 'text');
     if (selectedAnn) {
       const leftX = selectedAnn.x + getTextAnnLeftOffsetPt(page.scale);
       const baselineY = selectedAnn.y + getTextAnnBaselineOffsetPt(selectedAnn, page.scale);
       const guide = computeTextAlignment({
         candidateLeftX: leftX,
         candidateBaselineY: baselineY,
-        targets: getFilteredTargets(selectedId),
+        targets: getFilteredTargets(primarySelectedId),
         snapToLines,
         snapToGrid,
         gridSpacing,
@@ -2583,7 +2849,7 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
       return { leftX, baselineY, guide };
     }
     return null;
-  }, [activeDragGuide, activeBoxDragGuide, selectedId, isGridVisible, snapToGrid, snapToLines, page.textChanges, page.annotations, page.scale, getFilteredTargets, gridSpacing]);
+  }, [activeDragGuide, activeBoxDragGuide, primarySelectedId, isGridVisible, snapToGrid, snapToLines, page.textChanges, page.annotations, page.scale, getFilteredTargets, gridSpacing]);
 
   const computeClickSnap = useCallback(
     (clientX: number, clientY: number, rect: DOMRect, bypassSnap: boolean) => {
@@ -2836,6 +3102,44 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
     [page.annotations, page.textChanges]
   );
 
+  const selectionGroupOverlay = useMemo(() => {
+    if (selectedIds.length === 0) return null;
+    const idSet = new Set(selectedIds);
+    const boxes: Array<{ x: number; y: number; right: number; bottom: number; groupId?: string }> = [];
+
+    (Object.values(page.textChanges) as TextChange[]).forEach((chg) => {
+      if (chg.newText === '' || !idSet.has(chg.id)) return;
+      const raw = getTextChangeRawBox(chg, pageUnscaledW);
+      const aabb = getRotatedAABB(raw.x, raw.y, raw.width, raw.height, chg.rotation || 0);
+      boxes.push({ x: aabb.x, y: aabb.y, right: aabb.right, bottom: aabb.bottom, groupId: chg.groupId });
+    });
+
+    page.annotations.forEach((ann) => {
+      if (!idSet.has(ann.id)) return;
+      const raw = getAnnotationRawBox(ann, pageUnscaledW);
+      const aabb = getRotatedAABB(raw.x, raw.y, raw.width, raw.height, raw.isPointBased ? 0 : ann.rotation || 0);
+      boxes.push({ x: aabb.x, y: aabb.y, right: aabb.right, bottom: aabb.bottom, groupId: ann.groupId });
+    });
+
+    if (boxes.length === 0) return null;
+    const groupIds = new Set(boxes.map((b) => b.groupId).filter(Boolean) as string[]);
+    const isGroupedUnit = groupIds.size === 1 && boxes.every((b) => Boolean(b.groupId));
+    if (boxes.length < 2 && !isGroupedUnit) return null;
+
+    const minX = Math.min(...boxes.map((b) => b.x));
+    const minY = Math.min(...boxes.map((b) => b.y));
+    const maxX = Math.max(...boxes.map((b) => b.right));
+    const maxY = Math.max(...boxes.map((b) => b.bottom));
+    return {
+      x: minX,
+      y: minY,
+      width: Math.max(12, maxX - minX),
+      height: Math.max(12, maxY - minY),
+      count: boxes.length,
+      isGrouped: isGroupedUnit,
+    };
+  }, [selectedIds, page.textChanges, page.annotations, pageUnscaledW]);
+
   const minorGridPx = Math.max(4, gridSpacing * page.scale);
   const majorGridPx = minorGridPx * 4;
 
@@ -2855,7 +3159,7 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
         setHoverPreview(null);
         setHoveredTextHitbox(false);
       }}
-      onMouseUp={onMouseUp}
+      onMouseUp={(e) => onMouseUp(e)}
       onClick={(e) => {
         e.stopPropagation();
         if (activeTool === 'text') {
@@ -3021,50 +3325,165 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
       })}
 
       {/* Active edited PDF text items */}
-      {Object.values(page.textChanges).map((change: TextChange) => (
-        <EditableTextItem
-          key={change.id}
-          change={change}
-          scale={page.scale}
-          pageRotation={page.rotation}
-          pageWidth={originalDims ? originalDims.width : 612}
-          onSave={(updates, record) => onEditChange(change.id, updates, change, record)}
-          onRemove={() => onRemoveChange(change.id)}
-          onDuplicate={() => onDuplicate(change)}
-          onBringToFront={() => onBringToFront(change.id)}
-          onSendToBack={() => onSendToBack(change.id)}
-          layerZIndex={40 + (layerRanks.get(change.id) ?? 0)}
-          isSelected={selectedId === change.id}
-          onSelect={() => onSelect(change.id)}
-          onDragComplete={onDragComplete}
-          onSnapMove={handleSnapEditableDrag}
-          onSnapEnd={() => setActiveDragGuide(null)}
-        />
-      ))}
+      {Object.values(page.textChanges).map((change: TextChange) => {
+        const isItemSelected = selectedIds.includes(change.id);
+        return (
+          <EditableTextItem
+            key={change.id}
+            change={change}
+            scale={page.scale}
+            pageRotation={page.rotation}
+            pageWidth={originalDims ? originalDims.width : 612}
+            onSave={(updates, record) => onEditChange(change.id, updates, change, record)}
+            onRemove={() => onRemoveChange(change.id)}
+            onDuplicate={() => onDuplicate(change)}
+            onBringToFront={() => onBringToFront(change.id)}
+            onSendToBack={() => onSendToBack(change.id)}
+            layerZIndex={40 + (layerRanks.get(change.id) ?? 0)}
+            isSelected={isItemSelected}
+            isMultiSelected={selectedIds.length > 1 && isItemSelected}
+            disablePointerEvents={activeTool === 'lasso' && !isItemSelected}
+            onSelect={(e, phase) => onSelect(change.id, e, phase)}
+            onDragComplete={onDragComplete}
+            onMultiDragStart={onMultiDragStart}
+            onMultiDragMove={onMultiDragMove}
+            onSnapMove={handleSnapEditableDrag}
+            onSnapEnd={() => setActiveDragGuide(null)}
+          />
+        );
+      })}
 
       {/* User-added annotations */}
-      {page.annotations.map((ann) => (
-        <AnnotationItem
-          key={ann.id}
-          ann={ann}
-          isSelected={selectedId === ann.id}
-          onSelect={() => onSelect(ann.id)}
-          scale={page.scale}
-          pageWidth={originalDims ? originalDims.width : 612}
-          onUpdate={(updates, record) => onUpdateAnnotation(ann.id, updates, record)}
-          onDelete={() => onDeleteAnnotation(ann.id)}
-          onDuplicate={() => onDuplicateAnnotation(ann.id)}
-          onBringToFront={() => onBringToFront(ann.id)}
-          onSendToBack={() => onSendToBack(ann.id)}
-          layerZIndex={40 + (layerRanks.get(ann.id) ?? 0)}
-          onDragComplete={onDragComplete}
-          onSnapTextDrag={handleSnapTextDrag}
-          onSnapTextDragEnd={() => setActiveDragGuide(null)}
-          onSnapBoxDrag={handleSnapBoxDrag}
-          onSnapBoxResize={handleSnapBoxResize}
-          onSnapBoxDragEnd={() => setActiveBoxDragGuide(null)}
-        />
-      ))}
+      {page.annotations.map((ann) => {
+        const isItemSelected = selectedIds.includes(ann.id);
+        return (
+          <AnnotationItem
+            key={ann.id}
+            ann={ann}
+            isSelected={isItemSelected}
+            isMultiSelected={selectedIds.length > 1 && isItemSelected}
+            disablePointerEvents={activeTool === 'lasso' && !isItemSelected}
+            onSelect={(e, phase) => onSelect(ann.id, e, phase)}
+            scale={page.scale}
+            pageWidth={originalDims ? originalDims.width : 612}
+            onUpdate={(updates, record) => onUpdateAnnotation(ann.id, updates, record)}
+            onDelete={() => onDeleteAnnotation(ann.id)}
+            onDuplicate={() => onDuplicateAnnotation(ann.id)}
+            onBringToFront={() => onBringToFront(ann.id)}
+            onSendToBack={() => onSendToBack(ann.id)}
+            onFlip={onFlipAnnotation ? (axis) => onFlipAnnotation(ann.id, axis) : undefined}
+            layerZIndex={40 + (layerRanks.get(ann.id) ?? 0)}
+            onDragComplete={onDragComplete}
+            onMultiDragStart={onMultiDragStart}
+            onMultiDragMove={onMultiDragMove}
+            onSnapTextDrag={handleSnapTextDrag}
+            onSnapTextDragEnd={() => setActiveDragGuide(null)}
+            onSnapBoxDrag={handleSnapBoxDrag}
+            onSnapBoxResize={handleSnapBoxResize}
+            onSnapBoxDragEnd={() => setActiveBoxDragGuide(null)}
+          />
+        );
+      })}
+
+      {/* Group / Multi-selection bounding box & drag handle */}
+      {selectionGroupOverlay && (
+        <div
+          className="pointer-events-none"
+          style={{
+            position: 'absolute',
+            left: (selectionGroupOverlay.x - 4) * page.scale,
+            top: (selectionGroupOverlay.y - 4) * page.scale,
+            width: (selectionGroupOverlay.width + 8) * page.scale,
+            height: (selectionGroupOverlay.height + 8) * page.scale,
+            border: selectionGroupOverlay.isGrouped ? '1.5px dashed #0284c7' : '1.5px dashed #38bdf8',
+            backgroundColor: 'rgba(14, 165, 233, 0.03)',
+            borderRadius: 4,
+            zIndex: 38,
+          }}
+        >
+          <button
+            type="button"
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              const startX = e.clientX;
+              const startY = e.clientY;
+              const origGroupX = selectionGroupOverlay.x;
+              const origGroupY = selectionGroupOverlay.y;
+              const groupW = selectionGroupOverlay.width;
+              const groupH = selectionGroupOverlay.height;
+              const excludedIds = new Set<string>(selectedIds);
+              const externalTargets = allBoxAlignmentTargets.filter((t) => !excludedIds.has(t.id));
+              let moved = false;
+              onMultiDragStart?.();
+
+              const computeGroupDelta = (ev: MouseEvent) => {
+                const rawDx = (ev.clientX - startX) / page.scale;
+                const rawDy = (ev.clientY - startY) / page.scale;
+                const candX = Math.max(0, Math.round((origGroupX + rawDx) * 10) / 10);
+                const candY = Math.max(0, Math.round((origGroupY + rawDy) * 10) / 10);
+                const bypassSnap = ev.shiftKey;
+                if (!bypassSnap && (snapToGrid || snapToLines)) {
+                  const guide = computeBoxAlignment({
+                    candidateX: candX,
+                    candidateY: candY,
+                    width: groupW,
+                    height: groupH,
+                    pageWidth: pageUnscaledW,
+                    pageHeight: pageUnscaledH,
+                    targets: externalTargets,
+                    snapToGuides: snapToLines,
+                    snapToGrid,
+                    gridSpacing,
+                  });
+                  setActiveDragGuide(null);
+                  setActiveBoxDragGuide({
+                    x: guide.x,
+                    y: guide.y,
+                    width: groupW,
+                    height: groupH,
+                    guide,
+                  });
+                  return { dx: guide.x - origGroupX, dy: guide.y - origGroupY };
+                }
+                setActiveBoxDragGuide(null);
+                return { dx: rawDx, dy: rawDy };
+              };
+
+              const handleMove = (mv: MouseEvent) => {
+                const rawDx = (mv.clientX - startX) / page.scale;
+                const rawDy = (mv.clientY - startY) / page.scale;
+                if (Math.abs(rawDx) > 1 || Math.abs(rawDy) > 1) moved = true;
+                if (!moved) return;
+                const snapped = computeGroupDelta(mv);
+                onMultiDragMove?.(snapped.dx, snapped.dy, false);
+              };
+              const handleUp = (up: MouseEvent) => {
+                window.removeEventListener('mousemove', handleMove);
+                window.removeEventListener('mouseup', handleUp);
+                const finalSnapped = moved ? computeGroupDelta(up) : null;
+                setActiveBoxDragGuide(null);
+                if (moved && finalSnapped) {
+                  onMultiDragMove?.(finalSnapped.dx, finalSnapped.dy, true);
+                  onDragComplete?.();
+                }
+              };
+              window.addEventListener('mousemove', handleMove);
+              window.addEventListener('mouseup', handleUp);
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="pointer-events-auto absolute -top-6 left-0 px-2 py-0.5 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-bold shadow-md flex items-center gap-1 cursor-grab active:cursor-grabbing whitespace-nowrap"
+            title="Drag to move all selected elements"
+          >
+            <Move className="w-2.5 h-2.5" />
+            <span>
+              {selectionGroupOverlay.isGrouped
+                ? `Group · ${selectionGroupOverlay.count}`
+                : `${selectionGroupOverlay.count} selected`}
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Smart Baseline & Column Alignment Guides Overlay */}
       {activeGuideDisplay && (
@@ -3526,6 +3945,24 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
             })()}
         </svg>
       )}
+
+      {/* Lasso marquee selection box */}
+      {marqueeRect && (
+        <div
+          className="pointer-events-none"
+          style={{
+            position: 'absolute',
+            left: marqueeRect.x * page.scale,
+            top: marqueeRect.y * page.scale,
+            width: Math.max(1, marqueeRect.width * page.scale),
+            height: Math.max(1, marqueeRect.height * page.scale),
+            border: '1.5px dashed #0284c7',
+            backgroundColor: 'rgba(14, 165, 233, 0.12)',
+            borderRadius: 2,
+            zIndex: 1260,
+          }}
+        />
+      )}
     </div>
   );
 };
@@ -3597,7 +4034,11 @@ const PdfEditor: React.FC = () => {
   const [showReplaceControls, setShowReplaceControls] = useState(false);
 
   const [selectedPageIdx, setSelectedPageIdx] = useState<number | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const selectedId = selectedIds.length === 1 ? selectedIds[0] : null;
+  const setSelectedId = useCallback((id: string | null) => {
+    setSelectedIds(id ? [id] : []);
+  }, []);
   const [loading, setLoading] = useState(false);
   const [processing, setProcessing] = useState(false);
 
@@ -3619,12 +4060,31 @@ const PdfEditor: React.FC = () => {
   const [isDrawing, setIsDrawing] = useState(false);
   const [currentPath, setCurrentPath] = useState<{ x: number; y: number }[]>([]);
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
+  const [marqueeRect, setMarqueeRect] = useState<{
+    pageIdx: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null>(null);
 
   const pagesRef = useRef<PageState[]>(pages);
   pagesRef.current = pages;
   const historyIndexRef = useRef<number>(historyIndex);
   historyIndexRef.current = historyIndex;
   const lastDragEndTimeRef = useRef<number>(0);
+  const selectedIdsRef = useRef<string[]>(selectedIds);
+  selectedIdsRef.current = selectedIds;
+  const selectedPageIdxRef = useRef<number | null>(selectedPageIdx);
+  selectedPageIdxRef.current = selectedPageIdx;
+  const pageDimsRef = useRef<Record<number, { width: number; height: number }>>({});
+  const marqueeRectRef = useRef(marqueeRect);
+  marqueeRectRef.current = marqueeRect;
+  const dragStartRef = useRef(dragStart);
+  dragStartRef.current = dragStart;
+  const isDrawingRef = useRef(isDrawing);
+  isDrawingRef.current = isDrawing;
+  const multiDragSnapshotRef = useRef<{ pageIdx: number; page: PageState } | null>(null);
 
   const updatePages = useCallback(
     (updater: PageState[] | ((prev: PageState[]) => PageState[]), addToHistoryStack = true) => {
@@ -3653,7 +4113,7 @@ const PdfEditor: React.FC = () => {
       pagesRef.current = snapshot;
       setHistoryIndex(nextIdx);
       setPages(snapshot);
-      setSelectedId(null);
+      setSelectedIds([]);
     }
   }, [historyIndex, history]);
 
@@ -3665,32 +4125,197 @@ const PdfEditor: React.FC = () => {
       pagesRef.current = snapshot;
       setHistoryIndex(nextIdx);
       setPages(snapshot);
-      setSelectedId(null);
+      setSelectedIds([]);
     }
   }, [historyIndex, history]);
 
-  const selectedElement = useMemo(() => {
-    if (!selectedId) return null;
-    for (let pIdx = 0; pIdx < pages.length; pIdx++) {
+  const selectedItemsInfo = useMemo(() => {
+    if (selectedIds.length === 0) {
+      return {
+        pageIdx: null as number | null,
+        ids: [] as string[],
+        count: 0,
+        singleElement: null as
+          | { pageIdx: number; kind: 'textChange'; item: TextChange }
+          | { pageIdx: number; kind: 'annotation'; item: Annotation }
+          | null,
+        canGroup: false,
+        canUngroup: false,
+        canFlip: false,
+        allShareOneGroup: false,
+        groupIds: new Set<string>(),
+      };
+    }
+
+    const tryPageOrder: number[] = [];
+    if (selectedPageIdx !== null && pages[selectedPageIdx]) tryPageOrder.push(selectedPageIdx);
+    for (let i = 0; i < pages.length; i++) {
+      if (i !== selectedPageIdx) tryPageOrder.push(i);
+    }
+
+    for (const pIdx of tryPageOrder) {
       const p = pages[pIdx];
-      const chg = p.textChanges[selectedId];
-      if (chg && chg.newText !== '') {
-        return { pageIdx: pIdx, kind: 'textChange' as const, item: chg };
+      if (!p) continue;
+      const foundIds: string[] = [];
+      const foundEntries: Array<
+        | { kind: 'textChange'; item: TextChange }
+        | { kind: 'annotation'; item: Annotation }
+      > = [];
+      const groupIds = new Set<string>();
+
+      for (const id of selectedIds) {
+        const chg = p.textChanges[id];
+        if (chg && chg.newText !== '') {
+          foundIds.push(id);
+          foundEntries.push({ kind: 'textChange', item: chg });
+          if (chg.groupId) groupIds.add(chg.groupId);
+          continue;
+        }
+        const ann = p.annotations.find((a) => a.id === id);
+        if (ann) {
+          foundIds.push(id);
+          foundEntries.push({ kind: 'annotation', item: ann });
+          if (ann.groupId) groupIds.add(ann.groupId);
+        }
       }
-      const ann = p.annotations.find((a) => a.id === selectedId);
-      if (ann) {
-        return { pageIdx: pIdx, kind: 'annotation' as const, item: ann };
+
+      if (foundIds.length > 0) {
+        const allHaveGroup = foundEntries.every((e) => Boolean(e.item.groupId));
+        const allShareOneGroup = foundIds.length >= 2 && groupIds.size === 1 && allHaveGroup;
+        const canFlip = foundEntries.some(
+          (e) => e.kind === 'annotation' && isFlippableAnnotation(e.item)
+        );
+        const singleElement =
+          foundEntries.length === 1
+            ? foundEntries[0].kind === 'textChange'
+              ? { pageIdx: pIdx, kind: 'textChange' as const, item: foundEntries[0].item }
+              : { pageIdx: pIdx, kind: 'annotation' as const, item: foundEntries[0].item }
+            : null;
+        return {
+          pageIdx: pIdx,
+          ids: foundIds,
+          count: foundIds.length,
+          singleElement,
+          canGroup: foundIds.length >= 2 && !allShareOneGroup,
+          canUngroup: groupIds.size > 0,
+          canFlip,
+          allShareOneGroup,
+          groupIds,
+        };
       }
     }
-    return null;
-  }, [selectedId, pages]);
+
+    return {
+      pageIdx: null as number | null,
+      ids: [] as string[],
+      count: 0,
+      singleElement: null,
+      canGroup: false,
+      canUngroup: false,
+      canFlip: false,
+      allShareOneGroup: false,
+      groupIds: new Set<string>(),
+    };
+  }, [selectedIds, selectedPageIdx, pages]);
+
+  const selectedElement = selectedItemsInfo.singleElement;
+
+  const handleSelectElement = useCallback(
+    (pageIdx: number, id: string, e?: React.MouseEvent, phase: 'down' | 'click' = 'click') => {
+      const targetPage = pagesRef.current[pageIdx];
+      if (!targetPage) return;
+      const groupExpanded = expandSelectionWithGroups(targetPage, [id]);
+      const curIds = selectedIdsRef.current;
+      const curPage = selectedPageIdxRef.current;
+
+      if (e?.shiftKey) {
+        if (phase === 'click') return; // already toggled on mousedown
+        setSelectedPageIdx(pageIdx);
+        if (curPage !== null && curPage !== pageIdx) {
+          setSelectedIds(groupExpanded);
+          return;
+        }
+        const allPresent = groupExpanded.every((gid) => curIds.includes(gid));
+        if (allPresent) {
+          setSelectedIds(curIds.filter((cid) => !groupExpanded.includes(cid)));
+        } else {
+          setSelectedIds(Array.from(new Set([...curIds, ...groupExpanded])));
+        }
+        return;
+      }
+
+      if (phase === 'down') {
+        if (curPage === pageIdx && curIds.includes(id)) {
+          // Keep current multi-selection intact during mousedown so user can drag the whole selection
+          return;
+        }
+        setSelectedPageIdx(pageIdx);
+        setSelectedIds(groupExpanded);
+        return;
+      }
+
+      // phase === 'click' without Shift: narrow multi-selection down to the clicked element (or its group)
+      setSelectedPageIdx(pageIdx);
+      setSelectedIds(groupExpanded);
+    },
+    []
+  );
+
+  const handleMultiDragStart = useCallback((pageIdx: number) => {
+    const page = pagesRef.current[pageIdx];
+    if (!page) return;
+    multiDragSnapshotRef.current = {
+      pageIdx,
+      page: JSON.parse(JSON.stringify(page)),
+    };
+  }, []);
+
+  const handleMultiDragMove = useCallback(
+    (pageIdx: number, dx: number, dy: number, recordHistory: boolean) => {
+      const snap = multiDragSnapshotRef.current;
+      if (!snap || snap.pageIdx !== pageIdx) return;
+      const idSet = new Set(selectedIdsRef.current);
+      if (idSet.size === 0) return;
+
+      const basePage = snap.page;
+      const nextTextChanges = { ...basePage.textChanges };
+      Object.keys(nextTextChanges).forEach((tid) => {
+        if (idSet.has(tid) && nextTextChanges[tid].newText !== '') {
+          nextTextChanges[tid] = translateTextChangeBy(nextTextChanges[tid], dx, dy, basePage.rotation);
+        }
+      });
+
+      const nextAnnotations = basePage.annotations.map((ann) =>
+        idSet.has(ann.id) ? translateAnnotationBy(ann, dx, dy) : ann
+      );
+
+      const nextPages = [...pagesRef.current];
+      nextPages[pageIdx] = {
+        ...basePage,
+        textChanges: nextTextChanges,
+        annotations: nextAnnotations,
+      };
+      updatePages(nextPages, recordHistory);
+      if (recordHistory) {
+        multiDragSnapshotRef.current = null;
+      }
+    },
+    [updatePages]
+  );
 
   const reorderElement = useCallback(
     (pageIdx: number, id: string, direction: 'front' | 'back') => {
       const currentPages = pagesRef.current;
       const targetPage = currentPages[pageIdx];
       if (!targetPage) return;
-      const { page: updatedPage, changed } = reorderPageElement(targetPage, id, direction);
+      const useActiveMulti =
+        selectedPageIdxRef.current === pageIdx &&
+        selectedIdsRef.current.includes(id) &&
+        selectedIdsRef.current.length > 1;
+      const idsToMove = useActiveMulti
+        ? selectedIdsRef.current
+        : expandSelectionWithGroups(targetPage, [id]);
+      const { page: updatedPage, changed } = reorderPageElements(targetPage, idsToMove, direction);
       if (!changed) return;
       const nextPages = [...currentPages];
       nextPages[pageIdx] = updatedPage;
@@ -3699,18 +4324,34 @@ const PdfEditor: React.FC = () => {
     [updatePages]
   );
 
-  const duplicateElement = useCallback(
-    (pageIdx: number, id: string) => {
+  const duplicateElements = useCallback(
+    (pageIdx: number, targetIds: string[]) => {
       const currentPages = pagesRef.current;
       const targetPage = currentPages[pageIdx];
-      if (!targetPage) return;
-      const nextZ = getNextPageZOrder(targetPage);
-      const offset = 16;
+      if (!targetPage || targetIds.length === 0) return;
 
-      const chg = targetPage.textChanges[id];
-      if (chg && chg.newText !== '') {
+      const expandedIds = expandSelectionWithGroups(targetPage, targetIds);
+      const idSet = new Set(expandedIds);
+      const offset = 16;
+      let nextZ = getNextPageZOrder(targetPage);
+
+      const clonedGroupIds = new Map<string, string>();
+      const getMappedGroupId = (oldGroupId?: string) => {
+        if (!oldGroupId) return undefined;
+        if (!clonedGroupIds.has(oldGroupId)) {
+          clonedGroupIds.set(oldGroupId, `grp-${uid()}`);
+        }
+        return clonedGroupIds.get(oldGroupId);
+      };
+
+      const clonedAnnotations: Annotation[] = [];
+      const newSelectedIds: string[] = [];
+
+      (Object.values(targetPage.textChanges) as TextChange[]).forEach((chg) => {
+        if (!idSet.has(chg.id) || chg.newText === '') return;
+        const copyId = uid();
         const newAnn: Annotation = {
-          id: uid(),
+          id: copyId,
           type: 'text',
           x: Math.round((chg.viewportX + offset) * 10) / 10,
           y: Math.round(Math.max(0, chg.viewportY - chg.fontSize + offset) * 10) / 10,
@@ -3723,82 +4364,282 @@ const PdfEditor: React.FC = () => {
           textDecoration: chg.textDecoration,
           textAlign: chg.textAlign,
           boxWidth: chg.boxWidth,
-          zOrder: nextZ,
+          rotation: chg.rotation,
+          groupId: getMappedGroupId(chg.groupId),
+          zOrder: nextZ++,
           isNew: false,
         };
-        const nextPages = [...currentPages];
-        nextPages[pageIdx] = {
-          ...targetPage,
-          annotations: [...targetPage.annotations, newAnn],
-        };
-        updatePages(nextPages, true);
-        setSelectedPageIdx(pageIdx);
-        setSelectedId(newAnn.id);
-        return;
-      }
+        clonedAnnotations.push(newAnn);
+        newSelectedIds.push(copyId);
+      });
 
-      const targetAnn = targetPage.annotations.find((a) => a.id === id);
-      if (!targetAnn) return;
-      const copy: Annotation = {
-        ...targetAnn,
-        id: uid(),
-        x: Math.round((targetAnn.x + offset) * 10) / 10,
-        y: Math.round((targetAnn.y + offset) * 10) / 10,
-        points: targetAnn.points
-          ? targetAnn.points.map((pt) => ({
-              x: Math.round((pt.x + offset) * 10) / 10,
-              y: Math.round((pt.y + offset) * 10) / 10,
-            }))
-          : undefined,
-        zOrder: nextZ,
-        isNew: false,
-      };
+      targetPage.annotations.forEach((ann) => {
+        if (!idSet.has(ann.id)) return;
+        const copyId = uid();
+        const copy: Annotation = {
+          ...ann,
+          id: copyId,
+          x: Math.round((ann.x + offset) * 10) / 10,
+          y: Math.round((ann.y + offset) * 10) / 10,
+          points: ann.points
+            ? ann.points.map((pt) => ({
+                x: Math.round((pt.x + offset) * 10) / 10,
+                y: Math.round((pt.y + offset) * 10) / 10,
+              }))
+            : undefined,
+          groupId: getMappedGroupId(ann.groupId),
+          zOrder: nextZ++,
+          isNew: false,
+        };
+        clonedAnnotations.push(copy);
+        newSelectedIds.push(copyId);
+      });
+
+      if (clonedAnnotations.length === 0) return;
+
       const nextPages = [...currentPages];
       nextPages[pageIdx] = {
         ...targetPage,
-        annotations: [...targetPage.annotations, copy],
+        annotations: [...targetPage.annotations, ...clonedAnnotations],
       };
       updatePages(nextPages, true);
       setSelectedPageIdx(pageIdx);
-      setSelectedId(copy.id);
+      setSelectedIds(newSelectedIds);
     },
     [updatePages]
   );
 
+  const duplicateElement = useCallback(
+    (pageIdx: number, id: string) => {
+      const targetPage = pagesRef.current[pageIdx];
+      if (!targetPage) return;
+      const useActiveMulti =
+        selectedPageIdxRef.current === pageIdx &&
+        selectedIdsRef.current.includes(id) &&
+        selectedIdsRef.current.length > 1;
+      duplicateElements(pageIdx, useActiveMulti ? selectedIdsRef.current : [id]);
+    },
+    [duplicateElements]
+  );
+
   const bringSelectedToFront = useCallback(() => {
-    if (!selectedElement) return;
+    if (selectedItemsInfo.count === 0 || selectedItemsInfo.pageIdx === null) return;
     window.dispatchEvent(new Event('toolazon:commit-text-edit'));
-    reorderElement(selectedElement.pageIdx, selectedElement.item.id, 'front');
-  }, [selectedElement, reorderElement]);
+    const currentPages = pagesRef.current;
+    const pageIdx = selectedItemsInfo.pageIdx;
+    const targetPage = currentPages[pageIdx];
+    if (!targetPage) return;
+    const { page: updatedPage, changed } = reorderPageElements(targetPage, selectedItemsInfo.ids, 'front');
+    if (!changed) return;
+    const nextPages = [...currentPages];
+    nextPages[pageIdx] = updatedPage;
+    updatePages(nextPages, true);
+  }, [selectedItemsInfo, updatePages]);
 
   const sendSelectedToBack = useCallback(() => {
-    if (!selectedElement) return;
+    if (selectedItemsInfo.count === 0 || selectedItemsInfo.pageIdx === null) return;
     window.dispatchEvent(new Event('toolazon:commit-text-edit'));
-    reorderElement(selectedElement.pageIdx, selectedElement.item.id, 'back');
-  }, [selectedElement, reorderElement]);
+    const currentPages = pagesRef.current;
+    const pageIdx = selectedItemsInfo.pageIdx;
+    const targetPage = currentPages[pageIdx];
+    if (!targetPage) return;
+    const { page: updatedPage, changed } = reorderPageElements(targetPage, selectedItemsInfo.ids, 'back');
+    if (!changed) return;
+    const nextPages = [...currentPages];
+    nextPages[pageIdx] = updatedPage;
+    updatePages(nextPages, true);
+  }, [selectedItemsInfo, updatePages]);
 
   const duplicateSelected = useCallback(() => {
-    if (!selectedElement) return;
+    if (selectedItemsInfo.count === 0 || selectedItemsInfo.pageIdx === null) return;
     window.dispatchEvent(new Event('toolazon:commit-text-edit'));
-    duplicateElement(selectedElement.pageIdx, selectedElement.item.id);
-  }, [selectedElement, duplicateElement]);
+    duplicateElements(selectedItemsInfo.pageIdx, selectedItemsInfo.ids);
+  }, [selectedItemsInfo, duplicateElements]);
 
   const deleteSelected = useCallback(() => {
-    if (selectedPageIdx === null || !selectedId) return;
-    const newPages = [...pages];
-    const page = { ...newPages[selectedPageIdx] };
-    if (page.textChanges[selectedId]) {
-      page.textChanges = {
-        ...page.textChanges,
-        [selectedId]: { ...page.textChanges[selectedId], newText: '', isNew: false },
-      };
-    } else {
-      page.annotations = page.annotations.filter((a) => a.id !== selectedId);
-    }
-    newPages[selectedPageIdx] = page;
+    if (selectedItemsInfo.count === 0 || selectedItemsInfo.pageIdx === null) return;
+    const pageIdx = selectedItemsInfo.pageIdx;
+    const idSet = new Set<string>(selectedItemsInfo.ids);
+    const currentPages = pagesRef.current;
+    const targetPage = currentPages[pageIdx];
+    if (!targetPage) return;
+
+    const nextTextChanges = { ...targetPage.textChanges };
+    idSet.forEach((id: string) => {
+      if (nextTextChanges[id]) {
+        nextTextChanges[id] = { ...nextTextChanges[id], newText: '', isNew: false, groupId: undefined };
+      }
+    });
+
+    const newPages = [...currentPages];
+    newPages[pageIdx] = {
+      ...targetPage,
+      textChanges: nextTextChanges,
+      annotations: targetPage.annotations.filter((a) => !idSet.has(a.id)),
+    };
     updatePages(newPages, true);
-    setSelectedId(null);
-  }, [selectedPageIdx, selectedId, pages, updatePages]);
+    setSelectedIds([]);
+  }, [selectedItemsInfo, updatePages]);
+
+  const groupSelected = useCallback(() => {
+    if (!selectedItemsInfo.canGroup || selectedItemsInfo.pageIdx === null) return;
+    window.dispatchEvent(new Event('toolazon:commit-text-edit'));
+    const pageIdx = selectedItemsInfo.pageIdx;
+    const currentPages = pagesRef.current;
+    const targetPage = currentPages[pageIdx];
+    if (!targetPage) return;
+
+    const idSet = new Set(selectedItemsInfo.ids);
+    const newGroupId = `grp-${uid()}`;
+    const nextTextChanges = { ...targetPage.textChanges };
+    Object.keys(nextTextChanges).forEach((tid) => {
+      if (idSet.has(tid) && nextTextChanges[tid].newText !== '') {
+        nextTextChanges[tid] = { ...nextTextChanges[tid], groupId: newGroupId };
+      }
+    });
+
+    const nextAnnotations = targetPage.annotations.map((ann) =>
+      idSet.has(ann.id) ? { ...ann, groupId: newGroupId } : ann
+    );
+
+    const nextPages = [...currentPages];
+    nextPages[pageIdx] = {
+      ...targetPage,
+      textChanges: nextTextChanges,
+      annotations: nextAnnotations,
+    };
+    updatePages(nextPages, true);
+  }, [selectedItemsInfo, updatePages]);
+
+  const ungroupSelected = useCallback(() => {
+    if (!selectedItemsInfo.canUngroup || selectedItemsInfo.pageIdx === null) return;
+    window.dispatchEvent(new Event('toolazon:commit-text-edit'));
+    const pageIdx = selectedItemsInfo.pageIdx;
+    const currentPages = pagesRef.current;
+    const targetPage = currentPages[pageIdx];
+    if (!targetPage) return;
+
+    const idSet = new Set(selectedItemsInfo.ids);
+    const groupIdsToClear = selectedItemsInfo.groupIds;
+    const nextTextChanges = { ...targetPage.textChanges };
+    Object.keys(nextTextChanges).forEach((tid) => {
+      const chg = nextTextChanges[tid];
+      if (idSet.has(tid) || (chg.groupId && groupIdsToClear.has(chg.groupId))) {
+        nextTextChanges[tid] = { ...chg, groupId: undefined };
+      }
+    });
+
+    const nextAnnotations = targetPage.annotations.map((ann) =>
+      idSet.has(ann.id) || (ann.groupId && groupIdsToClear.has(ann.groupId))
+        ? { ...ann, groupId: undefined }
+        : ann
+    );
+
+    const nextPages = [...currentPages];
+    nextPages[pageIdx] = {
+      ...targetPage,
+      textChanges: nextTextChanges,
+      annotations: nextAnnotations,
+    };
+    updatePages(nextPages, true);
+  }, [selectedItemsInfo, updatePages]);
+
+  const rotateSelected = useCallback(
+    (deltaDeg: 90 | -90) => {
+      if (selectedItemsInfo.count === 0 || selectedItemsInfo.pageIdx === null) return;
+      window.dispatchEvent(new Event('toolazon:commit-text-edit'));
+      const pageIdx = selectedItemsInfo.pageIdx;
+      const currentPages = pagesRef.current;
+      const targetPage = currentPages[pageIdx];
+      if (!targetPage) return;
+      const dims = pageDimsRef.current[pageIdx] || { width: 612, height: 792 };
+      const { page: updatedPage, changed } = rotatePageElements(
+        targetPage,
+        selectedItemsInfo.ids,
+        deltaDeg,
+        dims.width
+      );
+      if (!changed) return;
+      const nextPages = [...currentPages];
+      nextPages[pageIdx] = updatedPage;
+      updatePages(nextPages, true);
+    },
+    [selectedItemsInfo, updatePages]
+  );
+
+  const flipElement = useCallback(
+    (pageIdx: number, id: string, axis: FlipAxis) => {
+      const currentPages = pagesRef.current;
+      const targetPage = currentPages[pageIdx];
+      if (!targetPage) return;
+      const useActiveMulti =
+        selectedPageIdxRef.current === pageIdx &&
+        selectedIdsRef.current.includes(id) &&
+        selectedIdsRef.current.length > 1;
+      const idsToFlip = useActiveMulti
+        ? selectedIdsRef.current
+        : expandSelectionWithGroups(targetPage, [id]);
+      const dims = pageDimsRef.current[pageIdx] || { width: 612, height: 792 };
+      const { page: updatedPage, changed } = flipPageElements(
+        targetPage,
+        idsToFlip,
+        axis,
+        dims.width
+      );
+      if (!changed) return;
+      const nextPages = [...currentPages];
+      nextPages[pageIdx] = updatedPage;
+      updatePages(nextPages, true);
+    },
+    [updatePages]
+  );
+
+  const flipSelected = useCallback(
+    (axis: FlipAxis) => {
+      if (!selectedItemsInfo.canFlip || selectedItemsInfo.pageIdx === null) return;
+      window.dispatchEvent(new Event('toolazon:commit-text-edit'));
+      const pageIdx = selectedItemsInfo.pageIdx;
+      const currentPages = pagesRef.current;
+      const targetPage = currentPages[pageIdx];
+      if (!targetPage) return;
+      const dims = pageDimsRef.current[pageIdx] || { width: 612, height: 792 };
+      const { page: updatedPage, changed } = flipPageElements(
+        targetPage,
+        selectedItemsInfo.ids,
+        axis,
+        dims.width
+      );
+      if (!changed) return;
+      const nextPages = [...currentPages];
+      nextPages[pageIdx] = updatedPage;
+      updatePages(nextPages, true);
+    },
+    [selectedItemsInfo, updatePages]
+  );
+
+  const alignSelected = useCallback(
+    (direction: AlignDirection) => {
+      if (selectedItemsInfo.count === 0 || selectedItemsInfo.pageIdx === null) return;
+      window.dispatchEvent(new Event('toolazon:commit-text-edit'));
+      const pageIdx = selectedItemsInfo.pageIdx;
+      const currentPages = pagesRef.current;
+      const targetPage = currentPages[pageIdx];
+      if (!targetPage) return;
+      const dims = pageDimsRef.current[pageIdx] || { width: 612, height: 792 };
+      const { page: updatedPage, changed } = alignPageElements(
+        targetPage,
+        selectedItemsInfo.ids,
+        direction,
+        dims.width,
+        dims.height
+      );
+      if (!changed) return;
+      const nextPages = [...currentPages];
+      nextPages[pageIdx] = updatedPage;
+      updatePages(nextPages, true);
+    },
+    [selectedItemsInfo, updatePages]
+  );
 
   // Global keyboard shortcuts (Ctrl+F, Ctrl+D, Undo, Redo, Delete, Escape) & dropdown close
   useEffect(() => {
@@ -3817,7 +4658,7 @@ const PdfEditor: React.FC = () => {
         return;
       }
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && !inInput && selectedElement) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && !inInput && selectedItemsInfo.count > 0) {
         e.preventDefault();
         duplicateSelected();
         return;
@@ -3834,7 +4675,7 @@ const PdfEditor: React.FC = () => {
         redo();
         return;
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && !inInput && selectedId) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !inInput && selectedItemsInfo.count > 0) {
         e.preventDefault();
         deleteSelected();
         return;
@@ -3842,69 +4683,37 @@ const PdfEditor: React.FC = () => {
       if (
         (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
         !inInput &&
-        selectedId &&
-        selectedPageIdx !== null
+        selectedItemsInfo.count > 0 &&
+        selectedItemsInfo.pageIdx !== null
       ) {
-        const page = pagesRef.current[selectedPageIdx];
+        const targetIdx = selectedItemsInfo.pageIdx;
+        const page = pagesRef.current[targetIdx];
         if (page) {
+          e.preventDefault();
           const delta = e.shiftKey ? gridSpacing : 1;
           const dx = e.key === 'ArrowRight' ? delta : e.key === 'ArrowLeft' ? -delta : 0;
           const dy = e.key === 'ArrowDown' ? delta : e.key === 'ArrowUp' ? -delta : 0;
-          const ann = page.annotations.find((a) => a.id === selectedId);
-          const chg = page.textChanges[selectedId];
-          if (ann) {
-            e.preventDefault();
-            updatePages((prev) => {
-              const next = [...prev];
-              if (!next[selectedPageIdx]) return prev;
-              next[selectedPageIdx] = {
-                ...next[selectedPageIdx],
-                annotations: next[selectedPageIdx].annotations.map((a) =>
-                  a.id === selectedId
-                    ? { ...a, x: Math.max(0, Math.round((a.x + dx) * 10) / 10), y: Math.max(0, Math.round((a.y + dy) * 10) / 10) }
-                    : a
-                ),
-              };
-              return next;
-            }, true);
-            return;
-          }
-          if (chg) {
-            e.preventDefault();
-            const normRot = ((page.rotation % 360) + 360) % 360;
-            let pdfDx = dx;
-            let pdfDy = -dy;
-            if (normRot === 90) {
-              pdfDx = -dy;
-              pdfDy = -dx;
-            } else if (normRot === 180) {
-              pdfDx = -dx;
-              pdfDy = dy;
-            } else if (normRot === 270) {
-              pdfDx = dy;
-              pdfDy = dx;
+          const idSet = new Set(selectedItemsInfo.ids);
+          const nextTextChanges = { ...page.textChanges };
+          Object.keys(nextTextChanges).forEach((tid) => {
+            if (idSet.has(tid) && nextTextChanges[tid].newText !== '') {
+              nextTextChanges[tid] = translateTextChangeBy(nextTextChanges[tid], dx, dy, page.rotation);
             }
-            updatePages((prev) => {
-              const next = [...prev];
-              if (!next[selectedPageIdx] || !next[selectedPageIdx].textChanges[selectedId]) return prev;
-              const cur = next[selectedPageIdx].textChanges[selectedId];
-              next[selectedPageIdx] = {
-                ...next[selectedPageIdx],
-                textChanges: {
-                  ...next[selectedPageIdx].textChanges,
-                  [selectedId]: {
-                    ...cur,
-                    viewportX: Math.max(0, cur.viewportX + dx),
-                    viewportY: Math.max(0, cur.viewportY + dy),
-                    x: cur.x + pdfDx,
-                    y: cur.y + pdfDy,
-                  },
-                },
-              };
-              return next;
-            }, true);
-            return;
-          }
+          });
+          const nextAnnotations = page.annotations.map((a) =>
+            idSet.has(a.id) ? translateAnnotationBy(a, dx, dy) : a
+          );
+          updatePages((prev) => {
+            const next = [...prev];
+            if (!next[targetIdx]) return prev;
+            next[targetIdx] = {
+              ...next[targetIdx],
+              textChanges: nextTextChanges,
+              annotations: nextAnnotations,
+            };
+            return next;
+          }, true);
+          return;
         }
       }
       if (e.key === 'Escape') {
@@ -3914,7 +4723,7 @@ const PdfEditor: React.FC = () => {
           return;
         }
         if (!inInput) {
-          setSelectedId(null);
+          setSelectedIds([]);
           setPendingSignature(null);
         }
       }
@@ -3927,7 +4736,7 @@ const PdfEditor: React.FC = () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('click', onWindowClick);
     };
-  }, [undo, redo, deleteSelected, duplicateSelected, selectedElement, selectedId, step, isSearchOpen]);
+  }, [undo, redo, deleteSelected, duplicateSelected, selectedItemsInfo, step, isSearchOpen, gridSpacing, updatePages]);
 
   const jumpToMatch = useCallback((idx: number, resultsList?: SearchMatch[]) => {
     const list = resultsList ?? searchResultsRef.current;
@@ -4378,11 +5187,12 @@ const PdfEditor: React.FC = () => {
         const w = Math.min(maxW, Math.max(80, img.naturalWidth));
         const h = Math.round(w * ratio);
 
+        const snappedImgPos = snapPointToGrid(60, 60, gridSpacing, snapToGrid);
         const newAnn: Annotation = {
           id: uid(),
           type: 'image',
-          x: 60,
-          y: 60,
+          x: snappedImgPos.x,
+          y: snappedImgPos.y,
           width: w,
           height: h,
           rotation: 0,
@@ -4459,8 +5269,10 @@ const PdfEditor: React.FC = () => {
 
     setSelectedPageIdx(pageIndex);
 
-    if (activeTool === 'cursor') {
-      setSelectedId(null);
+    if (activeTool === 'cursor' || activeTool === 'lasso') {
+      if (activeTool === 'cursor') {
+        setSelectedIds([]);
+      }
       return;
     }
 
@@ -4571,6 +5383,15 @@ const PdfEditor: React.FC = () => {
 
     setSelectedPageIdx(pageIndex);
 
+    if (activeTool === 'lasso') {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      setIsDrawing(true);
+      setDragStart({ x: rawX, y: rawY });
+      setMarqueeRect({ pageIdx: pageIndex, x: rawX, y: rawY, width: 0, height: 0 });
+      return;
+    }
+
     if (activeTool === 'annotate-pen' || activeTool === 'annotate-highlight') {
       setIsDrawing(true);
       setCurrentPath([{ x: rawX, y: rawY }]);
@@ -4592,6 +5413,20 @@ const PdfEditor: React.FC = () => {
     const rawX = (e.clientX - rect.left) / scale;
     const rawY = (e.clientY - rect.top) / scale;
 
+    if (activeTool === 'lasso' && dragStart) {
+      const dims = pageDimsRef.current[pageIndex] || { width: 612, height: 792 };
+      const clampedX = Math.max(0, Math.min(dims.width, rawX));
+      const clampedY = Math.max(0, Math.min(dims.height, rawY));
+      setMarqueeRect({
+        pageIdx: pageIndex,
+        x: Math.min(dragStart.x, clampedX),
+        y: Math.min(dragStart.y, clampedY),
+        width: Math.abs(clampedX - dragStart.x),
+        height: Math.abs(clampedY - dragStart.y),
+      });
+      return;
+    }
+
     if (activeTool === 'annotate-pen' || activeTool === 'annotate-highlight') {
       setCurrentPath((prev) => [...prev, { x: rawX, y: rawY }]);
     } else if (
@@ -4603,89 +5438,160 @@ const PdfEditor: React.FC = () => {
     }
   };
 
-  const handleMouseUp = (pageIndex: number) => {
-    if (activeTool === 'hand' || !isDrawing) return;
-    setIsDrawing(false);
-    const newPages = [...pages];
-    const page = { ...newPages[pageIndex], annotations: [...newPages[pageIndex].annotations] };
+  const handleMouseUp = useCallback(
+    (pageIndex: number, shiftHeld = false) => {
+      if (activeTool === 'hand' || !isDrawingRef.current) return;
 
-    if ((activeTool === 'annotate-pen' || activeTool === 'annotate-highlight') && currentPath.length > 1) {
-      const newAnn: Annotation = {
-        id: uid(),
-        type: activeTool === 'annotate-highlight' ? 'highlight' : 'path',
-        x: 0,
-        y: 0,
-        points: currentPath,
-        color:
-          activeTool === 'annotate-highlight' ? annotateSettings.highlightColor : annotateSettings.penColor,
-        strokeWidth:
-          activeTool === 'annotate-highlight' ? annotateSettings.highlightWidth : annotateSettings.penWidth,
-        zOrder: getNextPageZOrder(page),
-      };
-      page.annotations.push(newAnn);
-      newPages[pageIndex] = page;
-      updatePages(newPages);
-      setSelectedId(newAnn.id);
-    } else if (dragStart) {
-      const endPoint = currentPath[currentPath.length - 1] || dragStart;
-      const rawW = Math.abs(endPoint.x - dragStart.x);
-      const rawH = Math.abs(endPoint.y - dragStart.y);
+      if (activeTool === 'lasso') {
+        const mRect = marqueeRectRef.current;
+        setIsDrawing(false);
+        setDragStart(null);
+        setMarqueeRect(null);
+        lastDragEndTimeRef.current = Date.now();
 
-      if (activeTool === 'whiteout') {
-        const w = rawW > 6 ? rawW : 110;
-        const h = rawH > 6 ? rawH : 24;
-        const x = rawW > 6 ? Math.min(dragStart.x, endPoint.x) : dragStart.x - w / 2;
-        const y = rawH > 6 ? Math.min(dragStart.y, endPoint.y) : dragStart.y - h / 2;
+        const targetPage = pagesRef.current[pageIndex];
+        if (!targetPage) return;
+
+        if (mRect && mRect.pageIdx === pageIndex && (mRect.width > 3 || mRect.height > 3)) {
+          const dims = pageDimsRef.current[pageIndex] || { width: 612, height: 792 };
+          const hitIds: string[] = [];
+
+          (Object.values(targetPage.textChanges) as TextChange[]).forEach((chg) => {
+            if (chg.newText === '') return;
+            const raw = getTextChangeRawBox(chg, dims.width);
+            const aabb = getRotatedAABB(raw.x, raw.y, raw.width, raw.height, chg.rotation || 0);
+            if (rectIntersects(aabb, mRect)) {
+              hitIds.push(chg.id);
+            }
+          });
+
+          targetPage.annotations.forEach((ann) => {
+            const raw = getAnnotationRawBox(ann, dims.width);
+            const aabb = getRotatedAABB(
+              raw.x,
+              raw.y,
+              raw.width,
+              raw.height,
+              raw.isPointBased ? 0 : ann.rotation || 0
+            );
+            if (rectIntersects(aabb, mRect)) {
+              hitIds.push(ann.id);
+            }
+          });
+
+          const expanded = expandSelectionWithGroups(targetPage, hitIds);
+          setSelectedPageIdx(pageIndex);
+          if (shiftHeld && selectedPageIdxRef.current === pageIndex) {
+            setSelectedIds(Array.from(new Set([...selectedIdsRef.current, ...expanded])));
+          } else {
+            setSelectedIds(expanded);
+          }
+        } else if (!shiftHeld) {
+          setSelectedIds([]);
+        }
+        return;
+      }
+
+      setIsDrawing(false);
+      const newPages = [...pagesRef.current];
+      const page = { ...newPages[pageIndex], annotations: [...newPages[pageIndex].annotations] };
+
+      if ((activeTool === 'annotate-pen' || activeTool === 'annotate-highlight') && currentPath.length > 1) {
         const newAnn: Annotation = {
           id: uid(),
-          type: 'whiteout',
-          x: Math.max(0, x),
-          y: Math.max(0, y),
-          width: w,
-          height: h,
-          color: whiteoutColor,
+          type: activeTool === 'annotate-highlight' ? 'highlight' : 'path',
+          x: 0,
+          y: 0,
+          points: currentPath,
+          color:
+            activeTool === 'annotate-highlight' ? annotateSettings.highlightColor : annotateSettings.penColor,
+          strokeWidth:
+            activeTool === 'annotate-highlight' ? annotateSettings.highlightWidth : annotateSettings.penWidth,
           zOrder: getNextPageZOrder(page),
         };
         page.annotations.push(newAnn);
         newPages[pageIndex] = page;
         updatePages(newPages);
         setSelectedId(newAnn.id);
-      } else if (rawW > 5 || rawH > 5) {
-        const x = Math.min(dragStart.x, endPoint.x);
-        const y = Math.min(dragStart.y, endPoint.y);
-        const isPointShape =
-          activeTool === 'shape-line' || activeTool === 'shape-arrow' || activeTool === 'shape-double-arrow';
-        const annType: Annotation['type'] =
-          activeTool === 'link'
-            ? 'link'
-            : (activeTool.replace('shape-', '') as Annotation['type']);
-        const newAnn: Annotation = {
-          id: uid(),
-          type: annType,
-          x: isPointShape ? dragStart.x : x,
-          y: isPointShape ? dragStart.y : y,
-          width: isPointShape ? 0 : Math.max(8, rawW),
-          height: isPointShape ? 0 : Math.max(8, rawH),
-          color: activeTool === 'link' ? '#0284c7' : shapeSettings.strokeColor,
-          fillColor: activeTool === 'link' || isPointShape ? undefined : shapeSettings.fillColor,
-          strokeWidth: shapeSettings.strokeWidth,
-          points: isPointShape ? [dragStart, endPoint] : undefined,
-          url: activeTool === 'link' ? 'https://' : undefined,
-          zOrder: getNextPageZOrder(page),
-        };
-        page.annotations.push(newAnn);
-        newPages[pageIndex] = page;
-        updatePages(newPages);
-        setSelectedId(newAnn.id);
-        if (activeTool === 'link' || activeTool.startsWith('shape-')) {
-          setActiveTool('cursor');
+      } else if (dragStart) {
+        const endPoint = currentPath[currentPath.length - 1] || dragStart;
+        const rawW = Math.abs(endPoint.x - dragStart.x);
+        const rawH = Math.abs(endPoint.y - dragStart.y);
+
+        if (activeTool === 'whiteout') {
+          const w = rawW > 6 ? rawW : 110;
+          const h = rawH > 6 ? rawH : 24;
+          const x = rawW > 6 ? Math.min(dragStart.x, endPoint.x) : dragStart.x - w / 2;
+          const y = rawH > 6 ? Math.min(dragStart.y, endPoint.y) : dragStart.y - h / 2;
+          const newAnn: Annotation = {
+            id: uid(),
+            type: 'whiteout',
+            x: Math.max(0, x),
+            y: Math.max(0, y),
+            width: w,
+            height: h,
+            color: whiteoutColor,
+            zOrder: getNextPageZOrder(page),
+          };
+          page.annotations.push(newAnn);
+          newPages[pageIndex] = page;
+          updatePages(newPages);
+          setSelectedId(newAnn.id);
+        } else if (rawW > 5 || rawH > 5) {
+          const x = Math.min(dragStart.x, endPoint.x);
+          const y = Math.min(dragStart.y, endPoint.y);
+          const isPointShape =
+            activeTool === 'shape-line' || activeTool === 'shape-arrow' || activeTool === 'shape-double-arrow';
+          const annType: Annotation['type'] =
+            activeTool === 'link'
+              ? 'link'
+              : (activeTool.replace('shape-', '') as Annotation['type']);
+          const newAnn: Annotation = {
+            id: uid(),
+            type: annType,
+            x: isPointShape ? dragStart.x : x,
+            y: isPointShape ? dragStart.y : y,
+            width: isPointShape ? 0 : Math.max(8, rawW),
+            height: isPointShape ? 0 : Math.max(8, rawH),
+            color: activeTool === 'link' ? '#0284c7' : shapeSettings.strokeColor,
+            fillColor: activeTool === 'link' || isPointShape ? undefined : shapeSettings.fillColor,
+            strokeWidth: shapeSettings.strokeWidth,
+            points: isPointShape ? [dragStart, endPoint] : undefined,
+            url: activeTool === 'link' ? 'https://' : undefined,
+            zOrder: getNextPageZOrder(page),
+          };
+          page.annotations.push(newAnn);
+          newPages[pageIndex] = page;
+          updatePages(newPages);
+          setSelectedId(newAnn.id);
+          if (activeTool === 'link' || activeTool.startsWith('shape-')) {
+            setActiveTool('cursor');
+          }
         }
       }
-    }
 
-    setCurrentPath([]);
-    setDragStart(null);
-  };
+      setCurrentPath([]);
+      setDragStart(null);
+    },
+    [activeTool, currentPath, dragStart, annotateSettings, whiteoutColor, shapeSettings, updatePages, setSelectedId]
+  );
+
+  // Global mouseup fallback while Lasso marquee dragging in case pointer leaves page bounds
+  useEffect(() => {
+    if (!isDrawing || activeTool !== 'lasso') return;
+    const onWindowMouseUp = (ev: MouseEvent) => {
+      const pIdx = marqueeRectRef.current?.pageIdx ?? selectedPageIdxRef.current;
+      if (pIdx !== null && pIdx !== undefined) {
+        handleMouseUp(pIdx, ev.shiftKey);
+      } else {
+        setIsDrawing(false);
+        setDragStart(null);
+        setMarqueeRect(null);
+      }
+    };
+    window.addEventListener('mouseup', onWindowMouseUp);
+    return () => window.removeEventListener('mouseup', onWindowMouseUp);
+  }, [isDrawing, activeTool, handleMouseUp]);
 
   // --- SAVE PDF USING ALL HELPER MODULES ---
 
@@ -4729,6 +5635,7 @@ const PdfEditor: React.FC = () => {
             change.textDecoration !== 'none' ||
             (change.textAlign && change.textAlign !== 'left') ||
             change.boxWidth !== undefined ||
+            normalizeRotation(change.rotation) !== 0 ||
             Math.abs(change.x - change.origX) > 0.5 ||
             Math.abs(change.y - change.origY) > 0.5 ||
             change.zOrder !== undefined;
@@ -4790,6 +5697,17 @@ const PdfEditor: React.FC = () => {
               change.width || 0,
               ...lines.map((l) => (l ? font.widthOfTextAtSize(l, change.fontSize) : 0))
             );
+            const rot = normalizeRotation(change.rotation);
+            const totalTextH = Math.max(lineHeight, lines.length * lineHeight);
+            const baselineOffsetPdf = measureBaselineOffset(
+              change.fontSize,
+              cssFontFamily(change.fontFamily),
+              change.fontWeight || 'normal',
+              change.fontStyle || 'normal',
+              1.18
+            );
+            const cxPdf = change.x + alignContainerW / 2;
+            const cyPdf = change.y + baselineOffsetPdf - totalTextH / 2;
 
             lines.forEach((line, lineIdx) => {
               if (!line) return;
@@ -4799,17 +5717,29 @@ const PdfEditor: React.FC = () => {
               else if (align === 'right') drawX = change.x + (alignContainerW - textW);
 
               const lineY = change.y - lineIdx * lineHeight;
+              const drawPt =
+                rot !== 0
+                  ? rotatePdfPointAroundCenter({ x: drawX, y: lineY }, cxPdf, cyPdf, -rot)
+                  : { x: drawX, y: lineY };
               pdfPage.drawText(line, {
-                x: drawX,
-                y: lineY,
+                x: drawPt.x,
+                y: drawPt.y,
                 size: change.fontSize,
                 font,
                 color: drawColor,
+                rotate: rot !== 0 ? degrees(-rot) : undefined,
               });
               if (change.textDecoration === 'underline') {
+                const uOff = Math.max(1.5, change.fontSize * 0.1);
+                const rawStart = { x: drawX, y: lineY - uOff };
+                const rawEnd = { x: drawX + textW, y: lineY - uOff };
+                const startPt =
+                  rot !== 0 ? rotatePdfPointAroundCenter(rawStart, cxPdf, cyPdf, -rot) : rawStart;
+                const endPt =
+                  rot !== 0 ? rotatePdfPointAroundCenter(rawEnd, cxPdf, cyPdf, -rot) : rawEnd;
                 pdfPage.drawLine({
-                  start: { x: drawX, y: lineY - Math.max(1.5, change.fontSize * 0.1) },
-                  end: { x: drawX + textW, y: lineY - Math.max(1.5, change.fontSize * 0.1) },
+                  start: startPt,
+                  end: endPt,
                   thickness: Math.max(0.8, change.fontSize * 0.06),
                   color: drawColor,
                 });
@@ -4820,6 +5750,7 @@ const PdfEditor: React.FC = () => {
 
           const ann = entry.ann;
           const annColor = hexToRgb(ann.color || '#000000');
+          const rot = normalizeRotation(ann.rotation);
 
           if (ann.type === 'text' && ann.content && ann.content.trim() !== '') {
             const font = resolveFont(ann.fontFamily, ann.fontWeight, ann.fontStyle);
@@ -4833,6 +5764,10 @@ const PdfEditor: React.FC = () => {
               ann.boxWidth || 0,
               ...lines.map((l) => (l ? font.widthOfTextAtSize(l, size) : 0))
             );
+            const totalBoxW = Math.max(24, alignContainerW);
+            const totalBoxH = Math.max(lineHeight + 4, lines.length * lineHeight + 4);
+            const cxPdf = ann.x + totalBoxW / 2;
+            const cyPdf = height - ann.y - totalBoxH / 2;
 
             lines.forEach((line, lineIdx) => {
               if (!line) return;
@@ -4842,17 +5777,29 @@ const PdfEditor: React.FC = () => {
               else if (align === 'right') drawX = ann.x + (alignContainerW - textW);
 
               const lineY = height - ann.y - size - lineIdx * lineHeight;
+              const drawPt =
+                rot !== 0
+                  ? rotatePdfPointAroundCenter({ x: drawX, y: lineY }, cxPdf, cyPdf, -rot)
+                  : { x: drawX, y: lineY };
               pdfPage.drawText(line, {
-                x: drawX,
-                y: lineY,
+                x: drawPt.x,
+                y: drawPt.y,
                 size,
                 font,
                 color: annColor,
+                rotate: rot !== 0 ? degrees(-rot) : undefined,
               });
               if (ann.textDecoration === 'underline') {
+                const uOff = Math.max(1.5, size * 0.1);
+                const rawStart = { x: drawX, y: lineY - uOff };
+                const rawEnd = { x: drawX + textW, y: lineY - uOff };
+                const startPt =
+                  rot !== 0 ? rotatePdfPointAroundCenter(rawStart, cxPdf, cyPdf, -rot) : rawStart;
+                const endPt =
+                  rot !== 0 ? rotatePdfPointAroundCenter(rawEnd, cxPdf, cyPdf, -rot) : rawEnd;
                 pdfPage.drawLine({
-                  start: { x: drawX, y: lineY - Math.max(1.5, size * 0.1) },
-                  end: { x: drawX + textW, y: lineY - Math.max(1.5, size * 0.1) },
+                  start: startPt,
+                  end: endPt,
                   thickness: Math.max(0.8, size * 0.06),
                   color: annColor,
                 });
@@ -4861,22 +5808,36 @@ const PdfEditor: React.FC = () => {
           } else if (ann.type === 'link' && ann.url && ann.url.trim()) {
             const w = ann.width || 60;
             const h = ann.height || 20;
+            const aabb = getRotatedAABB(ann.x, ann.y, w, h, rot);
             addPdfLinkAnnotation(
               newPdf,
               pdfPage,
-              [ann.x, height - ann.y - h, ann.x + w, height - ann.y],
+              [aabb.x, height - aabb.bottom, aabb.right, height - aabb.y],
               ann.url.trim()
             );
           } else if (ann.type === 'whiteout') {
+            const w = ann.width || 100;
+            const h = ann.height || 20;
+            const cxPdf = ann.x + w / 2;
+            const cyPdf = height - ann.y - h / 2;
+            const origin =
+              rot !== 0
+                ? getPdfRotatedRectOrigin(cxPdf, cyPdf, w, h, rot)
+                : { x: ann.x, y: height - ann.y - h };
             pdfPage.drawRectangle({
-              x: ann.x,
-              y: height - ann.y - (ann.height || 20),
-              width: ann.width || 100,
-              height: ann.height || 20,
+              x: origin.x,
+              y: origin.y,
+              width: w,
+              height: h,
               color: hexToRgb(ann.color || '#ffffff'),
+              rotate: rot !== 0 ? degrees(-rot) : undefined,
             });
           } else if (ann.type === 'image' && ann.dataUrl) {
-            const normalized = await normalizeImageForPdf(ann.dataUrl);
+            const normalized = await normalizeImageForPdf(
+              ann.dataUrl,
+              Boolean(ann.flipX),
+              Boolean(ann.flipY)
+            );
             const image =
               normalized.format === 'png'
                 ? await newPdf.embedPng(normalized.bytes)
@@ -4884,21 +5845,36 @@ const PdfEditor: React.FC = () => {
             const dims = image.scale(1);
             const w = ann.width || dims.width;
             const h = ann.height || dims.height;
+            const cxPdf = ann.x + w / 2;
+            const cyPdf = height - ann.y - h / 2;
+            const origin =
+              rot !== 0
+                ? getPdfRotatedRectOrigin(cxPdf, cyPdf, w, h, rot)
+                : { x: ann.x, y: height - ann.y - h };
             pdfPage.drawImage(image, {
-              x: ann.x,
-              y: height - ann.y - h,
+              x: origin.x,
+              y: origin.y,
               width: w,
               height: h,
-              rotate: degrees(ann.rotation || 0),
+              rotate: rot !== 0 ? degrees(-rot) : undefined,
             });
           } else if (ann.type === 'highlight' && !ann.points) {
+            const w = ann.width || 40;
+            const h = ann.height || 14;
+            const cxPdf = ann.x + w / 2;
+            const cyPdf = height - ann.y - h / 2;
+            const origin =
+              rot !== 0
+                ? getPdfRotatedRectOrigin(cxPdf, cyPdf, w, h, rot)
+                : { x: ann.x, y: height - ann.y - h };
             pdfPage.drawRectangle({
-              x: ann.x,
-              y: height - ann.y - (ann.height || 14),
-              width: ann.width || 40,
-              height: ann.height || 14,
+              x: origin.x,
+              y: origin.y,
+              width: w,
+              height: h,
               color: annColor,
               opacity: 0.35,
+              rotate: rot !== 0 ? degrees(-rot) : undefined,
             });
           } else if ((ann.type === 'path' || ann.type === 'highlight') && ann.points && ann.points.length > 1) {
             for (let j = 0; j < ann.points.length - 1; j++) {
@@ -4939,14 +5915,23 @@ const PdfEditor: React.FC = () => {
               });
             });
           } else if (ann.type === 'rect') {
+            const w = ann.width || 0;
+            const h = ann.height || 0;
+            const cxPdf = ann.x + w / 2;
+            const cyPdf = height - ann.y - h / 2;
+            const origin =
+              rot !== 0
+                ? getPdfRotatedRectOrigin(cxPdf, cyPdf, w, h, rot)
+                : { x: ann.x, y: height - ann.y - h };
             pdfPage.drawRectangle({
-              x: ann.x,
-              y: height - ann.y - (ann.height || 0),
-              width: ann.width || 0,
-              height: ann.height || 0,
+              x: origin.x,
+              y: origin.y,
+              width: w,
+              height: h,
               borderColor: annColor,
               borderWidth: ann.strokeWidth || 2,
               color: ann.fillColor && ann.fillColor !== 'transparent' ? hexToRgb(ann.fillColor) : undefined,
+              rotate: rot !== 0 ? degrees(-rot) : undefined,
             });
           } else if (ann.type === 'circle') {
             const rx = (ann.width || 0) / 2;
@@ -4959,6 +5944,7 @@ const PdfEditor: React.FC = () => {
               borderColor: annColor,
               borderWidth: ann.strokeWidth || 2,
               color: ann.fillColor && ann.fillColor !== 'transparent' ? hexToRgb(ann.fillColor) : undefined,
+              rotate: rot !== 0 ? degrees(-rot) : undefined,
             });
           } else if (
             ann.type === 'rounded-rect' ||
@@ -4970,28 +5956,49 @@ const PdfEditor: React.FC = () => {
             ann.type === 'callout'
           ) {
             const bw = ann.strokeWidth || 2;
-            const svgPath = buildBoxShapeSvgPath(ann.type, ann.width || 24, ann.height || 24, bw / 2);
+            const w = ann.width || 24;
+            const h = ann.height || 24;
+            const svgPath = buildBoxShapeSvgPath(
+              ann.type,
+              w,
+              h,
+              bw / 2,
+              Boolean(ann.flipX),
+              Boolean(ann.flipY)
+            );
+            const cxPdf = ann.x + w / 2;
+            const cyPdf = height - ann.y - h / 2;
+            const origin =
+              rot !== 0
+                ? getPdfRotatedSvgOrigin(cxPdf, cyPdf, w, h, rot)
+                : { x: ann.x, y: height - ann.y };
             pdfPage.drawSvgPath(svgPath, {
-              x: ann.x,
-              y: height - ann.y,
+              x: origin.x,
+              y: origin.y,
               borderColor: annColor,
               borderWidth: bw,
               color: ann.fillColor && ann.fillColor !== 'transparent' ? hexToRgb(ann.fillColor) : undefined,
+              rotate: rot !== 0 ? degrees(-rot) : undefined,
             });
           } else if (ann.type === 'form-check') {
             const w = ann.width || 20;
             const h = ann.height || 20;
             const yBot = height - ann.y - h;
+            const cxPdf = ann.x + w / 2;
+            const cyPdf = yBot + h / 2;
             const stroke = Math.max(1.5, Math.min(w, h) * 0.12);
+            const p1 = { x: ann.x + w * 0.17, y: yBot + h * 0.45 };
+            const p2 = { x: ann.x + w * 0.38, y: yBot + h * 0.25 };
+            const p3 = { x: ann.x + w * 0.84, y: yBot + h * 0.75 };
             pdfPage.drawLine({
-              start: { x: ann.x + w * 0.17, y: yBot + h * 0.45 },
-              end: { x: ann.x + w * 0.38, y: yBot + h * 0.25 },
+              start: rot !== 0 ? rotatePdfPointAroundCenter(p1, cxPdf, cyPdf, -rot) : p1,
+              end: rot !== 0 ? rotatePdfPointAroundCenter(p2, cxPdf, cyPdf, -rot) : p2,
               thickness: stroke,
               color: annColor,
             });
             pdfPage.drawLine({
-              start: { x: ann.x + w * 0.38, y: yBot + h * 0.25 },
-              end: { x: ann.x + w * 0.84, y: yBot + h * 0.75 },
+              start: rot !== 0 ? rotatePdfPointAroundCenter(p2, cxPdf, cyPdf, -rot) : p2,
+              end: rot !== 0 ? rotatePdfPointAroundCenter(p3, cxPdf, cyPdf, -rot) : p3,
               thickness: stroke,
               color: annColor,
             });
@@ -4999,16 +6006,22 @@ const PdfEditor: React.FC = () => {
             const w = ann.width || 20;
             const h = ann.height || 20;
             const yBot = height - ann.y - h;
+            const cxPdf = ann.x + w / 2;
+            const cyPdf = yBot + h / 2;
             const stroke = Math.max(1.5, Math.min(w, h) * 0.12);
+            const a1 = { x: ann.x + w * 0.2, y: yBot + h * 0.2 };
+            const a2 = { x: ann.x + w * 0.8, y: yBot + h * 0.8 };
+            const b1 = { x: ann.x + w * 0.8, y: yBot + h * 0.2 };
+            const b2 = { x: ann.x + w * 0.2, y: yBot + h * 0.8 };
             pdfPage.drawLine({
-              start: { x: ann.x + w * 0.2, y: yBot + h * 0.2 },
-              end: { x: ann.x + w * 0.8, y: yBot + h * 0.8 },
+              start: rot !== 0 ? rotatePdfPointAroundCenter(a1, cxPdf, cyPdf, -rot) : a1,
+              end: rot !== 0 ? rotatePdfPointAroundCenter(a2, cxPdf, cyPdf, -rot) : a2,
               thickness: stroke,
               color: annColor,
             });
             pdfPage.drawLine({
-              start: { x: ann.x + w * 0.8, y: yBot + h * 0.2 },
-              end: { x: ann.x + w * 0.2, y: yBot + h * 0.8 },
+              start: rot !== 0 ? rotatePdfPointAroundCenter(b1, cxPdf, cyPdf, -rot) : b1,
+              end: rot !== 0 ? rotatePdfPointAroundCenter(b2, cxPdf, cyPdf, -rot) : b2,
               thickness: stroke,
               color: annColor,
             });
@@ -5104,6 +6117,13 @@ const PdfEditor: React.FC = () => {
             active={activeTool === 'cursor'}
             onClick={() => { setActiveTool('cursor'); setOpenDropdown(null); }}
             tooltip="Select, move, and resize elements"
+          />
+          <ToolbarButton
+            icon={Lasso}
+            label="Lasso"
+            active={activeTool === 'lasso'}
+            onClick={() => { setActiveTool('lasso'); setOpenDropdown(null); }}
+            tooltip="Drag a box on the canvas to select multiple elements"
           />
           <ToolbarButton
             icon={Hand}
@@ -5433,6 +6453,28 @@ const PdfEditor: React.FC = () => {
         <div className="flex-1 min-w-[16px]" />
 
         <div className="flex items-center gap-1.5">
+          {/* Quick 1-click Grid Visibility toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              if (showTextGrid && gridOpacity > 0) {
+                setShowTextGrid(false);
+              } else {
+                setShowTextGrid(true);
+                if (gridOpacity === 0) setGridOpacity(55);
+              }
+            }}
+            className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+              showTextGrid && gridOpacity > 0
+                ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800'
+                : 'text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+            title="Show or hide alignment grid overlay on canvas"
+          >
+            {showTextGrid && gridOpacity > 0 ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+            <span className="hidden sm:inline">{showTextGrid && gridOpacity > 0 ? 'Grid On' : 'Grid Off'}</span>
+          </button>
+
           {/* Quick 1-click Snap to Grid toggle */}
           <button
             type="button"
@@ -5442,7 +6484,7 @@ const PdfEditor: React.FC = () => {
                 ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800'
                 : 'text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
-            title="Toggle Snap to Grid when dragging or drawing shapes & text (hold Shift to bypass)"
+            title="Toggle Snap to Grid when dragging or drawing elements (hold Shift to bypass)"
           >
             <Magnet className="w-4 h-4" />
             <span className="hidden sm:inline">Snap</span>
@@ -5640,7 +6682,7 @@ const PdfEditor: React.FC = () => {
 
   const renderToolProperties = () => {
     const showTextProps = activeTool === 'text';
-    const showSelectionBar = Boolean(selectedElement);
+    const showSelectionBar = selectedItemsInfo.count > 0;
     const showShapeProps = activeTool.startsWith('shape-');
     const showAlignmentBar = showTextProps || showShapeProps || showSelectionBar;
     const showAnnotateProps = activeTool === 'annotate-pen' || activeTool === 'annotate-highlight';
@@ -5664,26 +6706,37 @@ const PdfEditor: React.FC = () => {
         (FILLABLE_SHAPE_TYPES.has(selectedAnn.type) ||
           ['line', 'arrow', 'double-arrow'].includes(selectedAnn.type))
     );
+    const selectedIsImage = Boolean(selectedAnn && selectedAnn.type === 'image');
     const selectedIsFillableShape = Boolean(selectedAnn && FILLABLE_SHAPE_TYPES.has(selectedAnn.type));
     const selectedFillIsNone = !selectedAnn?.fillColor || selectedAnn.fillColor === 'transparent';
 
-    const selectedLabel = selectedElement
-      ? selectedElement.kind === 'textChange' || selectedElement.item.type === 'text'
-        ? 'Selected Text'
-        : selectedIsShape
-        ? 'Selected Shape'
-        : 'Selected Element'
-      : '';
+    const selectedLabel =
+      selectedItemsInfo.count > 1
+        ? selectedItemsInfo.allShareOneGroup
+          ? `Group (${selectedItemsInfo.count})`
+          : `${selectedItemsInfo.count} Selected`
+        : selectedElement
+        ? selectedElement.kind === 'textChange' || selectedElement.item.type === 'text'
+          ? 'Selected Text'
+          : selectedIsShape
+          ? 'Selected Shape'
+          : selectedIsImage
+          ? 'Selected Image'
+          : 'Selected Element'
+        : '';
+
+    const alignScopeHint =
+      selectedItemsInfo.count > 1 ? 'selected elements' : 'to page';
 
     return (
       <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800 py-2 px-4 flex justify-center shadow-xs">
         <div className="flex items-center gap-3 flex-wrap justify-center">
           {showSelectionBar && (
             <div className="flex items-center gap-1.5 pr-2 border-r border-slate-200 dark:border-slate-700 flex-wrap justify-center">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1 hidden sm:inline">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-1 hidden sm:inline whitespace-nowrap">
                 {selectedLabel}
               </span>
-              {selectedIsShape && selectedAnn && (
+              {selectedItemsInfo.count === 1 && selectedIsShape && selectedAnn && (
                 <div className="flex items-center gap-2 pr-2 mr-1 border-r border-slate-200 dark:border-slate-700 flex-wrap">
                   <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
                     <span>Stroke:</span>
@@ -5785,35 +6838,187 @@ const PdfEditor: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              {/* Group / Ungroup */}
+              {selectedItemsInfo.canGroup && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={groupSelected}
+                  className="h-9 px-2.5 rounded-lg text-xs font-semibold border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  title="Combine selected elements into a single movable group"
+                >
+                  <Group className="w-3.5 h-3.5" />
+                  <span>Group</span>
+                </button>
+              )}
+              {selectedItemsInfo.canUngroup && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={ungroupSelected}
+                  className="h-9 px-2.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 dark:hover:bg-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  title="Separate grouped elements back into individual items"
+                >
+                  <Ungroup className="w-3.5 h-3.5" />
+                  <span>Ungroup</span>
+                </button>
+              )}
+
+              {/* Rotation 90 deg CCW / CW */}
+              <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 overflow-hidden h-9 shrink-0">
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => rotateSelected(-90)}
+                  className="h-full px-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-slate-700 flex items-center gap-1 border-r border-slate-200 dark:border-slate-700 transition-colors whitespace-nowrap"
+                  title="Rotate 90° Counter-Clockwise"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">90°</span>
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => rotateSelected(90)}
+                  className="h-full px-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-slate-700 flex items-center gap-1 transition-colors whitespace-nowrap"
+                  title="Rotate 90° Clockwise"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">90°</span>
+                </button>
+              </div>
+
+              {/* Flip Horizontal / Vertical (for image & shape elements) */}
+              {selectedItemsInfo.canFlip && (
+                <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 overflow-hidden h-9 shrink-0">
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => flipSelected('horizontal')}
+                    className={`h-full px-2 text-xs font-semibold flex items-center gap-1 border-r border-slate-200 dark:border-slate-700 transition-colors whitespace-nowrap ${
+                      selectedItemsInfo.count === 1 && selectedAnn?.flipX
+                        ? 'bg-brand-100 text-brand-700 dark:bg-brand-900 dark:text-brand-200'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-slate-700'
+                    }`}
+                    title="Flip Horizontal"
+                  >
+                    <FlipHorizontal2 className="w-3.5 h-3.5" />
+                    <span className="hidden xl:inline">Flip H</span>
+                  </button>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => flipSelected('vertical')}
+                    className={`h-full px-2 text-xs font-semibold flex items-center gap-1 transition-colors whitespace-nowrap ${
+                      selectedItemsInfo.count === 1 && selectedAnn?.flipY
+                        ? 'bg-brand-100 text-brand-700 dark:bg-brand-900 dark:text-brand-200'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-slate-700'
+                    }`}
+                    title="Flip Vertical"
+                  >
+                    <FlipVertical2 className="w-3.5 h-3.5" />
+                    <span className="hidden xl:inline">Flip V</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Alignment controls: Left, Center, Right, Top, Middle, Bottom */}
+              <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 overflow-hidden h-9 shrink-0">
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => alignSelected('left')}
+                  className="h-full px-2 text-slate-600 dark:text-slate-300 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-slate-700 border-r border-slate-100 dark:border-slate-700 transition-colors"
+                  title={`Align Left (${alignScopeHint})`}
+                >
+                  <AlignStartVertical className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => alignSelected('center')}
+                  className="h-full px-2 text-slate-600 dark:text-slate-300 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-slate-700 border-r border-slate-100 dark:border-slate-700 transition-colors"
+                  title={`Align Center (${alignScopeHint})`}
+                >
+                  <AlignCenterVertical className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => alignSelected('right')}
+                  className="h-full px-2 text-slate-600 dark:text-slate-300 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-slate-700 border-r border-slate-200 dark:border-slate-700 transition-colors"
+                  title={`Align Right (${alignScopeHint})`}
+                >
+                  <AlignEndVertical className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => alignSelected('top')}
+                  className="h-full px-2 text-slate-600 dark:text-slate-300 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-slate-700 border-r border-slate-100 dark:border-slate-700 transition-colors"
+                  title={`Align Top (${alignScopeHint})`}
+                >
+                  <AlignStartHorizontal className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => alignSelected('middle')}
+                  className="h-full px-2 text-slate-600 dark:text-slate-300 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-slate-700 border-r border-slate-100 dark:border-slate-700 transition-colors"
+                  title={`Align Middle (${alignScopeHint})`}
+                >
+                  <AlignCenterHorizontal className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => alignSelected('bottom')}
+                  className="h-full px-2 text-slate-600 dark:text-slate-300 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-slate-700 transition-colors"
+                  title={`Align Bottom (${alignScopeHint})`}
+                >
+                  <AlignEndHorizontal className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={bringSelectedToFront}
                 className="h-9 px-2.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 dark:hover:bg-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                title="Bring selected element to front"
+                title="Bring selected element(s) to front"
               >
                 <BringToFront className="w-3.5 h-3.5" />
-                <span>Bring to Front</span>
+                <span className="hidden lg:inline">Bring to Front</span>
               </button>
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={sendSelectedToBack}
                 className="h-9 px-2.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 dark:hover:bg-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                title="Send selected element to back"
+                title="Send selected element(s) to back"
               >
                 <SendToBack className="w-3.5 h-3.5" />
-                <span>Send to Back</span>
+                <span className="hidden lg:inline">Send to Back</span>
               </button>
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={duplicateSelected}
                 className="h-9 px-2.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 dark:hover:bg-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                title="Duplicate selected element (Ctrl+D)"
+                title="Duplicate selected element(s) (Ctrl+D)"
               >
                 <Copy className="w-3.5 h-3.5" />
-                <span>Duplicate</span>
+                <span className="hidden sm:inline">Duplicate</span>
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={deleteSelected}
+                className="h-9 px-2.5 rounded-lg text-xs font-semibold border border-red-200 dark:border-red-900/70 bg-white dark:bg-slate-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                title="Delete selected element(s) (Delete)"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
@@ -6529,7 +7734,17 @@ const PdfEditor: React.FC = () => {
                       index={idx}
                       file={file}
                       activeTool={activeTool}
-                      selectedId={selectedId}
+                      selectedIds={selectedIds}
+                      marqueeRect={
+                        marqueeRect && marqueeRect.pageIdx === idx
+                          ? {
+                              x: marqueeRect.x,
+                              y: marqueeRect.y,
+                              width: marqueeRect.width,
+                              height: marqueeRect.height,
+                            }
+                          : null
+                      }
                       isDrawing={isDrawing && selectedPageIdx === idx}
                       currentPath={currentPath}
                       dragStart={dragStart}
@@ -6545,13 +7760,13 @@ const PdfEditor: React.FC = () => {
                       gridSpacing={gridSpacing}
                       searchResults={searchResults}
                       currentMatchId={searchResults[currentMatchIndex]?.id || null}
-                      onSelect={(id) => {
-                        setSelectedId(id);
-                        setSelectedPageIdx(idx);
+                      onPageDims={(pageIdx, dims) => {
+                        pageDimsRef.current[pageIdx] = dims;
                       }}
+                      onSelect={(id, e, phase) => handleSelectElement(idx, id, e, phase)}
                       onMouseDown={(e) => handleMouseDown(e, idx)}
                       onMouseMove={(e) => handleMouseMove(e, idx)}
-                      onMouseUp={() => handleMouseUp(idx)}
+                      onMouseUp={(e) => handleMouseUp(idx, Boolean(e?.shiftKey))}
                       onPageClick={(e, snappedPoint) => handlePageClick(e, idx, snappedPoint)}
                       onEdit={(change, recordHistory = true) => {
                         updatePages((prevPages) => {
@@ -6607,6 +7822,10 @@ const PdfEditor: React.FC = () => {
                       onDragComplete={() => {
                         lastDragEndTimeRef.current = Date.now();
                       }}
+                      onMultiDragStart={() => handleMultiDragStart(idx)}
+                      onMultiDragMove={(dx, dy, recordHistory) =>
+                        handleMultiDragMove(idx, dx, dy, recordHistory)
+                      }
                       onDeleteAnnotation={(id) => {
                         const newPages = [...pages];
                         newPages[idx] = {
@@ -6614,11 +7833,12 @@ const PdfEditor: React.FC = () => {
                           annotations: newPages[idx].annotations.filter((a) => a.id !== id),
                         };
                         updatePages(newPages, true);
-                        setSelectedId(null);
+                        setSelectedIds((prev) => prev.filter((sid) => sid !== id));
                       }}
                       onDuplicateAnnotation={(id) => duplicateElement(idx, id)}
                       onBringToFront={(id) => reorderElement(idx, id, 'front')}
                       onSendToBack={(id) => reorderElement(idx, id, 'back')}
+                      onFlipAnnotation={(id, axis) => flipElement(idx, id, axis)}
                     />
                   </div>
                 </div>

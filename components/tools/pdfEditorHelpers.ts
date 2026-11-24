@@ -2,6 +2,7 @@ import { PDFDocument, PDFName, PDFString, StandardFonts, PDFFont, rgb } from 'pd
 
 export type ToolType =
   | 'cursor'
+  | 'lasso'
   | 'hand'
   | 'text'
   | 'link'
@@ -56,6 +57,8 @@ export interface Annotation {
   width?: number;
   height?: number;
   rotation?: number;
+  flipX?: boolean;
+  flipY?: boolean;
   content?: string;
   url?: string;
   dataUrl?: string;
@@ -71,6 +74,7 @@ export interface Annotation {
   boxWidth?: number;
   strokeWidth?: number;
   zOrder?: number;
+  groupId?: string;
   isNew?: boolean;
 }
 
@@ -103,6 +107,7 @@ export interface TextChange {
   textDecoration: 'none' | 'underline';
   textAlign?: 'left' | 'center' | 'right';
   boxWidth?: number;
+  rotation?: number;
   // Original detected styling (for change comparison)
   origFontSize: number;
   origFontFamily: string;
@@ -111,6 +116,7 @@ export interface TextChange {
   origColor: string;
   transform: number[];
   zOrder?: number;
+  groupId?: string;
   isNew?: boolean;
 }
 
@@ -622,16 +628,23 @@ export function splitWidePdfTextRun(params: {
 }
 
 /**
- * Convert non-PNG/JPG image dataUrls (e.g. WebP, SVG) cleanly to PNG bytes for pdf-lib embedding.
+ * Convert non-PNG/JPG image dataUrls (e.g. WebP, SVG) cleanly to PNG bytes for pdf-lib embedding,
+ * and bake optional horizontal/vertical flips into PNG bytes so PDF readers render mirrored images reliably.
  */
-export async function normalizeImageForPdf(dataUrl: string): Promise<{ bytes: ArrayBuffer; format: 'png' | 'jpg' }> {
-  if (dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg')) {
-    const bytes = await fetch(dataUrl).then((r) => r.arrayBuffer());
-    return { bytes, format: 'jpg' };
-  }
-  if (dataUrl.startsWith('data:image/png')) {
-    const bytes = await fetch(dataUrl).then((r) => r.arrayBuffer());
-    return { bytes, format: 'png' };
+export async function normalizeImageForPdf(
+  dataUrl: string,
+  flipX = false,
+  flipY = false
+): Promise<{ bytes: ArrayBuffer; format: 'png' | 'jpg' }> {
+  if (!flipX && !flipY) {
+    if (dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg')) {
+      const bytes = await fetch(dataUrl).then((r) => r.arrayBuffer());
+      return { bytes, format: 'jpg' };
+    }
+    if (dataUrl.startsWith('data:image/png')) {
+      const bytes = await fetch(dataUrl).then((r) => r.arrayBuffer());
+      return { bytes, format: 'png' };
+    }
   }
 
   return new Promise((resolve, reject) => {
@@ -645,7 +658,13 @@ export async function normalizeImageForPdf(dataUrl: string): Promise<{ bytes: Ar
         reject(new Error('Canvas context unavailable'));
         return;
       }
-      ctx.drawImage(img, 0, 0);
+      ctx.save();
+      if (flipX || flipY) {
+        ctx.translate(flipX ? canvas.width : 0, flipY ? canvas.height : 0);
+        ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
       const pngUrl = canvas.toDataURL('image/png');
       fetch(pngUrl)
         .then((r) => r.arrayBuffer())
@@ -1191,7 +1210,9 @@ export function buildBoxShapeSvgPath(
   shapeType: BoxShapeType,
   w: number,
   h: number,
-  inset = 0
+  inset = 0,
+  flipX = false,
+  flipY = false
 ): string {
   const x0 = inset;
   const y0 = inset;
@@ -1202,17 +1223,21 @@ export function buildBoxShapeSvgPath(
   const cx = x0 + iw / 2;
   const cy = y0 + ih / 2;
 
+  const fx = (px: number) => (flipX ? w - px : px);
+  const fy = (py: number) => (flipY ? h - py : py);
+  const pt = (px: number, py: number) => `${fx(px).toFixed(2)} ${fy(py).toFixed(2)}`;
+
   if (shapeType === 'rounded-rect') {
     const r = Math.min(iw / 2, ih / 2, Math.max(4, Math.min(iw, ih) * 0.2));
-    return `M ${(x0 + r).toFixed(2)} ${y0.toFixed(2)} L ${(x1 - r).toFixed(2)} ${y0.toFixed(2)} Q ${x1.toFixed(2)} ${y0.toFixed(2)} ${x1.toFixed(2)} ${(y0 + r).toFixed(2)} L ${x1.toFixed(2)} ${(y1 - r).toFixed(2)} Q ${x1.toFixed(2)} ${y1.toFixed(2)} ${(x1 - r).toFixed(2)} ${y1.toFixed(2)} L ${(x0 + r).toFixed(2)} ${y1.toFixed(2)} Q ${x0.toFixed(2)} ${y1.toFixed(2)} ${x0.toFixed(2)} ${(y1 - r).toFixed(2)} L ${x0.toFixed(2)} ${(y0 + r).toFixed(2)} Q ${x0.toFixed(2)} ${y0.toFixed(2)} ${(x0 + r).toFixed(2)} ${y0.toFixed(2)} Z`;
+    return `M ${pt(x0 + r, y0)} L ${pt(x1 - r, y0)} Q ${pt(x1, y0)} ${pt(x1, y0 + r)} L ${pt(x1, y1 - r)} Q ${pt(x1, y1)} ${pt(x1 - r, y1)} L ${pt(x0 + r, y1)} Q ${pt(x0, y1)} ${pt(x0, y1 - r)} L ${pt(x0, y0 + r)} Q ${pt(x0, y0)} ${pt(x0 + r, y0)} Z`;
   }
 
   if (shapeType === 'triangle') {
-    return `M ${cx.toFixed(2)} ${y0.toFixed(2)} L ${x1.toFixed(2)} ${y1.toFixed(2)} L ${x0.toFixed(2)} ${y1.toFixed(2)} Z`;
+    return `M ${pt(cx, y0)} L ${pt(x1, y1)} L ${pt(x0, y1)} Z`;
   }
 
   if (shapeType === 'diamond') {
-    return `M ${cx.toFixed(2)} ${y0.toFixed(2)} L ${x1.toFixed(2)} ${cy.toFixed(2)} L ${cx.toFixed(2)} ${y1.toFixed(2)} L ${x0.toFixed(2)} ${cy.toFixed(2)} Z`;
+    return `M ${pt(cx, y0)} L ${pt(x1, cy)} L ${pt(cx, y1)} L ${pt(x0, cy)} Z`;
   }
 
   if (shapeType === 'pentagon') {
@@ -1223,7 +1248,7 @@ export function buildBoxShapeSvgPath(
       [x0 + iw * 0.19, y1],
       [x0, y0 + ih * 0.38],
     ];
-    return `M ${pts.map(([px, py]) => `${px.toFixed(2)} ${py.toFixed(2)}`).join(' L ')} Z`;
+    return `M ${pts.map(([px, py]) => pt(px, py)).join(' L ')} Z`;
   }
 
   if (shapeType === 'hexagon') {
@@ -1236,7 +1261,7 @@ export function buildBoxShapeSvgPath(
       [x0 + dx, y1],
       [x0, cy],
     ];
-    return `M ${pts.map(([px, py]) => `${px.toFixed(2)} ${py.toFixed(2)}`).join(' L ')} Z`;
+    return `M ${pts.map(([px, py]) => pt(px, py)).join(' L ')} Z`;
   }
 
   if (shapeType === 'callout') {
@@ -1246,18 +1271,18 @@ export function buildBoxShapeSvgPath(
     const tailBaseL = x0 + iw * 0.2;
     const tailBaseR = x0 + iw * 0.38;
     return [
-      `M ${(x0 + r).toFixed(2)} ${y0.toFixed(2)}`,
-      `L ${(x1 - r).toFixed(2)} ${y0.toFixed(2)}`,
-      `Q ${x1.toFixed(2)} ${y0.toFixed(2)} ${x1.toFixed(2)} ${(y0 + r).toFixed(2)}`,
-      `L ${x1.toFixed(2)} ${(bodyBot - r).toFixed(2)}`,
-      `Q ${x1.toFixed(2)} ${bodyBot.toFixed(2)} ${(x1 - r).toFixed(2)} ${bodyBot.toFixed(2)}`,
-      `L ${tailBaseR.toFixed(2)} ${bodyBot.toFixed(2)}`,
-      `L ${tailTipX.toFixed(2)} ${y1.toFixed(2)}`,
-      `L ${tailBaseL.toFixed(2)} ${bodyBot.toFixed(2)}`,
-      `L ${(x0 + r).toFixed(2)} ${bodyBot.toFixed(2)}`,
-      `Q ${x0.toFixed(2)} ${bodyBot.toFixed(2)} ${x0.toFixed(2)} ${(bodyBot - r).toFixed(2)}`,
-      `L ${x0.toFixed(2)} ${(y0 + r).toFixed(2)}`,
-      `Q ${x0.toFixed(2)} ${y0.toFixed(2)} ${(x0 + r).toFixed(2)} ${y0.toFixed(2)} Z`,
+      `M ${pt(x0 + r, y0)}`,
+      `L ${pt(x1 - r, y0)}`,
+      `Q ${pt(x1, y0)} ${pt(x1, y0 + r)}`,
+      `L ${pt(x1, bodyBot - r)}`,
+      `Q ${pt(x1, bodyBot)} ${pt(x1 - r, bodyBot)}`,
+      `L ${pt(tailBaseR, bodyBot)}`,
+      `L ${pt(tailTipX, y1)}`,
+      `L ${pt(tailBaseL, bodyBot)}`,
+      `L ${pt(x0 + r, bodyBot)}`,
+      `Q ${pt(x0, bodyBot)} ${pt(x0, bodyBot - r)}`,
+      `L ${pt(x0, y0 + r)}`,
+      `Q ${pt(x0, y0)} ${pt(x0 + r, y0)} Z`,
     ].join(' ');
   }
 
@@ -1273,7 +1298,7 @@ export function buildBoxShapeSvgPath(
     const ry = i % 2 === 0 ? outerRy : innerRy;
     const px = cx + Math.cos(angle) * rx;
     const py = cy + Math.sin(angle) * ry;
-    pts.push(`${px.toFixed(2)} ${py.toFixed(2)}`);
+    pts.push(pt(px, py));
   }
   return `M ${pts.join(' L ')} Z`;
 }
@@ -1431,3 +1456,715 @@ export function reorderPageElement(
     changed: true,
   };
 }
+
+export type AlignDirection = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
+
+export function normalizeRotation(deg?: number): number {
+  const n = ((deg || 0) % 360 + 360) % 360;
+  return Math.round(n * 100) / 100;
+}
+
+function getCssFontForMeasure(family?: string): string {
+  if (!family) return 'Helvetica, Arial, sans-serif';
+  if (family.includes('Times')) return '"Times New Roman", Times, Georgia, serif';
+  if (family.includes('Courier')) return '"Courier New", Courier, monospace';
+  return 'Helvetica, Arial, sans-serif';
+}
+
+function estimateWrappedLineCount(
+  text: string,
+  fontSize: number,
+  cssFont: string,
+  fontWeight: string,
+  fontStyle: string,
+  boxWidth: number
+): number {
+  const paragraphs = (text || '').split('\n');
+  if (boxWidth <= 0) return Math.max(1, paragraphs.length);
+  let totalLines = 0;
+  for (const para of paragraphs) {
+    if (!para) {
+      totalLines += 1;
+      continue;
+    }
+    const lineW = measureMaxTextLineWidth(para, fontSize, cssFont, fontWeight, fontStyle);
+    if (lineW <= 0 || lineW <= boxWidth) {
+      totalLines += 1;
+    } else {
+      totalLines += Math.max(1, Math.ceil(lineW / Math.max(12, boxWidth - 4)));
+    }
+  }
+  return Math.max(1, totalLines);
+}
+
+export function isPointBasedAnnotation(ann: Annotation): boolean {
+  return (
+    Boolean(ann.points && ann.points.length >= 2) &&
+    (ann.type === 'line' ||
+      ann.type === 'arrow' ||
+      ann.type === 'double-arrow' ||
+      ann.type === 'path' ||
+      ann.type === 'highlight')
+  );
+}
+
+export function getAnnotationRawBox(
+  ann: Annotation,
+  pageWidth: number
+): { x: number; y: number; width: number; height: number; isPointBased: boolean } {
+  if (isPointBasedAnnotation(ann) && ann.points) {
+    const minX = Math.min(...ann.points.map((p) => p.x));
+    const minY = Math.min(...ann.points.map((p) => p.y));
+    const maxX = Math.max(...ann.points.map((p) => p.x));
+    const maxY = Math.max(...ann.points.map((p) => p.y));
+    return {
+      x: minX,
+      y: minY,
+      width: Math.max(4, maxX - minX),
+      height: Math.max(4, maxY - minY),
+      isPointBased: true,
+    };
+  }
+  if (ann.type === 'text') {
+    const size = ann.fontSize || 14;
+    const cssFont = getCssFontForMeasure(ann.fontFamily);
+    const weight = ann.fontWeight || 'normal';
+    const style = ann.fontStyle || 'normal';
+    const content = ann.content || '';
+    const measuredW = measureMaxTextLineWidth(content || 'Text', size, cssFont, weight, style);
+    const maxAllowed = Math.max(40, pageWidth - ann.x - 8);
+    const w = ann.boxWidth
+      ? Math.max(24, ann.boxWidth)
+      : Math.min(maxAllowed, Math.max(80, Math.ceil(measuredW + 18)));
+    const lines = estimateWrappedLineCount(content, size, cssFont, weight, style, w - 8);
+    const h = Math.max(size * 1.2 + 4, lines * size * 1.2 + 4);
+    return { x: ann.x, y: ann.y, width: w, height: h, isPointBased: false };
+  }
+  return {
+    x: ann.x,
+    y: ann.y,
+    width: Math.max(8, ann.width || 24),
+    height: Math.max(8, ann.height || 24),
+    isPointBased: false,
+  };
+}
+
+export function getTextChangeRawBox(
+  change: TextChange,
+  pageWidth: number
+): { x: number; y: number; width: number; height: number } {
+  const size = change.fontSize || 12;
+  const cssFont = getCssFontForMeasure(change.fontFamily);
+  const weight = change.fontWeight || 'normal';
+  const style = change.fontStyle || 'normal';
+  const baselineOffset = measureBaselineOffset(size, cssFont, weight, style, 1.18);
+  const measuredW = measureMaxTextLineWidth(change.newText, size, cssFont, weight, style);
+  const maxAllowed = Math.max(40, pageWidth - change.viewportX - 8);
+  const w = change.boxWidth
+    ? Math.max(24, change.boxWidth)
+    : Math.min(maxAllowed, Math.max(Math.max(24, change.width), Math.ceil(measuredW + 4)));
+  const lines = estimateWrappedLineCount(change.newText, size, cssFont, weight, style, w);
+  const h = Math.max(size * 1.18, lines * size * 1.18);
+  return {
+    x: change.viewportX,
+    y: change.viewportY - baselineOffset,
+    width: w,
+    height: h,
+  };
+}
+
+export function getRotatedAABB(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  rotationDeg = 0
+): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  right: number;
+  bottom: number;
+  centerX: number;
+  centerY: number;
+} {
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  const norm = normalizeRotation(rotationDeg);
+  if (norm === 0) {
+    return { x, y, width, height, right: x + width, bottom: y + height, centerX: cx, centerY: cy };
+  }
+  const rad = (norm * Math.PI) / 180;
+  const c = Math.abs(Math.cos(rad));
+  const s = Math.abs(Math.sin(rad));
+  const effW = width * c + height * s;
+  const effH = width * s + height * c;
+  const left = cx - effW / 2;
+  const top = cy - effH / 2;
+  return {
+    x: left,
+    y: top,
+    width: effW,
+    height: effH,
+    right: left + effW,
+    bottom: top + effH,
+    centerX: cx,
+    centerY: cy,
+  };
+}
+
+export function rectIntersects(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number }
+): boolean {
+  return (
+    a.x <= b.x + b.width &&
+    a.x + a.width >= b.x &&
+    a.y <= b.y + b.height &&
+    a.y + a.height >= b.y
+  );
+}
+
+export function rotatePointAroundCenter(
+  pt: { x: number; y: number },
+  cx: number,
+  cy: number,
+  deltaDeg: number
+): { x: number; y: number } {
+  const norm = normalizeRotation(deltaDeg);
+  if (norm === 90) {
+    return {
+      x: Math.round((cx - (pt.y - cy)) * 10) / 10,
+      y: Math.round((cy + (pt.x - cx)) * 10) / 10,
+    };
+  }
+  if (norm === 270) {
+    return {
+      x: Math.round((cx + (pt.y - cy)) * 10) / 10,
+      y: Math.round((cy - (pt.x - cx)) * 10) / 10,
+    };
+  }
+  if (norm === 180) {
+    return {
+      x: Math.round((2 * cx - pt.x) * 10) / 10,
+      y: Math.round((2 * cy - pt.y) * 10) / 10,
+    };
+  }
+  const rad = (deltaDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = pt.x - cx;
+  const dy = pt.y - cy;
+  return {
+    x: Math.round((cx + dx * cos - dy * sin) * 10) / 10,
+    y: Math.round((cy + dx * sin + dy * cos) * 10) / 10,
+  };
+}
+
+export function rotatePdfPointAroundCenter(
+  pt: { x: number; y: number },
+  cx: number,
+  cy: number,
+  pdfAngleDeg: number
+): { x: number; y: number } {
+  const rad = (pdfAngleDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = pt.x - cx;
+  const dy = pt.y - cy;
+  return {
+    x: cx + dx * cos - dy * sin,
+    y: cy + dx * sin + dy * cos,
+  };
+}
+
+export function getPdfRotatedRectOrigin(
+  cxPdf: number,
+  cyPdf: number,
+  width: number,
+  height: number,
+  cssRotDeg: number
+): { x: number; y: number } {
+  const rad = ((-cssRotDeg) * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return {
+    x: cxPdf - ((width / 2) * cos - (height / 2) * sin),
+    y: cyPdf - ((width / 2) * sin + (height / 2) * cos),
+  };
+}
+
+export function getPdfRotatedSvgOrigin(
+  cxPdf: number,
+  cyPdf: number,
+  width: number,
+  height: number,
+  cssRotDeg: number
+): { x: number; y: number } {
+  const rad = ((-cssRotDeg) * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return {
+    x: cxPdf - ((width / 2) * cos + (height / 2) * sin),
+    y: cyPdf - ((width / 2) * sin - (height / 2) * cos),
+  };
+}
+
+export function translateAnnotationBy(ann: Annotation, dx: number, dy: number): Annotation {
+  if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) return ann;
+  return {
+    ...ann,
+    x: Math.round((ann.x + dx) * 10) / 10,
+    y: Math.round((ann.y + dy) * 10) / 10,
+    points: ann.points
+      ? ann.points.map((pt) => ({
+          x: Math.round((pt.x + dx) * 10) / 10,
+          y: Math.round((pt.y + dy) * 10) / 10,
+        }))
+      : undefined,
+  };
+}
+
+export function translateTextChangeBy(
+  change: TextChange,
+  dx: number,
+  dy: number,
+  pageRotation: number
+): TextChange {
+  if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) return change;
+  const normRot = normalizeRotation(pageRotation);
+  let pdfDx = dx;
+  let pdfDy = -dy;
+  if (normRot === 90) {
+    pdfDx = -dy;
+    pdfDy = -dx;
+  } else if (normRot === 180) {
+    pdfDx = -dx;
+    pdfDy = dy;
+  } else if (normRot === 270) {
+    pdfDx = dy;
+    pdfDy = dx;
+  }
+  return {
+    ...change,
+    viewportX: Math.round((change.viewportX + dx) * 10) / 10,
+    viewportY: Math.round((change.viewportY + dy) * 10) / 10,
+    x: change.x + pdfDx,
+    y: change.y + pdfDy,
+  };
+}
+
+export function expandSelectionWithGroups(page: PageState, seedIds: string[]): string[] {
+  const seedSet = new Set(seedIds);
+  const groupIds = new Set<string>();
+  Object.values(page.textChanges).forEach((chg) => {
+    if (chg.newText !== '' && seedSet.has(chg.id) && chg.groupId) {
+      groupIds.add(chg.groupId);
+    }
+  });
+  page.annotations.forEach((ann) => {
+    if (seedSet.has(ann.id) && ann.groupId) {
+      groupIds.add(ann.groupId);
+    }
+  });
+  if (groupIds.size === 0) {
+    return Array.from(seedSet);
+  }
+  const expanded = new Set(seedSet);
+  Object.values(page.textChanges).forEach((chg) => {
+    if (chg.newText !== '' && chg.groupId && groupIds.has(chg.groupId)) {
+      expanded.add(chg.id);
+    }
+  });
+  page.annotations.forEach((ann) => {
+    if (ann.groupId && groupIds.has(ann.groupId)) {
+      expanded.add(ann.id);
+    }
+  });
+  return Array.from(expanded);
+}
+
+export function rotatePageElements(
+  page: PageState,
+  selectedIds: string[],
+  deltaDeg: 90 | -90,
+  pageWidth: number
+): { page: PageState; changed: boolean } {
+  if (selectedIds.length === 0) return { page, changed: false };
+  const idSet = new Set(selectedIds);
+
+  type SelectedEntry =
+    | { kind: 'textChange'; item: TextChange; raw: { x: number; y: number; width: number; height: number }; aabb: ReturnType<typeof getRotatedAABB> }
+    | { kind: 'annotation'; item: Annotation; raw: { x: number; y: number; width: number; height: number; isPointBased: boolean }; aabb: ReturnType<typeof getRotatedAABB> };
+
+  const entries: SelectedEntry[] = [];
+  Object.values(page.textChanges).forEach((chg) => {
+    if (chg.newText === '' || !idSet.has(chg.id)) return;
+    const raw = getTextChangeRawBox(chg, pageWidth);
+    const aabb = getRotatedAABB(raw.x, raw.y, raw.width, raw.height, chg.rotation || 0);
+    entries.push({ kind: 'textChange', item: chg, raw, aabb });
+  });
+  page.annotations.forEach((ann) => {
+    if (!idSet.has(ann.id)) return;
+    const raw = getAnnotationRawBox(ann, pageWidth);
+    const aabb = getRotatedAABB(raw.x, raw.y, raw.width, raw.height, raw.isPointBased ? 0 : ann.rotation || 0);
+    entries.push({ kind: 'annotation', item: ann, raw, aabb });
+  });
+
+  if (entries.length === 0) return { page, changed: false };
+
+  const unionMinX = Math.min(...entries.map((e) => e.aabb.x));
+  const unionMinY = Math.min(...entries.map((e) => e.aabb.y));
+  const unionMaxX = Math.max(...entries.map((e) => e.aabb.right));
+  const unionMaxY = Math.max(...entries.map((e) => e.aabb.bottom));
+  const groupCx = (unionMinX + unionMaxX) / 2;
+  const groupCy = (unionMinY + unionMaxY) / 2;
+
+  const nextTextChanges = { ...page.textChanges };
+  const nextAnnotations = page.annotations.map((ann) => {
+    if (!idSet.has(ann.id)) return ann;
+    const entry = entries.find((e) => e.kind === 'annotation' && e.item.id === ann.id);
+    if (!entry || entry.kind !== 'annotation') return ann;
+
+    if (entry.raw.isPointBased && ann.points && ann.points.length >= 2) {
+      const nextPts = ann.points.map((pt) => rotatePointAroundCenter(pt, groupCx, groupCy, deltaDeg));
+      const minX = Math.min(...nextPts.map((p) => p.x));
+      const minY = Math.min(...nextPts.map((p) => p.y));
+      return {
+        ...ann,
+        x: Math.round(minX * 10) / 10,
+        y: Math.round(minY * 10) / 10,
+        points: nextPts,
+      };
+    }
+
+    const oldCenter = { x: entry.aabb.centerX, y: entry.aabb.centerY };
+    const newCenter =
+      entries.length > 1
+        ? rotatePointAroundCenter(oldCenter, groupCx, groupCy, deltaDeg)
+        : oldCenter;
+    const dx = newCenter.x - oldCenter.x;
+    const dy = newCenter.y - oldCenter.y;
+    const nextRot = normalizeRotation((ann.rotation || 0) + deltaDeg);
+    return {
+      ...ann,
+      x: Math.round((ann.x + dx) * 10) / 10,
+      y: Math.round((ann.y + dy) * 10) / 10,
+      rotation: nextRot,
+    };
+  });
+
+  entries.forEach((entry) => {
+    if (entry.kind !== 'textChange') return;
+    const chg = entry.item;
+    const oldCenter = { x: entry.aabb.centerX, y: entry.aabb.centerY };
+    const newCenter =
+      entries.length > 1
+        ? rotatePointAroundCenter(oldCenter, groupCx, groupCy, deltaDeg)
+        : oldCenter;
+    const dx = newCenter.x - oldCenter.x;
+    const dy = newCenter.y - oldCenter.y;
+    const translated = translateTextChangeBy(chg, dx, dy, page.rotation);
+    nextTextChanges[chg.id] = {
+      ...translated,
+      rotation: normalizeRotation((chg.rotation || 0) + deltaDeg),
+    };
+  });
+
+  return {
+    page: {
+      ...page,
+      textChanges: nextTextChanges,
+      annotations: nextAnnotations,
+    },
+    changed: true,
+  };
+}
+
+export type FlipAxis = 'horizontal' | 'vertical';
+
+const FLIPPABLE_ANN_TYPES: ReadonlySet<Annotation['type']> = new Set([
+  'image',
+  'rect',
+  'rounded-rect',
+  'circle',
+  'triangle',
+  'diamond',
+  'pentagon',
+  'hexagon',
+  'star',
+  'callout',
+  'line',
+  'arrow',
+  'double-arrow',
+]);
+
+export function isFlippableAnnotation(ann: Annotation): boolean {
+  return FLIPPABLE_ANN_TYPES.has(ann.type);
+}
+
+export function flipPageElements(
+  page: PageState,
+  selectedIds: string[],
+  axis: FlipAxis,
+  pageWidth: number
+): { page: PageState; changed: boolean } {
+  if (selectedIds.length === 0) return { page, changed: false };
+  const idSet = new Set<string>(selectedIds);
+
+  type SelectedEntry =
+    | { kind: 'textChange'; item: TextChange; raw: { x: number; y: number; width: number; height: number }; aabb: ReturnType<typeof getRotatedAABB> }
+    | { kind: 'annotation'; item: Annotation; raw: { x: number; y: number; width: number; height: number; isPointBased: boolean }; aabb: ReturnType<typeof getRotatedAABB> };
+
+  const entries: SelectedEntry[] = [];
+  (Object.values(page.textChanges) as TextChange[]).forEach((chg: TextChange) => {
+    if (chg.newText === '' || !idSet.has(chg.id)) return;
+    const raw = getTextChangeRawBox(chg, pageWidth);
+    const aabb = getRotatedAABB(raw.x, raw.y, raw.width, raw.height, chg.rotation || 0);
+    entries.push({ kind: 'textChange', item: chg, raw, aabb });
+  });
+  page.annotations.forEach((ann) => {
+    if (!idSet.has(ann.id)) return;
+    const raw = getAnnotationRawBox(ann, pageWidth);
+    const aabb = getRotatedAABB(raw.x, raw.y, raw.width, raw.height, raw.isPointBased ? 0 : ann.rotation || 0);
+    entries.push({ kind: 'annotation', item: ann, raw, aabb });
+  });
+
+  if (entries.length === 0) return { page, changed: false };
+
+  const hasFlippable = entries.some(
+    (e) => e.kind === 'annotation' && isFlippableAnnotation(e.item)
+  );
+  if (!hasFlippable) return { page, changed: false };
+
+  const unionMinX = Math.min(...entries.map((e) => e.aabb.x));
+  const unionMinY = Math.min(...entries.map((e) => e.aabb.y));
+  const unionMaxX = Math.max(...entries.map((e) => e.aabb.right));
+  const unionMaxY = Math.max(...entries.map((e) => e.aabb.bottom));
+  const groupCx = (unionMinX + unionMaxX) / 2;
+  const groupCy = (unionMinY + unionMaxY) / 2;
+
+  const nextTextChanges = { ...page.textChanges };
+  const nextAnnotations = page.annotations.map((ann) => {
+    if (!idSet.has(ann.id)) return ann;
+    const entry = entries.find((e) => e.kind === 'annotation' && e.item.id === ann.id);
+    if (!entry || entry.kind !== 'annotation') return ann;
+
+    if (entry.raw.isPointBased && ann.points && ann.points.length >= 2) {
+      if (isFlippableAnnotation(ann)) {
+        const nextPts = ann.points.map((pt) => ({
+          x: axis === 'horizontal' ? Math.round((2 * groupCx - pt.x) * 10) / 10 : pt.x,
+          y: axis === 'vertical' ? Math.round((2 * groupCy - pt.y) * 10) / 10 : pt.y,
+        }));
+        const minX = Math.min(...nextPts.map((p) => p.x));
+        const minY = Math.min(...nextPts.map((p) => p.y));
+        return {
+          ...ann,
+          x: Math.round(minX * 10) / 10,
+          y: Math.round(minY * 10) / 10,
+          points: nextPts,
+        };
+      }
+      if (entries.length > 1) {
+        const oldCenterX = entry.aabb.centerX;
+        const oldCenterY = entry.aabb.centerY;
+        const dx = axis === 'horizontal' ? 2 * groupCx - 2 * oldCenterX : 0;
+        const dy = axis === 'vertical' ? 2 * groupCy - 2 * oldCenterY : 0;
+        return translateAnnotationBy(ann, dx, dy);
+      }
+      return ann;
+    }
+
+    const oldCenterX = entry.aabb.centerX;
+    const oldCenterY = entry.aabb.centerY;
+    const dx = entries.length > 1 && axis === 'horizontal' ? 2 * groupCx - 2 * oldCenterX : 0;
+    const dy = entries.length > 1 && axis === 'vertical' ? 2 * groupCy - 2 * oldCenterY : 0;
+
+    if (!isFlippableAnnotation(ann)) {
+      return translateAnnotationBy(ann, dx, dy);
+    }
+
+    const curRot = normalizeRotation(ann.rotation || 0);
+    return {
+      ...ann,
+      x: Math.round((ann.x + dx) * 10) / 10,
+      y: Math.round((ann.y + dy) * 10) / 10,
+      flipX: axis === 'horizontal' ? !ann.flipX : ann.flipX,
+      flipY: axis === 'vertical' ? !ann.flipY : ann.flipY,
+      rotation: curRot !== 0 ? normalizeRotation(-curRot) : 0,
+    };
+  });
+
+  if (entries.length > 1) {
+    entries.forEach((entry) => {
+      if (entry.kind !== 'textChange') return;
+      const chg = entry.item;
+      const dx = axis === 'horizontal' ? 2 * groupCx - 2 * entry.aabb.centerX : 0;
+      const dy = axis === 'vertical' ? 2 * groupCy - 2 * entry.aabb.centerY : 0;
+      nextTextChanges[chg.id] = translateTextChangeBy(chg, dx, dy, page.rotation);
+    });
+  }
+
+  return {
+    page: {
+      ...page,
+      textChanges: nextTextChanges,
+      annotations: nextAnnotations,
+    },
+    changed: true,
+  };
+}
+
+export function alignPageElements(
+  page: PageState,
+  selectedIds: string[],
+  direction: AlignDirection,
+  pageWidth: number,
+  pageHeight: number
+): { page: PageState; changed: boolean } {
+  if (selectedIds.length === 0) return { page, changed: false };
+  const idSet = new Set(selectedIds);
+
+  type ItemBox = {
+    id: string;
+    kind: 'textChange' | 'annotation';
+    aabb: ReturnType<typeof getRotatedAABB>;
+  };
+
+  const items: ItemBox[] = [];
+  Object.values(page.textChanges).forEach((chg) => {
+    if (chg.newText === '' || !idSet.has(chg.id)) return;
+    const raw = getTextChangeRawBox(chg, pageWidth);
+    items.push({
+      id: chg.id,
+      kind: 'textChange',
+      aabb: getRotatedAABB(raw.x, raw.y, raw.width, raw.height, chg.rotation || 0),
+    });
+  });
+  page.annotations.forEach((ann) => {
+    if (!idSet.has(ann.id)) return;
+    const raw = getAnnotationRawBox(ann, pageWidth);
+    items.push({
+      id: ann.id,
+      kind: 'annotation',
+      aabb: getRotatedAABB(raw.x, raw.y, raw.width, raw.height, raw.isPointBased ? 0 : ann.rotation || 0),
+    });
+  });
+
+  if (items.length === 0) return { page, changed: false };
+
+  const refMinX = items.length > 1 ? Math.min(...items.map((it) => it.aabb.x)) : 0;
+  const refMaxX = items.length > 1 ? Math.max(...items.map((it) => it.aabb.right)) : pageWidth;
+  const refMinY = items.length > 1 ? Math.min(...items.map((it) => it.aabb.y)) : 0;
+  const refMaxY = items.length > 1 ? Math.max(...items.map((it) => it.aabb.bottom)) : pageHeight;
+  const refCenterX = (refMinX + refMaxX) / 2;
+  const refMiddleY = (refMinY + refMaxY) / 2;
+
+  const deltaById = new Map<string, { dx: number; dy: number }>();
+  let anyChanged = false;
+
+  items.forEach((it) => {
+    let dx = 0;
+    let dy = 0;
+    if (direction === 'left') dx = refMinX - it.aabb.x;
+    else if (direction === 'center') dx = refCenterX - it.aabb.centerX;
+    else if (direction === 'right') dx = refMaxX - it.aabb.right;
+    else if (direction === 'top') dy = refMinY - it.aabb.y;
+    else if (direction === 'middle') dy = refMiddleY - it.aabb.centerY;
+    else if (direction === 'bottom') dy = refMaxY - it.aabb.bottom;
+
+    if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
+      anyChanged = true;
+    }
+    deltaById.set(it.id, { dx, dy });
+  });
+
+  if (!anyChanged) return { page, changed: false };
+
+  const nextTextChanges = { ...page.textChanges };
+  Object.keys(nextTextChanges).forEach((id) => {
+    const d = deltaById.get(id);
+    if (d) {
+      nextTextChanges[id] = translateTextChangeBy(nextTextChanges[id], d.dx, d.dy, page.rotation);
+    }
+  });
+
+  const nextAnnotations = page.annotations.map((ann) => {
+    const d = deltaById.get(ann.id);
+    return d ? translateAnnotationBy(ann, d.dx, d.dy) : ann;
+  });
+
+  return {
+    page: {
+      ...page,
+      textChanges: nextTextChanges,
+      annotations: nextAnnotations,
+    },
+    changed: true,
+  };
+}
+
+export function reorderPageElements(
+  page: PageState,
+  ids: string[],
+  direction: 'front' | 'back'
+): { page: PageState; changed: boolean } {
+  if (ids.length === 0) return { page, changed: false };
+  if (ids.length === 1) return reorderPageElement(page, ids[0], direction);
+
+  const idSet = new Set(ids);
+  const ranks = getPageLayerRanks(page);
+  const selectedIdsSorted = [...idSet].sort((a, b) => (ranks.get(a) ?? 0) - (ranks.get(b) ?? 0));
+
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  Object.values(page.textChanges).forEach((c) => {
+    const z = c.zOrder ?? 0;
+    minZ = Math.min(minZ, z);
+    maxZ = Math.max(maxZ, z);
+  });
+  page.annotations.forEach((a, idx) => {
+    const z = a.zOrder ?? idx + 1;
+    minZ = Math.min(minZ, z);
+    maxZ = Math.max(maxZ, z);
+  });
+  if (minZ === Infinity) minZ = 0;
+  if (maxZ === -Infinity) maxZ = 0;
+
+  const newZMap = new Map<string, number>();
+  if (direction === 'front') {
+    selectedIdsSorted.forEach((id, idx) => {
+      newZMap.set(id, maxZ + 1 + idx);
+    });
+  } else {
+    const startZ = Math.min(0, minZ) - selectedIdsSorted.length;
+    selectedIdsSorted.forEach((id, idx) => {
+      newZMap.set(id, startZ + idx);
+    });
+  }
+
+  const nextTextChanges = { ...page.textChanges };
+  Object.keys(nextTextChanges).forEach((id) => {
+    if (newZMap.has(id)) {
+      nextTextChanges[id] = { ...nextTextChanges[id], zOrder: newZMap.get(id) };
+    }
+  });
+
+  const selectedAnns = page.annotations
+    .filter((a) => newZMap.has(a.id))
+    .map((a) => ({ ...a, zOrder: newZMap.get(a.id) }));
+  const otherAnns = page.annotations.filter((a) => !newZMap.has(a.id));
+  const nextAnnotations =
+    direction === 'front' ? [...otherAnns, ...selectedAnns] : [...selectedAnns, ...otherAnns];
+
+  return {
+    page: {
+      ...page,
+      textChanges: nextTextChanges,
+      annotations: nextAnnotations,
+    },
+    changed: true,
+  };
+}
+

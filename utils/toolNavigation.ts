@@ -5,6 +5,7 @@ export const TOOL_VIEWS: ReadonlySet<View> = new Set<View>([
   'extract-pages',
   'compress-pdf',
   'merge-pdf',
+  'alternate-mix',
   'delete-pages',
   'crop-pdf',
   'pdf-editor',
@@ -27,6 +28,7 @@ export const TOOL_VIEWS: ReadonlySet<View> = new Set<View>([
   'bates-numbering',
   'batch-rename',
   'generate-qr-code',
+  'flip-pdf',
   'deskew-pdf',
   'jpg-to-pdf',
   'html-to-pdf',
@@ -46,7 +48,8 @@ export function getViewForToolId(toolId: string): View {
   if (toolId === 'pdf-to-word' || toolId === 'pdf-word-2' || toolId === 'pdf-ppt' || toolId === 'pdf-text') return 'pdf-to-word';
   if (toolId === 'split' || toolId === 'split-pages' || toolId === 'split-bookmarks' || toolId === 'split-half' || toolId === 'split-size' || toolId === 'split-text') return 'split-pdf';
   if (toolId === 'edit-metadata') return 'edit-metadata';
-  if (toolId === 'organize' || toolId === 'alternate') return 'organize-pdf';
+  if (toolId === 'organize') return 'organize-pdf';
+  if (toolId === 'alternate') return 'alternate-mix';
   if (toolId === 'header-footer' || toolId === 'page-numbers') return 'header-footer';
   if (toolId === 'excel-pdf') return 'excel-to-pdf';
   if (toolId === 'pdf-jpg') return 'pdf-to-jpg';
@@ -62,6 +65,7 @@ export function getViewForToolId(toolId: string): View {
   if (toolId === 'bates') return 'bates-numbering';
   if (toolId === 'batch-rename') return 'batch-rename';
   if (toolId === 'generate-qr-code' || toolId === 'qr-code') return 'generate-qr-code';
+  if (toolId === 'flip-pdf' || toolId === 'flip') return 'flip-pdf';
   if (toolId === 'deskew') return 'deskew-pdf';
   if (toolId === 'jpg-pdf') return 'jpg-to-pdf';
   if (toolId === 'html-pdf') return 'html-to-pdf';
@@ -80,6 +84,7 @@ const CANONICAL_ID_BY_VIEW: Partial<Record<View, string>> = {
   'extract-pages': 'extract',
   'compress-pdf': 'compress',
   'merge-pdf': 'merge',
+  'alternate-mix': 'alternate',
   'delete-pages': 'delete-pages',
   'crop-pdf': 'crop',
   'pdf-editor': 'pdf-editor',
@@ -102,6 +107,7 @@ const CANONICAL_ID_BY_VIEW: Partial<Record<View, string>> = {
   'bates-numbering': 'bates',
   'batch-rename': 'batch-rename',
   'generate-qr-code': 'generate-qr-code',
+  'flip-pdf': 'flip-pdf',
   'deskew-pdf': 'deskew',
   'jpg-to-pdf': 'jpg-pdf',
   'html-to-pdf': 'html-pdf',

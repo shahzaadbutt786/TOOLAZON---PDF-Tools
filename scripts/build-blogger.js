@@ -167,6 +167,7 @@ const schemaJsonLd = JSON.stringify([
       "Crop, Resize, and Rotate PDF pages",
       "Deskew scanned documents",
       "Flatten fillable form fields",
+      "Flip PDF pages horizontally and vertically with live preview",
       "Batch rename multiple PDF files with prefix, suffix, and sequential numbering"
     ]
   },
@@ -534,7 +535,7 @@ ${schemaJsonLd}
           <li><strong>Convert PDF</strong>: Convert PDF to Word, Excel, and JPG images, or convert Excel to PDF.</li>
           <li><strong>OCR PDF</strong>: Optical character recognition to extract text from scanned documents.</li>
           <li><strong>Protect &amp; Unlock PDF</strong>: Secure files with passwords and permissions, or remove restrictions.</li>
-          <li><strong>Organize &amp; Clean</strong>: Rotate, delete, crop, deskew, and bates number pages.</li>
+          <li><strong>Organize &amp; Clean</strong>: Rotate, delete, crop, flip, deskew, and bates number pages.</li>
           <li><strong>Batch Rename PDF</strong>: Rename multiple PDF files with prefixes, suffixes, and sequential numbering.</li>
         </ul>
         <p>All operations are 100% private. Files never leave your local device.</p>
@@ -818,7 +819,7 @@ ${schemaJsonLd}
           <li><strong>Convert PDF</strong>: Convert PDF to Word, Excel, and JPG images, or convert Excel to PDF.</li>
           <li><strong>OCR PDF</strong>: Optical character recognition to extract text from scanned documents.</li>
           <li><strong>Protect &amp; Unlock PDF</strong>: Secure files with passwords and permissions, or remove restrictions.</li>
-          <li><strong>Organize &amp; Clean</strong>: Rotate, delete, crop, deskew, and bates number pages.</li>
+          <li><strong>Organize &amp; Clean</strong>: Rotate, delete, crop, flip, deskew, and bates number pages.</li>
           <li><strong>Batch Rename PDF</strong>: Rename multiple PDF files with prefixes, suffixes, and sequential numbering.</li>
         </ul>
         <p>All operations are 100% private. Files never leave your local device.</p>

@@ -299,6 +299,9 @@ const en: Translations = {
   'tool.batch-rename.title': 'Batch Rename',
   'tool.batch-rename.desc': 'Rename multiple PDF files at once with prefix, suffix, and sequential numbering',
 
+  'tool.flip-pdf.title': 'Flip PDF',
+  'tool.flip-pdf.desc': 'Flip PDF pages horizontally and vertically with live preview',
+
   'tool.bates.title': 'Bates Numbering',
   'tool.bates.desc': 'Bates stamp multiple files at once',
 
