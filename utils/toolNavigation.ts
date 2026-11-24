@@ -11,6 +11,24 @@ export const TOOL_VIEWS: ReadonlySet<View> = new Set<View>([
   'pdf-editor',
   'pdf-to-word',
   'split-pdf',
+  'split-half',
+  'split-size',
+  'split-bookmarks',
+  'pdf-text',
+  'repair-pdf',
+  'word-pdf',
+  'pdf-ppt',
+  'ppt-pdf',
+  'rotate-pdf',
+  'nup-pdf',
+  'extract-images',
+  'compare-pdf',
+  'redact-pdf',
+  'invert-pdf',
+  'insert-pages',
+  'barcode-generator',
+  'markdown-to-pdf',
+  'pdf-inspector',
   'edit-metadata',
   'organize-pdf',
   'header-footer',
@@ -45,8 +63,13 @@ export function getViewForToolId(toolId: string): View {
   if (toolId === 'delete-pages' || toolId === 'delete-pages-2') return 'delete-pages';
   if (toolId === 'crop') return 'crop-pdf';
   if (toolId === 'pdf-editor' || toolId === 'pdf-editor-2' || toolId === 'fill-sign' || toolId === 'fill-sign-2') return 'pdf-editor';
-  if (toolId === 'pdf-to-word' || toolId === 'pdf-word-2' || toolId === 'pdf-ppt' || toolId === 'pdf-text') return 'pdf-to-word';
-  if (toolId === 'split' || toolId === 'split-pages' || toolId === 'split-bookmarks' || toolId === 'split-half' || toolId === 'split-size' || toolId === 'split-text') return 'split-pdf';
+  if (toolId === 'pdf-to-word' || toolId === 'pdf-word-2') return 'pdf-to-word';
+  if (toolId === 'pdf-ppt') return 'pdf-ppt';
+  if (toolId === 'pdf-text') return 'pdf-text';
+  if (toolId === 'split' || toolId === 'split-pages' || toolId === 'split-text') return 'split-pdf';
+  if (toolId === 'split-bookmarks') return 'split-bookmarks';
+  if (toolId === 'split-half') return 'split-half';
+  if (toolId === 'split-size') return 'split-size';
   if (toolId === 'edit-metadata') return 'edit-metadata';
   if (toolId === 'organize') return 'organize-pdf';
   if (toolId === 'alternate') return 'alternate-mix';
@@ -69,8 +92,19 @@ export function getViewForToolId(toolId: string): View {
   if (toolId === 'deskew') return 'deskew-pdf';
   if (toolId === 'jpg-pdf') return 'jpg-to-pdf';
   if (toolId === 'html-pdf') return 'html-to-pdf';
-  if (toolId === 'word-pdf' || toolId === 'ppt-pdf') return 'merge-pdf';
-  if (toolId === 'repair') return 'compress-pdf';
+  if (toolId === 'word-pdf') return 'word-pdf';
+  if (toolId === 'ppt-pdf') return 'ppt-pdf';
+  if (toolId === 'repair' || toolId === 'repair-pdf') return 'repair-pdf';
+  if (toolId === 'rotate-pdf') return 'rotate-pdf';
+  if (toolId === 'nup-pdf') return 'nup-pdf';
+  if (toolId === 'extract-images') return 'extract-images';
+  if (toolId === 'compare-pdf') return 'compare-pdf';
+  if (toolId === 'redact-pdf') return 'redact-pdf';
+  if (toolId === 'invert-pdf') return 'invert-pdf';
+  if (toolId === 'insert-pages') return 'insert-pages';
+  if (toolId === 'barcode-generator') return 'barcode-generator';
+  if (toolId === 'markdown-to-pdf') return 'markdown-to-pdf';
+  if (toolId === 'pdf-inspector') return 'pdf-inspector';
   return 'home';
 }
 
@@ -90,6 +124,24 @@ const CANONICAL_ID_BY_VIEW: Partial<Record<View, string>> = {
   'pdf-editor': 'pdf-editor',
   'pdf-to-word': 'pdf-to-word',
   'split-pdf': 'split',
+  'split-half': 'split-half',
+  'split-size': 'split-size',
+  'split-bookmarks': 'split-bookmarks',
+  'pdf-text': 'pdf-text',
+  'repair-pdf': 'repair',
+  'word-pdf': 'word-pdf',
+  'pdf-ppt': 'pdf-ppt',
+  'ppt-pdf': 'ppt-pdf',
+  'rotate-pdf': 'rotate-pdf',
+  'nup-pdf': 'nup-pdf',
+  'extract-images': 'extract-images',
+  'compare-pdf': 'compare-pdf',
+  'redact-pdf': 'redact-pdf',
+  'invert-pdf': 'invert-pdf',
+  'insert-pages': 'insert-pages',
+  'barcode-generator': 'barcode-generator',
+  'markdown-to-pdf': 'markdown-to-pdf',
+  'pdf-inspector': 'pdf-inspector',
   'edit-metadata': 'edit-metadata',
   'organize-pdf': 'organize',
   'header-footer': 'header-footer',

@@ -168,7 +168,11 @@ const schemaJsonLd = JSON.stringify([
       "Deskew scanned documents",
       "Flatten fillable form fields",
       "Flip PDF pages horizontally and vertically with live preview",
-      "Batch rename multiple PDF files with prefix, suffix, and sequential numbering"
+      "Batch rename multiple PDF files with prefix, suffix, and sequential numbering",
+      "N-Up & Booklet imposition, Split In Half, Split By Size, and Split By Bookmarks",
+      "Redact PDFs permanently, Compare two PDFs visually, and Repair damaged PDFs",
+      "Convert Word (.docx), PowerPoint (.pptx), and Markdown to/from PDF",
+      "Extract embedded PDF images, invert colors for dark mode, generate barcodes, and count words"
     ]
   },
   {
@@ -535,8 +539,9 @@ ${schemaJsonLd}
           <li><strong>Convert PDF</strong>: Convert PDF to Word, Excel, and JPG images, or convert Excel to PDF.</li>
           <li><strong>OCR PDF</strong>: Optical character recognition to extract text from scanned documents.</li>
           <li><strong>Protect &amp; Unlock PDF</strong>: Secure files with passwords and permissions, or remove restrictions.</li>
-          <li><strong>Organize &amp; Clean</strong>: Rotate, delete, crop, flip, deskew, and bates number pages.</li>
-          <li><strong>Batch Rename PDF</strong>: Rename multiple PDF files with prefixes, suffixes, and sequential numbering.</li>
+          <li><strong>Organize &amp; Clean</strong>: Rotate, delete, crop, flip, deskew, insert blank pages, and bates number pages.</li>
+          <li><strong>Security &amp; Inspection</strong>: Redact PDFs permanently, compare revisions visually, repair damaged PDFs, and inspect word counts.</li>
+          <li><strong>Utilities</strong>: N-Up &amp; Booklet imposition, Markdown to PDF, Barcode Generator, and Batch Rename PDF.</li>
         </ul>
         <p>All operations are 100% private. Files never leave your local device.</p>
       </div>

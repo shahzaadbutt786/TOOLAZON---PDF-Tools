@@ -34,6 +34,24 @@ import FlipPdf from './components/tools/FlipPdf';
 import DeskewPdf from './components/tools/DeskewPdf';
 import JpgToPdf from './components/tools/JpgToPdf';
 import HtmlToPdf from './components/tools/HtmlToPdf';
+import RotatePdf from './components/tools/RotatePdf';
+import NUpPdf from './components/tools/NUpPdf';
+import ExtractImages from './components/tools/ExtractImages';
+import ComparePdf from './components/tools/ComparePdf';
+import RedactPdf from './components/tools/RedactPdf';
+import InvertPdf from './components/tools/InvertPdf';
+import InsertBlankPages from './components/tools/InsertBlankPages';
+import SplitHalfPdf from './components/tools/SplitHalfPdf';
+import SplitBySizePdf from './components/tools/SplitBySizePdf';
+import SplitByBookmarksPdf from './components/tools/SplitByBookmarksPdf';
+import PdfToText from './components/tools/PdfToText';
+import RepairPdf from './components/tools/RepairPdf';
+import WordToPdf from './components/tools/WordToPdf';
+import PdfToPpt from './components/tools/PdfToPpt';
+import PptToPdf from './components/tools/PptToPdf';
+import BarcodeGenerator from './components/tools/BarcodeGenerator';
+import MarkdownToPdf from './components/tools/MarkdownToPdf';
+import PdfInspector from './components/tools/PdfInspector';
 import TermsOfUse from './components/TermsOfUse';
 import PrivacyPolicy from './components/PrivacyPolicy';
 import CookiesPolicy from './components/CookiesPolicy';
@@ -143,6 +161,38 @@ const TOOL_ROUTE_MAPPING: Record<string, View> = {
   'flip': 'flip-pdf',
   'flippdf': 'flip-pdf',
   'deskew-pdf': 'deskew-pdf',
+  'rotate-pdf': 'rotate-pdf',
+  'rotate': 'rotate-pdf',
+  'nup-pdf': 'nup-pdf',
+  'nup': 'nup-pdf',
+  'booklet': 'nup-pdf',
+  'extract-images': 'extract-images',
+  'compare-pdf': 'compare-pdf',
+  'compare': 'compare-pdf',
+  'redact-pdf': 'redact-pdf',
+  'redact': 'redact-pdf',
+  'invert-pdf': 'invert-pdf',
+  'invert': 'invert-pdf',
+  'insert-pages': 'insert-pages',
+  'split-half': 'split-half',
+  'split-size': 'split-size',
+  'split-bookmarks': 'split-bookmarks',
+  'pdf-text': 'pdf-text',
+  'pdf-to-text': 'pdf-text',
+  'repair-pdf': 'repair-pdf',
+  'repair': 'repair-pdf',
+  'word-pdf': 'word-pdf',
+  'word-to-pdf': 'word-pdf',
+  'pdf-ppt': 'pdf-ppt',
+  'pdf-to-ppt': 'pdf-ppt',
+  'ppt-pdf': 'ppt-pdf',
+  'ppt-to-pdf': 'ppt-pdf',
+  'barcode-generator': 'barcode-generator',
+  'barcode': 'barcode-generator',
+  'markdown-to-pdf': 'markdown-to-pdf',
+  'markdown': 'markdown-to-pdf',
+  'pdf-inspector': 'pdf-inspector',
+  'word-counter': 'pdf-inspector',
   'terms': 'terms',
   'privacy': 'privacy',
   'cookies': 'cookies',
@@ -427,6 +477,42 @@ const AppContent: React.FC = () => {
           <JpgToPdf />
           ) : currentView === 'html-to-pdf' ? (
           <HtmlToPdf />
+          ) : currentView === 'rotate-pdf' ? (
+          <RotatePdf />
+          ) : currentView === 'nup-pdf' ? (
+          <NUpPdf />
+          ) : currentView === 'extract-images' ? (
+          <ExtractImages />
+          ) : currentView === 'compare-pdf' ? (
+          <ComparePdf />
+          ) : currentView === 'redact-pdf' ? (
+          <RedactPdf />
+          ) : currentView === 'invert-pdf' ? (
+          <InvertPdf />
+          ) : currentView === 'insert-pages' ? (
+          <InsertBlankPages />
+          ) : currentView === 'split-half' ? (
+          <SplitHalfPdf />
+          ) : currentView === 'split-size' ? (
+          <SplitBySizePdf />
+          ) : currentView === 'split-bookmarks' ? (
+          <SplitByBookmarksPdf />
+          ) : currentView === 'pdf-text' ? (
+          <PdfToText />
+          ) : currentView === 'repair-pdf' ? (
+          <RepairPdf />
+          ) : currentView === 'word-pdf' ? (
+          <WordToPdf />
+          ) : currentView === 'pdf-ppt' ? (
+          <PdfToPpt />
+          ) : currentView === 'ppt-pdf' ? (
+          <PptToPdf />
+          ) : currentView === 'barcode-generator' ? (
+          <BarcodeGenerator />
+          ) : currentView === 'markdown-to-pdf' ? (
+          <MarkdownToPdf />
+          ) : currentView === 'pdf-inspector' ? (
+          <PdfInspector />
           ) : currentView === 'terms' ? (
           <TermsOfUse onNavigate={handleNavigate} />
           ) : currentView === 'privacy' ? (

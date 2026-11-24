@@ -4,6 +4,7 @@ import { NAV_LINKS, TOOL_CATEGORIES } from '../constants';
 import { useTheme } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { ToolCategory, NavProps } from '../types';
+import { getViewForToolId } from '../utils/toolNavigation';
 import LanguageModal from './LanguageModal';
 
 const OTHER_PROJECTS = [
@@ -106,39 +107,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
 
   const handleToolClick = (toolId: string, e: React.MouseEvent) => {
     e.preventDefault();
-    if (toolId === 'extract' || toolId === 'extract-2') onNavigate('extract-pages');
-    else if (toolId === 'compress' || toolId === 'compress-2') onNavigate('compress-pdf');
-    else if (toolId === 'merge' || toolId === 'merge-2') onNavigate('merge-pdf');
-    else if (toolId === 'delete-pages' || toolId === 'delete-pages-2') onNavigate('delete-pages');
-    else if (toolId === 'crop') onNavigate('crop-pdf');
-    else if (toolId === 'pdf-editor' || toolId === 'pdf-editor-2' || toolId === 'fill-sign' || toolId === 'fill-sign-2') onNavigate('pdf-editor');
-    else if (toolId === 'pdf-to-word' || toolId === 'pdf-word-2' || toolId === 'pdf-ppt' || toolId === 'pdf-text') onNavigate('pdf-to-word');
-    else if (toolId === 'split' || toolId === 'split-pages' || toolId === 'split-bookmarks' || toolId === 'split-half' || toolId === 'split-size' || toolId === 'split-text') onNavigate('split-pdf');
-    else if (toolId === 'edit-metadata') onNavigate('edit-metadata');
-    else if (toolId === 'organize') onNavigate('organize-pdf');
-    else if (toolId === 'alternate') onNavigate('alternate-mix');
-    else if (toolId === 'header-footer' || toolId === 'page-numbers') onNavigate('header-footer');
-    else if (toolId === 'excel-pdf') onNavigate('excel-to-pdf');
-    else if (toolId === 'pdf-jpg') onNavigate('pdf-to-jpg');
-    else if (toolId === 'pdf-excel') onNavigate('pdf-to-excel');
-    else if (toolId === 'ocr') onNavigate('ocr-pdf');
-    else if (toolId === 'create-forms') onNavigate('create-forms');
-    else if (toolId === 'unlock') onNavigate('unlock-pdf');
-    else if (toolId === 'protect') onNavigate('protect-pdf');
-    else if (toolId === 'watermark') onNavigate('watermark-pdf');
-    else if (toolId === 'grayscale') onNavigate('grayscale-pdf');
-    else if (toolId === 'flatten') onNavigate('flatten-pdf');
-    else if (toolId === 'resize') onNavigate('resize-pdf');
-    else if (toolId === 'bates') onNavigate('bates-numbering');
-    else if (toolId === 'batch-rename') onNavigate('batch-rename');
-    else if (toolId === 'generate-qr-code' || toolId === 'qr-code') onNavigate('generate-qr-code');
-    else if (toolId === 'flip-pdf' || toolId === 'flip') onNavigate('flip-pdf');
-    else if (toolId === 'deskew') onNavigate('deskew-pdf');
-    else if (toolId === 'jpg-pdf') onNavigate('jpg-to-pdf');
-    else if (toolId === 'html-pdf') onNavigate('html-to-pdf');
-    else if (toolId === 'word-pdf' || toolId === 'ppt-pdf') onNavigate('merge-pdf');
-    else if (toolId === 'repair') onNavigate('compress-pdf');
-    else onNavigate('home');
+    onNavigate(getViewForToolId(toolId));
     setMobileMenuOpen(false);
     setIsDropdownOpen(false);
   };

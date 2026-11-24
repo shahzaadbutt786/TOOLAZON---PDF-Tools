@@ -80,7 +80,9 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
     { view: 'merge-pdf', labelKey: 'tool.merge.title', fallback: 'Merge PDF' },
     { view: 'split-pdf', labelKey: 'tool.split.title', fallback: 'Split PDF' },
     { view: 'compress-pdf', labelKey: 'tool.compress.title', fallback: 'Compress PDF' },
+    { view: 'rotate-pdf', labelKey: 'tool.rotate-pdf.title', fallback: 'Rotate PDF' },
     { view: 'pdf-to-word', labelKey: 'tool.pdf-to-word.title', fallback: 'PDF to Word' },
+    { view: 'word-pdf', labelKey: 'tool.word-pdf.title', fallback: 'Word to PDF' },
     { view: 'jpg-to-pdf', labelKey: 'tool.jpg-pdf.title', fallback: 'JPG to PDF' },
     { view: 'ocr-pdf', labelKey: 'tool.ocr.title', fallback: 'OCR PDF' },
     { view: 'unlock-pdf', labelKey: 'tool.unlock.title', fallback: 'Unlock PDF' },
@@ -88,15 +90,15 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
 
   const moreTools: { view: Parameters<NavProps['onNavigate']>[0]; labelKey: string; fallback: string }[] = [
     { view: 'alternate-mix', labelKey: 'tool.alternate.title', fallback: 'Alternate & Mix' },
-    { view: 'extract-pages', labelKey: 'tool.extract.title', fallback: 'Extract Pages' },
-    { view: 'organize-pdf', labelKey: 'tool.organize.title', fallback: 'Organize PDF' },
-    { view: 'header-footer', labelKey: 'tool.page-numbers.title', fallback: 'Page Numbers' },
+    { view: 'redact-pdf', labelKey: 'tool.redact-pdf.title', fallback: 'Redact PDF' },
+    { view: 'compare-pdf', labelKey: 'tool.compare-pdf.title', fallback: 'Compare PDFs' },
+    { view: 'nup-pdf', labelKey: 'tool.nup-pdf.title', fallback: 'N-Up & Booklet' },
+    { view: 'extract-images', labelKey: 'tool.extract-images.title', fallback: 'Extract Images' },
+    { view: 'repair-pdf', labelKey: 'tool.repair.title', fallback: 'Repair PDF' },
+    { view: 'barcode-generator', labelKey: 'tool.barcode-generator.title', fallback: 'Barcode Generator' },
+    { view: 'flip-pdf', labelKey: 'tool.flip-pdf.title', fallback: 'Flip PDF' },
     { view: 'batch-rename', labelKey: 'tool.batch-rename.title', fallback: 'Batch Rename' },
     { view: 'generate-qr-code', labelKey: 'tool.generate-qr-code.title', fallback: 'QR Code Generator' },
-    { view: 'flip-pdf', labelKey: 'tool.flip-pdf.title', fallback: 'Flip PDF' },
-    { view: 'bates-numbering', labelKey: 'tool.bates.title', fallback: 'Bates Numbering' },
-    { view: 'protect-pdf', labelKey: 'tool.protect.title', fallback: 'Protect PDF' },
-    { view: 'watermark-pdf', labelKey: 'tool.watermark.title', fallback: 'Watermark PDF' },
   ];
 
   const companyLinks: { view: Parameters<NavProps['onNavigate']>[0]; labelKey: string; fallback: string }[] = [

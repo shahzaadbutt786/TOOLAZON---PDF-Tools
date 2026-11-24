@@ -4,7 +4,8 @@ import {
   Files, ArrowRightLeft, Image, FileInput, Lock, Unlock, Stamp, Globe, 
   Settings, Camera, Type, Link, RefreshCw, LayoutTemplate, Printer, 
   Move, RotateCw, Wand2, FileSearch, HardDrive, Monitor, ShieldCheck,
-  FileCheck, FileCode, Wrench, Hash, FileSpreadsheet, LockOpen, ListOrdered, QrCode, FlipHorizontal2
+  FileCheck, FileCode, Wrench, Hash, FileSpreadsheet, LockOpen, ListOrdered, QrCode, FlipHorizontal2,
+  Grid, Images, GitCompare, EyeOff, Moon, FilePlus2, Barcode, FileCode2, ScanSearch
 } from 'lucide-react';
 import { ToolCategory, Guide } from './types';
 
@@ -75,6 +76,7 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
       { id: 'alternate', title: 'Alternate & Mix', description: 'Mixes pages from 2 or more documents, alternating between them', icon: ArrowRightLeft, color: 'text-indigo-500' },
       { id: 'merge-2', title: 'Merge', description: 'Combine multiple PDFs and images into one', icon: Combine, color: 'text-amber-500' },
       { id: 'organize', title: 'Organize', description: 'Arrange and reorder PDF pages', icon: LayoutTemplate, color: 'text-orange-500' },
+      { id: 'insert-pages', title: 'Insert Blank & Duplicate', description: 'Add blank sheets or duplicate any PDF page visually', icon: FilePlus2, color: 'text-emerald-600', isNew: true },
     ]
   },
   {
@@ -97,6 +99,7 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
       { id: 'delete-pages-2', title: 'Delete Pages', description: 'Remove pages from a PDF document', icon: Trash2, color: 'text-red-500' },
       { id: 'edit-metadata', title: 'Edit Metadata', description: 'Change PDF Author, Title, Keywords, Subject and other metadata fields', icon: Settings, color: 'text-gray-600' },
       { id: 'page-numbers', title: 'Page Numbers', description: 'Add PDF page numbers', icon: Hash, color: 'text-pink-500' },
+      { id: 'rotate-pdf', title: 'Rotate PDF', description: 'Rotate PDF pages 90° left, right, or 180° permanently with live preview', icon: RotateCw, color: 'text-amber-500', isNew: true },
     ]
   },
   {
@@ -106,6 +109,7 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
       { id: 'deskew', title: 'Deskew', description: 'Automatically straighten and deskew scanned PDF pages', icon: RotateCw, color: 'text-yellow-600' },
       { id: 'ocr', title: 'OCR', description: 'Convert PDF scans to searchable text and PDFs. Extract text from scans', icon: FileSearch, color: 'text-orange-600' },
       { id: 'grayscale', title: 'Grayscale', description: 'Make a PDF text and images grayscale', icon: Wand2, color: 'text-gray-400' },
+      { id: 'invert-pdf', title: 'Invert Colors', description: 'Dark mode & negative color PDF converter for comfortable reading', icon: Moon, color: 'text-indigo-500', isNew: true },
     ]
   },
   {
@@ -115,6 +119,7 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
       { id: 'unlock', title: 'Unlock', description: 'Remove restrictions and password from PDF files', icon: LockOpen, color: 'text-sky-500' },
       { id: 'watermark', title: 'Watermark', description: 'Add image or text watermark to PDF documents', icon: Stamp, color: 'text-purple-600' },
       { id: 'flatten', title: 'Flatten', description: 'Makes fillable PDFs read-only. Print & scan in one step', icon: Printer, color: 'text-gray-600' },
+      { id: 'redact-pdf', title: 'Redact PDF', description: 'Permanently black out and burn sensitive areas & patterns out of PDFs', icon: EyeOff, color: 'text-rose-600', isNew: true },
     ]
   },
   {
@@ -123,8 +128,9 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
       { id: 'pdf-excel', title: 'PDF To Excel', description: 'Convert PDF to Excel or CSV online for free. Extract table data.', icon: FileSpreadsheet, color: 'text-green-600' },
       { id: 'pdf-jpg', title: 'PDF To JPG', description: 'Get PDF pages converted to JPG, PNG or TIFF images', icon: Image, color: 'text-yellow-500' },
       { id: 'pdf-ppt', title: 'PDF To PPT', description: 'Convert PDF to PowerPoint online', icon: Monitor, color: 'text-orange-500' },
-      { id: 'pdf-text', title: 'PDF To Text', description: 'Convert your PDF to a simple text file', icon: Type, color: 'text-gray-500' },
+      { id: 'pdf-text', title: 'PDF To Text', description: 'Convert your PDF to plain text or Markdown', icon: Type, color: 'text-gray-500' },
       { id: 'pdf-word-2', title: 'PDF To Word', description: 'Convert from PDF to DOC online', icon: FileText, color: 'text-blue-600' },
+      { id: 'extract-images', title: 'Extract Images', description: 'Pull embedded photos & graphics out of PDFs as PNG/JPG or ZIP', icon: Images, color: 'text-teal-500', isNew: true },
     ]
   },
   {
@@ -135,11 +141,16 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
       { id: 'ppt-pdf', title: 'PowerPoint To PDF', description: 'Convert PowerPoint presentations to PDF', icon: Monitor, color: 'text-orange-500' },
       { id: 'excel-pdf', title: 'Excel To PDF', description: 'Convert Excel spreadsheets to PDF', icon: FileSpreadsheet, color: 'text-green-600' },
       { id: 'html-pdf', title: 'HTML To PDF', description: 'Convert web pages or HTML files to PDF documents', icon: FileCode, color: 'text-pink-500' },
+      { id: 'markdown-to-pdf', title: 'Markdown To PDF', description: 'Write Markdown with live preview and export clean paginated PDFs', icon: FileCode2, color: 'text-violet-600', isNew: true },
     ]
   },
   {
     title: "OTHERS",
     items: [
+      { id: 'nup-pdf', title: 'N-Up & Booklet', description: 'Combine 2, 4, 6, or 9 pages per sheet or impose printable booklets', icon: Grid, color: 'text-blue-500', isNew: true },
+      { id: 'compare-pdf', title: 'Compare PDFs', description: 'Compare two PDF revisions visually with diff masks and overlay slider', icon: GitCompare, color: 'text-orange-500', isNew: true },
+      { id: 'pdf-inspector', title: 'PDF Word Counter & Inspector', description: 'Count words, characters, fonts, dimensions, and page metadata', icon: ScanSearch, color: 'text-cyan-600', isNew: true },
+      { id: 'barcode-generator', title: 'Barcode Generator', description: 'Create Code 128, Code 39, EAN-13, UPC-A, and ITF barcodes for SVG, PNG, or PDF', icon: Barcode, color: 'text-slate-700', isNew: true },
       { id: 'batch-rename', title: 'Batch Rename', description: 'Rename multiple PDF files at once with prefix, suffix, and sequential numbering', icon: ListOrdered, color: 'text-violet-600', isNew: true },
       { id: 'generate-qr-code', title: 'QR Code Generator', description: 'Create custom QR codes with rounded borders for URLs or text and download PNG, JPG, or SVG', icon: QrCode, color: 'text-brand-600', isNew: true },
       { id: 'flip-pdf', title: 'Flip PDF', description: 'Flip PDF pages horizontally and vertically with live preview', icon: FlipHorizontal2, color: 'text-sky-500', isNew: true },

@@ -302,6 +302,36 @@ const en: Translations = {
   'tool.flip-pdf.title': 'Flip PDF',
   'tool.flip-pdf.desc': 'Flip PDF pages horizontally and vertically with live preview',
 
+  'tool.rotate-pdf.title': 'Rotate PDF',
+  'tool.rotate-pdf.desc': 'Rotate PDF pages 90° left, right, or 180° permanently with live preview',
+
+  'tool.insert-pages.title': 'Insert Blank & Duplicate',
+  'tool.insert-pages.desc': 'Add blank sheets or duplicate any PDF page visually',
+
+  'tool.invert-pdf.title': 'Invert Colors',
+  'tool.invert-pdf.desc': 'Dark mode & negative color PDF converter for comfortable reading',
+
+  'tool.redact-pdf.title': 'Redact PDF',
+  'tool.redact-pdf.desc': 'Permanently black out and burn sensitive areas & patterns out of PDFs',
+
+  'tool.extract-images.title': 'Extract Images',
+  'tool.extract-images.desc': 'Pull embedded photos & graphics out of PDFs as PNG/JPG or ZIP',
+
+  'tool.markdown-to-pdf.title': 'Markdown To PDF',
+  'tool.markdown-to-pdf.desc': 'Write Markdown with live preview and export clean paginated PDFs',
+
+  'tool.nup-pdf.title': 'N-Up & Booklet',
+  'tool.nup-pdf.desc': 'Combine 2, 4, 6, or 9 pages per sheet or impose printable booklets',
+
+  'tool.compare-pdf.title': 'Compare PDFs',
+  'tool.compare-pdf.desc': 'Compare two PDF revisions visually with diff masks and overlay slider',
+
+  'tool.pdf-inspector.title': 'PDF Word Counter & Inspector',
+  'tool.pdf-inspector.desc': 'Count words, characters, fonts, dimensions, and page metadata',
+
+  'tool.barcode-generator.title': 'Barcode Generator',
+  'tool.barcode-generator.desc': 'Create Code 128, Code 39, EAN-13, UPC-A, and ITF barcodes for SVG, PNG, or PDF',
+
   'tool.bates.title': 'Bates Numbering',
   'tool.bates.desc': 'Bates stamp multiple files at once',
 
