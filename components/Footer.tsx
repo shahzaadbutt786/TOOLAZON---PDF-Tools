@@ -10,7 +10,7 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
   const { isDarkMode, toggleDarkMode } = useTheme();
   const [langModalOpen, setLangModalOpen] = useState(false);
   const [downloadingBlogger, setDownloadingBlogger] = useState(false);
-  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [downloadNotice, setDownloadNotice] = useState<{ text: string; isError: boolean } | null>(null);
 
   const currentYear = new Date().getFullYear();
   const activeLanguage =
@@ -25,12 +25,20 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleDownloadBloggerHtml = async () => {
+  const handleDownloadBloggerHtml = async (e?: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e) e.preventDefault();
     if (downloadingBlogger) return;
     setDownloadingBlogger(true);
     setDownloadNotice(null);
     try {
-      const endpoints = ['./api/download-blogger-html', './toolazon-blogger.html', './toolazon-standalone.html'];
+      const endpoints = [
+        './api/download-blogger-html',
+        '/api/download-blogger-html',
+        './toolazon-blogger.html',
+        '/toolazon-blogger.html',
+        './toolazon-standalone.html',
+        '/toolazon-standalone.html',
+      ];
       let downloaded = false;
       for (const endpoint of endpoints) {
         try {
@@ -46,8 +54,10 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
             document.body.appendChild(a);
             a.click();
             a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
             downloaded = true;
+            setDownloadNotice({ text: 'Downloaded toolazon-blogger.html', isError: false });
+            setTimeout(() => setDownloadNotice(null), 4000);
             break;
           }
         } catch {
@@ -55,7 +65,10 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
         }
       }
       if (!downloaded) {
-        setDownloadNotice('Blogger HTML file is not available in this environment.');
+        setDownloadNotice({
+          text: 'Blogger HTML file is not available in this environment.',
+          isError: true,
+        });
       }
     } finally {
       setDownloadingBlogger(false);
@@ -192,11 +205,14 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
                   <span>{isDarkMode ? 'Dark Mode' : 'Light Mode'}</span>
                 </button>
 
-                <button
-                  type="button"
+                <a
+                  href="./api/download-blogger-html"
+                  download="toolazon-blogger.html"
                   onClick={handleDownloadBloggerHtml}
-                  disabled={downloadingBlogger}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-brand-300 dark:hover:border-brand-700 hover:text-brand-600 dark:hover:text-brand-400 shadow-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 whitespace-nowrap shrink-0 disabled:opacity-60"
+                  aria-disabled={downloadingBlogger}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-brand-300 dark:hover:border-brand-700 hover:text-brand-600 dark:hover:text-brand-400 shadow-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 whitespace-nowrap shrink-0 ${
+                    downloadingBlogger ? 'opacity-60 pointer-events-none' : ''
+                  }`}
                   title="Download standalone Blogger HTML file"
                 >
                   {downloadingBlogger ? (
@@ -205,10 +221,18 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
                     <Download className="w-3.5 h-3.5 text-brand-500 dark:text-brand-400 flex-shrink-0" />
                   )}
                   <span>{downloadingBlogger ? 'Preparing...' : 'Blogger HTML'}</span>
-                </button>
+                </a>
               </div>
               {downloadNotice && (
-                <p className="mt-2 text-xs text-red-500 dark:text-red-400">{downloadNotice}</p>
+                <p
+                  className={`mt-2 text-xs ${
+                    downloadNotice.isError
+                      ? 'text-red-500 dark:text-red-400'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                  }`}
+                >
+                  {downloadNotice.text}
+                </p>
               )}
             </div>
 

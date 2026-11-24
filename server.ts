@@ -191,6 +191,9 @@ async function startServer() {
       path.join(__dirname, 'dist', 'toolazon-blogger.html'),
       path.join(__dirname, 'public', 'toolazon-blogger.html'),
       path.join(__dirname, 'toolazon-blogger.html'),
+      path.join(__dirname, 'dist', 'toolazon-standalone.html'),
+      path.join(__dirname, 'public', 'toolazon-standalone.html'),
+      path.join(__dirname, 'toolazon-standalone.html'),
     ]);
     if (!target) {
       res.status(404).json({ error: 'Blogger HTML file not found. Run build first.' });
@@ -209,12 +212,14 @@ async function startServer() {
     sendBloggerHtmlDownload(res, true);
   });
 
-  app.get('/toolazon-blogger.html', (_req: Request, res: Response) => {
-    sendBloggerHtmlDownload(res, false);
+  app.get('/toolazon-blogger.html', (req: Request, res: Response) => {
+    const wantsDownload = req.query.download === '1' || req.query.download === 'true';
+    sendBloggerHtmlDownload(res, wantsDownload);
   });
 
-  app.get('/toolazon-standalone.html', (_req: Request, res: Response) => {
-    sendBloggerHtmlDownload(res, false);
+  app.get('/toolazon-standalone.html', (req: Request, res: Response) => {
+    const wantsDownload = req.query.download === '1' || req.query.download === 'true';
+    sendBloggerHtmlDownload(res, wantsDownload);
   });
 
   app.get('/api/download-blogger-xml', (_req: Request, res: Response) => {

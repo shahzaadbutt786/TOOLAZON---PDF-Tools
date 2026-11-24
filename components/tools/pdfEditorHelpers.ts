@@ -954,6 +954,230 @@ export function computeTextAlignment(params: {
   };
 }
 
+export interface BoxAlignmentTarget {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  centerX: number;
+  centerY: number;
+  right: number;
+  bottom: number;
+  isPageCenter?: boolean;
+}
+
+export interface BoxSnapGuideResult {
+  x: number;
+  y: number;
+  matchedX: {
+    guideX: number;
+    anchor: 'left' | 'center' | 'right';
+    target: BoxAlignmentTarget;
+    spanY1: number;
+    spanY2: number;
+  } | null;
+  matchedY: {
+    guideY: number;
+    anchor: 'top' | 'middle' | 'bottom';
+    target: BoxAlignmentTarget;
+    spanX1: number;
+    spanX2: number;
+  } | null;
+  snappedToGridX: boolean;
+  snappedToGridY: boolean;
+  gridGuideX?: number;
+  gridGuideY?: number;
+}
+
+/**
+ * Snap a dragged point (e.g. shape drawing handle or resize corner) to the active grid.
+ */
+export function snapPointToGrid(
+  x: number,
+  y: number,
+  gridSpacing: number,
+  enabled: boolean,
+  threshold?: number
+): { x: number; y: number; snappedX: boolean; snappedY: boolean } {
+  if (!enabled || gridSpacing <= 0) {
+    return { x, y, snappedX: false, snappedY: false };
+  }
+  const tol = threshold ?? Math.min(Math.max(5, gridSpacing * 0.46), 16);
+  const gx = Math.round(x / gridSpacing) * gridSpacing;
+  const gy = Math.round(y / gridSpacing) * gridSpacing;
+  const snappedX = Math.abs(x - gx) <= tol;
+  const snappedY = Math.abs(y - gy) <= tol;
+  return {
+    x: Math.max(0, snappedX ? gx : x),
+    y: Math.max(0, snappedY ? gy : y),
+    snappedX,
+    snappedY,
+  };
+}
+
+/**
+ * Compute smart alignment guides (left/center/right, top/middle/bottom, page center)
+ * and magnetic grid snapping for dragged shapes, images, forms, and box annotations.
+ */
+export function computeBoxAlignment(params: {
+  candidateX: number;
+  candidateY: number;
+  width: number;
+  height: number;
+  pageWidth: number;
+  pageHeight: number;
+  targets: BoxAlignmentTarget[];
+  snapToGuides: boolean;
+  snapToGrid: boolean;
+  gridSpacing: number;
+  guideThreshold?: number;
+  gridThreshold?: number;
+}): BoxSnapGuideResult {
+  const {
+    candidateX,
+    candidateY,
+    width,
+    height,
+    pageWidth,
+    pageHeight,
+    targets,
+    snapToGuides,
+    snapToGrid,
+    gridSpacing,
+    guideThreshold = 5.5,
+    gridThreshold,
+  } = params;
+
+  const w = Math.max(1, width);
+  const h = Math.max(1, height);
+  const effectiveGridThreshold =
+    gridThreshold ?? Math.min(Math.max(5, gridSpacing * 0.46), 16);
+
+  let x = candidateX;
+  let y = candidateY;
+  let matchedX: BoxSnapGuideResult['matchedX'] = null;
+  let matchedY: BoxSnapGuideResult['matchedY'] = null;
+  let snappedToGridX = false;
+  let snappedToGridY = false;
+  let gridGuideX: number | undefined;
+  let gridGuideY: number | undefined;
+
+  if (snapToGuides && targets.length > 0) {
+    const candLeft = candidateX;
+    const candCenterX = candidateX + w / 2;
+    const candRight = candidateX + w;
+
+    const candTop = candidateY;
+    const candMiddleY = candidateY + h / 2;
+    const candBottom = candidateY + h;
+
+    let bestScoreX = Infinity;
+    for (const t of targets) {
+      const checksX: Array<{ anchor: 'left' | 'center' | 'right'; candVal: number; targetVal: number }> = t.isPageCenter
+        ? [{ anchor: 'center', candVal: candCenterX, targetVal: t.centerX }]
+        : [
+            { anchor: 'left', candVal: candLeft, targetVal: t.x },
+            { anchor: 'center', candVal: candCenterX, targetVal: t.centerX },
+            { anchor: 'right', candVal: candRight, targetVal: t.right },
+            { anchor: 'left', candVal: candLeft, targetVal: t.right },
+            { anchor: 'right', candVal: candRight, targetVal: t.x },
+          ];
+
+      for (const chk of checksX) {
+        const dx = Math.abs(chk.candVal - chk.targetVal);
+        if (dx <= guideThreshold) {
+          const proximityPenalty = t.isPageCenter ? 0.5 : Math.abs(candMiddleY - t.centerY) * 0.002;
+          const score = dx + proximityPenalty;
+          if (score < bestScoreX) {
+            bestScoreX = score;
+            matchedX = {
+              guideX: chk.targetVal,
+              anchor: chk.anchor,
+              target: t,
+              spanY1: t.isPageCenter ? 0 : Math.max(0, Math.min(candidateY, t.y) - 10),
+              spanY2: t.isPageCenter ? pageHeight : Math.min(pageHeight, Math.max(candidateY + h, t.bottom) + 10),
+            };
+          }
+        }
+      }
+    }
+
+    if (matchedX) {
+      if (matchedX.anchor === 'left') x = matchedX.guideX;
+      else if (matchedX.anchor === 'center') x = matchedX.guideX - w / 2;
+      else x = matchedX.guideX - w;
+    }
+
+    let bestScoreY = Infinity;
+    for (const t of targets) {
+      const checksY: Array<{ anchor: 'top' | 'middle' | 'bottom'; candVal: number; targetVal: number }> = t.isPageCenter
+        ? [{ anchor: 'middle', candVal: candMiddleY, targetVal: t.centerY }]
+        : [
+            { anchor: 'top', candVal: candTop, targetVal: t.y },
+            { anchor: 'middle', candVal: candMiddleY, targetVal: t.centerY },
+            { anchor: 'bottom', candVal: candBottom, targetVal: t.bottom },
+            { anchor: 'top', candVal: candTop, targetVal: t.bottom },
+            { anchor: 'bottom', candVal: candBottom, targetVal: t.y },
+          ];
+
+      for (const chk of checksY) {
+        const dy = Math.abs(chk.candVal - chk.targetVal);
+        if (dy <= guideThreshold) {
+          const proximityPenalty = t.isPageCenter ? 0.5 : Math.abs(candCenterX - t.centerX) * 0.002;
+          const score = dy + proximityPenalty;
+          if (score < bestScoreY) {
+            bestScoreY = score;
+            matchedY = {
+              guideY: chk.targetVal,
+              anchor: chk.anchor,
+              target: t,
+              spanX1: t.isPageCenter ? 0 : Math.max(0, Math.min(x, t.x) - 10),
+              spanX2: t.isPageCenter ? pageWidth : Math.min(pageWidth, Math.max(x + w, t.right) + 10),
+            };
+          }
+        }
+      }
+    }
+
+    if (matchedY) {
+      if (matchedY.anchor === 'top') y = matchedY.guideY;
+      else if (matchedY.anchor === 'middle') y = matchedY.guideY - h / 2;
+      else y = matchedY.guideY - h;
+    }
+  }
+
+  if (snapToGrid && gridSpacing > 0) {
+    if (!matchedX) {
+      const nearestLeftX = Math.round(candidateX / gridSpacing) * gridSpacing;
+      if (Math.abs(candidateX - nearestLeftX) <= effectiveGridThreshold) {
+        x = nearestLeftX;
+        snappedToGridX = true;
+        gridGuideX = nearestLeftX;
+      }
+    }
+    if (!matchedY) {
+      const nearestTopY = Math.round(candidateY / gridSpacing) * gridSpacing;
+      if (Math.abs(candidateY - nearestTopY) <= effectiveGridThreshold) {
+        y = nearestTopY;
+        snappedToGridY = true;
+        gridGuideY = nearestTopY;
+      }
+    }
+  }
+
+  return {
+    x: Math.max(0, Math.round(x * 10) / 10),
+    y: Math.max(0, Math.round(y * 10) / 10),
+    matchedX,
+    matchedY,
+    snappedToGridX,
+    snappedToGridY,
+    gridGuideX,
+    gridGuideY,
+  };
+}
+
 export type BoxShapeType =
   | 'rounded-rect'
   | 'triangle'

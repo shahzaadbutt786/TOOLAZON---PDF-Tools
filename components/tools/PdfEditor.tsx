@@ -23,6 +23,8 @@ import {
   SavedSignature,
   AlignmentTarget,
   SnapGuideResult,
+  BoxAlignmentTarget,
+  BoxSnapGuideResult,
   BoxShapeType,
   hexToRgb,
   escapeRegExp,
@@ -38,6 +40,8 @@ import {
   createFontResolver,
   addPdfLinkAnnotation,
   computeTextAlignment,
+  computeBoxAlignment,
+  snapPointToGrid,
   buildBoxShapeSvgPath,
   buildArrowGeometry,
   getNextPageZOrder,
@@ -1215,6 +1219,21 @@ const AnnotationItem: React.FC<{
     ann: Annotation
   ) => { x: number; y: number };
   onSnapTextDragEnd?: () => void;
+  onSnapBoxDrag?: (
+    candidateX: number,
+    candidateY: number,
+    width: number,
+    height: number,
+    bypassSnap: boolean,
+    ann: Annotation
+  ) => { x: number; y: number };
+  onSnapBoxResize?: (
+    rect: { x: number; y: number; width: number; height: number },
+    corner: 'nw' | 'ne' | 'sw' | 'se',
+    bypassSnap: boolean,
+    ann: Annotation
+  ) => { x: number; y: number; width: number; height: number };
+  onSnapBoxDragEnd?: () => void;
 }> = ({
   ann,
   isSelected,
@@ -1230,6 +1249,9 @@ const AnnotationItem: React.FC<{
   onDragComplete,
   onSnapTextDrag,
   onSnapTextDragEnd,
+  onSnapBoxDrag,
+  onSnapBoxResize,
+  onSnapBoxDragEnd,
 }) => {
   const [isEditing, setIsEditing] = useState(Boolean(ann.isNew));
   const [val, setVal] = useState(ann.content || '');
@@ -1244,6 +1266,12 @@ const AnnotationItem: React.FC<{
   onSnapTextDragRef.current = onSnapTextDrag;
   const onSnapTextDragEndRef = useRef(onSnapTextDragEnd);
   onSnapTextDragEndRef.current = onSnapTextDragEnd;
+  const onSnapBoxDragRef = useRef(onSnapBoxDrag);
+  onSnapBoxDragRef.current = onSnapBoxDrag;
+  const onSnapBoxResizeRef = useRef(onSnapBoxResize);
+  onSnapBoxResizeRef.current = onSnapBoxResize;
+  const onSnapBoxDragEndRef = useRef(onSnapBoxDragEnd);
+  onSnapBoxDragEndRef.current = onSnapBoxDragEnd;
 
   const dragRef = useRef<{ mouseX: number; mouseY: number; origX: number; origY: number; moved: boolean } | null>(null);
   const resizeRef = useRef<{
@@ -1333,6 +1361,9 @@ const AnnotationItem: React.FC<{
       if (ann.type === 'text' && onSnapTextDragRef.current) {
         return onSnapTextDragRef.current(rawX, rawY, ev.shiftKey, ann);
       }
+      if (ann.type !== 'text' && onSnapBoxDragRef.current) {
+        return onSnapBoxDragRef.current(rawX, rawY, ann.width || 24, ann.height || 24, ev.shiftKey, ann);
+      }
       return { x: rawX, y: rawY };
     };
 
@@ -1353,10 +1384,70 @@ const AnnotationItem: React.FC<{
       window.removeEventListener('mouseup', onUp);
       if (ann.type === 'text') {
         onSnapTextDragEndRef.current?.();
+      } else {
+        onSnapBoxDragEndRef.current?.();
       }
       if (moved && finalPos) {
         onDragCompleteRef.current?.();
         onUpdateRef.current(finalPos, true);
+      }
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const startPointsDrag = (e: React.MouseEvent) => {
+    if (e.button !== 0 || !ann.points || ann.points.length < 2) return;
+    e.stopPropagation();
+    onSelect();
+    const startMouseX = e.clientX;
+    const startMouseY = e.clientY;
+    const origPoints = ann.points.map((p) => ({ ...p }));
+    const minX = Math.min(...origPoints.map((p) => p.x));
+    const minY = Math.min(...origPoints.map((p) => p.y));
+    const maxX = Math.max(...origPoints.map((p) => p.x));
+    const maxY = Math.max(...origPoints.map((p) => p.y));
+    const boxW = Math.max(4, maxX - minX);
+    const boxH = Math.max(4, maxY - minY);
+    let moved = false;
+
+    const computePoints = (ev: MouseEvent) => {
+      const dx = (ev.clientX - startMouseX) / scale;
+      const dy = (ev.clientY - startMouseY) / scale;
+      const rawX = Math.max(0, Math.round((minX + dx) * 10) / 10);
+      const rawY = Math.max(0, Math.round((minY + dy) * 10) / 10);
+      const snapped = onSnapBoxDragRef.current
+        ? onSnapBoxDragRef.current(rawX, rawY, boxW, boxH, ev.shiftKey, ann)
+        : { x: rawX, y: rawY };
+      const appliedDx = snapped.x - minX;
+      const appliedDy = snapped.y - minY;
+      return {
+        x: snapped.x,
+        y: snapped.y,
+        points: origPoints.map((pt) => ({
+          x: Math.max(0, Math.round((pt.x + appliedDx) * 10) / 10),
+          y: Math.max(0, Math.round((pt.y + appliedDy) * 10) / 10),
+        })),
+      };
+    };
+
+    const onMove = (ev: MouseEvent) => {
+      if (Math.hypot(ev.clientX - startMouseX, ev.clientY - startMouseY) > 2) {
+        moved = true;
+      }
+      if (!moved) return;
+      onUpdateRef.current(computePoints(ev), false);
+    };
+
+    const onUp = (ev: MouseEvent) => {
+      const finalUpdate = moved ? computePoints(ev) : null;
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      onSnapBoxDragEndRef.current?.();
+      if (moved && finalUpdate) {
+        onDragCompleteRef.current?.();
+        onUpdateRef.current(finalUpdate, true);
       }
     };
 
@@ -1400,7 +1491,11 @@ const AnnotationItem: React.FC<{
         newY = r.origY + (r.origH - h);
         newH = h;
       }
-      return { x: newX, y: newY, width: newW, height: newH };
+      const rawRect = { x: newX, y: newY, width: newW, height: newH };
+      if (onSnapBoxResizeRef.current) {
+        return onSnapBoxResizeRef.current(rawRect, r.corner, ev.shiftKey, ann);
+      }
+      return rawRect;
     };
 
     const onMove = (ev: MouseEvent) => {
@@ -1418,6 +1513,7 @@ const AnnotationItem: React.FC<{
       resizeRef.current = null;
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      onSnapBoxDragEndRef.current?.();
       if (moved && finalRect) {
         onDragCompleteRef.current?.();
         onUpdateRef.current(finalRect, true);
@@ -1724,8 +1820,8 @@ const AnnotationItem: React.FC<{
             strokeLinecap="round"
             strokeLinejoin="round"
             opacity={ann.type === 'highlight' ? 0.35 : 1}
-            className={`pointer-events-auto cursor-pointer ${isSelected ? 'drop-shadow-[0_0_4px_rgba(14,165,233,0.9)]' : 'hover:opacity-80'}`}
-            onMouseDown={(e) => e.stopPropagation()}
+            className={`pointer-events-auto cursor-move ${isSelected ? 'drop-shadow-[0_0_4px_rgba(14,165,233,0.9)]' : 'hover:opacity-80'}`}
+            onMouseDown={startPointsDrag}
             onClick={(e) => {
               e.stopPropagation();
               onSelect();
@@ -1737,8 +1833,8 @@ const AnnotationItem: React.FC<{
                 key={hpIdx}
                 d={hp}
                 fill={ann.color || '#2563eb'}
-                className="pointer-events-auto cursor-pointer"
-                onMouseDown={(e) => e.stopPropagation()}
+                className="pointer-events-auto cursor-move"
+                onMouseDown={startPointsDrag}
                 onClick={(e) => {
                   e.stopPropagation();
                   onSelect();
@@ -2001,6 +2097,13 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
     leftX: number;
     baselineY: number;
     guide: SnapGuideResult;
+  } | null>(null);
+  const [activeBoxDragGuide, setActiveBoxDragGuide] = useState<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    guide: BoxSnapGuideResult;
   } | null>(null);
   const [hoveredTextHitbox, setHoveredTextHitbox] = useState(false);
 
@@ -2318,18 +2421,129 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
     [allAlignmentTargets]
   );
 
-  const hasSelectedTextOnPage = Boolean(
+  const pageUnscaledW = originalDims ? originalDims.width : 612;
+  const pageUnscaledH = originalDims ? originalDims.height : 792;
+
+  const getAnnotationBounds = useCallback(
+    (ann: Annotation): { x: number; y: number; width: number; height: number } => {
+      if (
+        (ann.type === 'line' ||
+          ann.type === 'arrow' ||
+          ann.type === 'double-arrow' ||
+          ann.type === 'path' ||
+          (ann.type === 'highlight' && ann.points && ann.points.length >= 2)) &&
+        ann.points &&
+        ann.points.length >= 2
+      ) {
+        const minX = Math.min(...ann.points.map((p) => p.x));
+        const minY = Math.min(...ann.points.map((p) => p.y));
+        const maxX = Math.max(...ann.points.map((p) => p.x));
+        const maxY = Math.max(...ann.points.map((p) => p.y));
+        return {
+          x: minX,
+          y: minY,
+          width: Math.max(4, maxX - minX),
+          height: Math.max(4, maxY - minY),
+        };
+      }
+      if (ann.type === 'text') {
+        const size = ann.fontSize || 14;
+        const measuredW = measureMaxTextLineWidth(
+          ann.content || 'Text',
+          size,
+          cssFontFamily(ann.fontFamily),
+          ann.fontWeight || 'normal',
+          ann.fontStyle || 'normal'
+        );
+        return {
+          x: ann.x,
+          y: ann.y,
+          width: ann.boxWidth || Math.max(24, measuredW + 10),
+          height: size * 1.25,
+        };
+      }
+      return {
+        x: ann.x,
+        y: ann.y,
+        width: Math.max(8, ann.width || 24),
+        height: Math.max(8, ann.height || 24),
+      };
+    },
+    []
+  );
+
+  const allBoxAlignmentTargets = useMemo<BoxAlignmentTarget[]>(() => {
+    const list: BoxAlignmentTarget[] = [
+      {
+        id: '__page-center__',
+        x: pageUnscaledW / 2,
+        y: pageUnscaledH / 2,
+        width: 0,
+        height: 0,
+        centerX: pageUnscaledW / 2,
+        centerY: pageUnscaledH / 2,
+        right: pageUnscaledW / 2,
+        bottom: pageUnscaledH / 2,
+        isPageCenter: true,
+      },
+    ];
+    for (const ann of page.annotations) {
+      const b = getAnnotationBounds(ann);
+      list.push({
+        id: ann.id,
+        x: b.x,
+        y: b.y,
+        width: b.width,
+        height: b.height,
+        centerX: b.x + b.width / 2,
+        centerY: b.y + b.height / 2,
+        right: b.x + b.width,
+        bottom: b.y + b.height,
+      });
+    }
+    for (const t of allAlignmentTargets) {
+      if (page.annotations.some((a) => a.id === t.id)) continue;
+      const w = Math.max(8, t.rightX - t.leftX);
+      const h = Math.max(8, t.height * 1.12);
+      const topY = Math.max(0, t.baselineY - t.height * 0.88);
+      list.push({
+        id: t.id,
+        x: t.leftX,
+        y: topY,
+        width: w,
+        height: h,
+        centerX: t.leftX + w / 2,
+        centerY: topY + h / 2,
+        right: t.leftX + w,
+        bottom: topY + h,
+      });
+    }
+    return list;
+  }, [page.annotations, allAlignmentTargets, pageUnscaledW, pageUnscaledH, getAnnotationBounds]);
+
+  const getFilteredBoxTargets = useCallback(
+    (excludeId?: string) =>
+      excludeId ? allBoxAlignmentTargets.filter((t) => t.id !== excludeId) : allBoxAlignmentTargets,
+    [allBoxAlignmentTargets]
+  );
+
+  const hasSelectedElementOnPage = Boolean(
     selectedId &&
-      (page.textChanges[selectedId] || page.annotations.some((a) => a.id === selectedId && a.type === 'text'))
+      (page.textChanges[selectedId] || page.annotations.some((a) => a.id === selectedId))
   );
   const isGridVisible =
     showTextGrid &&
     gridOpacity > 0 &&
     (activeTool === 'text' ||
       activeTool === 'cursor' ||
+      activeTool.startsWith('shape-') ||
+      activeTool === 'link' ||
+      activeTool === 'whiteout' ||
+      activeTool.startsWith('form-') ||
       isGridSettingsOpen ||
-      hasSelectedTextOnPage ||
-      activeDragGuide !== null);
+      hasSelectedElementOnPage ||
+      activeDragGuide !== null ||
+      activeBoxDragGuide !== null);
 
   // Selected/editing static alignment feedback so users can see baseline or grid alignment even while typing or nudging
   const selectedTextGuide = useMemo<{
@@ -2337,7 +2551,7 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
     baselineY: number;
     guide: SnapGuideResult;
   } | null>(() => {
-    if (activeDragGuide || !selectedId || (!isGridVisible && !snapToGrid && !snapToLines)) return null;
+    if (activeDragGuide || activeBoxDragGuide || !selectedId || (!isGridVisible && !snapToGrid && !snapToLines)) return null;
     const selectedChange = page.textChanges[selectedId];
     if (selectedChange && selectedChange.newText !== '') {
       const guide = computeTextAlignment({
@@ -2369,7 +2583,7 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
       return { leftX, baselineY, guide };
     }
     return null;
-  }, [activeDragGuide, selectedId, isGridVisible, snapToGrid, snapToLines, page.textChanges, page.annotations, page.scale, getFilteredTargets, gridSpacing]);
+  }, [activeDragGuide, activeBoxDragGuide, selectedId, isGridVisible, snapToGrid, snapToLines, page.textChanges, page.annotations, page.scale, getFilteredTargets, gridSpacing]);
 
   const computeClickSnap = useCallback(
     (clientX: number, clientY: number, rect: DOMRect, bypassSnap: boolean) => {
@@ -2415,6 +2629,7 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
 
       const snappedX = Math.max(0, Math.round((guide.leftX - leftOff) * 10) / 10);
       const snappedY = Math.max(0, Math.round((guide.baselineY - baselineOff) * 10) / 10);
+      setActiveBoxDragGuide(null);
       setActiveDragGuide({ leftX: guide.leftX, baselineY: guide.baselineY, guide });
       return { x: snappedX, y: snappedY };
     },
@@ -2431,10 +2646,178 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
         snapToGrid: snapToGrid && !bypassSnap,
         gridSpacing,
       });
+      setActiveBoxDragGuide(null);
       setActiveDragGuide({ leftX: guide.leftX, baselineY: guide.baselineY, guide });
       return { viewportX: guide.leftX, viewportY: guide.baselineY };
     },
     [getFilteredTargets, snapToLines, snapToGrid, gridSpacing]
+  );
+
+  const handleSnapBoxDrag = useCallback(
+    (candidateX: number, candidateY: number, boxW: number, boxH: number, bypassSnap: boolean, ann: Annotation) => {
+      const guide = computeBoxAlignment({
+        candidateX,
+        candidateY,
+        width: boxW,
+        height: boxH,
+        pageWidth: pageUnscaledW,
+        pageHeight: pageUnscaledH,
+        targets: getFilteredBoxTargets(ann.id),
+        snapToGuides: snapToLines && !bypassSnap,
+        snapToGrid: snapToGrid && !bypassSnap,
+        gridSpacing,
+      });
+      setActiveDragGuide(null);
+      setActiveBoxDragGuide({
+        x: guide.x,
+        y: guide.y,
+        width: boxW,
+        height: boxH,
+        guide,
+      });
+      return { x: guide.x, y: guide.y };
+    },
+    [pageUnscaledW, pageUnscaledH, getFilteredBoxTargets, snapToLines, snapToGrid, gridSpacing]
+  );
+
+  const handleSnapBoxResize = useCallback(
+    (
+      rect: { x: number; y: number; width: number; height: number },
+      corner: 'nw' | 'ne' | 'sw' | 'se',
+      bypassSnap: boolean,
+      ann: Annotation
+    ) => {
+      if (bypassSnap || (!snapToGrid && !snapToLines)) {
+        setActiveBoxDragGuide(null);
+        return rect;
+      }
+
+      const targets = getFilteredBoxTargets(ann.id);
+      let { x, y, width: w, height: h } = rect;
+      const rightEdge = x + w;
+      const bottomEdge = y + h;
+      const activeEdgeX = corner.includes('w') ? x : rightEdge;
+      const activeEdgeY = corner.includes('n') ? y : bottomEdge;
+      const tol = 5.5;
+
+      let matchedX: BoxSnapGuideResult['matchedX'] = null;
+      let matchedY: BoxSnapGuideResult['matchedY'] = null;
+      let snappedToGridX = false;
+      let snappedToGridY = false;
+      let gridGuideX: number | undefined;
+      let gridGuideY: number | undefined;
+
+      if (snapToLines) {
+        let bestDx = tol;
+        for (const t of targets) {
+          const edgeVals = t.isPageCenter ? [t.centerX] : [t.x, t.centerX, t.right];
+          for (const tv of edgeVals) {
+            const dx = Math.abs(activeEdgeX - tv);
+            if (dx <= bestDx) {
+              bestDx = dx;
+              matchedX = {
+                guideX: tv,
+                anchor: corner.includes('w') ? 'left' : 'right',
+                target: t,
+                spanY1: t.isPageCenter ? 0 : Math.max(0, Math.min(y, t.y) - 10),
+                spanY2: t.isPageCenter ? pageUnscaledH : Math.min(pageUnscaledH, Math.max(bottomEdge, t.bottom) + 10),
+              };
+            }
+          }
+        }
+        if (matchedX) {
+          if (corner.includes('w')) {
+            const nextW = Math.max(12, rightEdge - matchedX.guideX);
+            x = rightEdge - nextW;
+            w = nextW;
+          } else {
+            w = Math.max(12, matchedX.guideX - x);
+          }
+        }
+
+        let bestDy = tol;
+        for (const t of targets) {
+          const edgeVals = t.isPageCenter ? [t.centerY] : [t.y, t.centerY, t.bottom];
+          for (const tv of edgeVals) {
+            const dy = Math.abs(activeEdgeY - tv);
+            if (dy <= bestDy) {
+              bestDy = dy;
+              matchedY = {
+                guideY: tv,
+                anchor: corner.includes('n') ? 'top' : 'bottom',
+                target: t,
+                spanX1: t.isPageCenter ? 0 : Math.max(0, Math.min(x, t.x) - 10),
+                spanX2: t.isPageCenter ? pageUnscaledW : Math.min(pageUnscaledW, Math.max(x + w, t.right) + 10),
+              };
+            }
+          }
+        }
+        if (matchedY) {
+          if (corner.includes('n')) {
+            const nextH = Math.max(12, bottomEdge - matchedY.guideY);
+            y = bottomEdge - nextH;
+            h = nextH;
+          } else {
+            h = Math.max(12, matchedY.guideY - y);
+          }
+        }
+      }
+
+      if (snapToGrid && gridSpacing > 0) {
+        const gTol = Math.min(Math.max(5, gridSpacing * 0.46), 16);
+        if (!matchedX) {
+          const gx = Math.round(activeEdgeX / gridSpacing) * gridSpacing;
+          if (Math.abs(activeEdgeX - gx) <= gTol) {
+            if (corner.includes('w')) {
+              const nextW = Math.max(12, rightEdge - gx);
+              x = rightEdge - nextW;
+              w = nextW;
+            } else {
+              w = Math.max(12, gx - x);
+            }
+            snappedToGridX = true;
+            gridGuideX = gx;
+          }
+        }
+        if (!matchedY) {
+          const gy = Math.round(activeEdgeY / gridSpacing) * gridSpacing;
+          if (Math.abs(activeEdgeY - gy) <= gTol) {
+            if (corner.includes('n')) {
+              const nextH = Math.max(12, bottomEdge - gy);
+              y = bottomEdge - nextH;
+              h = nextH;
+            } else {
+              h = Math.max(12, gy - y);
+            }
+            snappedToGridY = true;
+            gridGuideY = gy;
+          }
+        }
+      }
+
+      const finalRect = {
+        x: Math.max(0, Math.round(x * 10) / 10),
+        y: Math.max(0, Math.round(y * 10) / 10),
+        width: Math.max(12, Math.round(w * 10) / 10),
+        height: Math.max(12, Math.round(h * 10) / 10),
+      };
+      setActiveDragGuide(null);
+      setActiveBoxDragGuide({
+        ...finalRect,
+        guide: {
+          x: finalRect.x,
+          y: finalRect.y,
+          matchedX,
+          matchedY,
+          snappedToGridX,
+          snappedToGridY,
+          gridGuideX,
+          gridGuideY,
+        },
+      });
+      return finalRect;
+    },
+    [pageUnscaledW, pageUnscaledH, getFilteredBoxTargets, snapToGrid, snapToLines, gridSpacing]
   );
 
   useEffect(() => {
@@ -2677,6 +3060,9 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
           onDragComplete={onDragComplete}
           onSnapTextDrag={handleSnapTextDrag}
           onSnapTextDragEnd={() => setActiveDragGuide(null)}
+          onSnapBoxDrag={handleSnapBoxDrag}
+          onSnapBoxResize={handleSnapBoxResize}
+          onSnapBoxDragEnd={() => setActiveBoxDragGuide(null)}
         />
       ))}
 
@@ -2807,6 +3193,186 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
               : `X:${Math.round(activeGuideDisplay.leftX)} · Y:${Math.round(activeGuideDisplay.baselineY)}`}
           </div>
         </div>
+      )}
+
+      {/* Box & Shape Smart Alignment Guides + Grid Snap Overlay */}
+      {activeBoxDragGuide && (
+        <>
+          <svg
+            className="pointer-events-none"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              overflow: 'visible',
+              zIndex: 1202,
+            }}
+          >
+            {/* Reference target highlight when aligned */}
+            {activeBoxDragGuide.guide.matchedX && !activeBoxDragGuide.guide.matchedX.target.isPageCenter && (
+              <rect
+                x={activeBoxDragGuide.guide.matchedX.target.x * page.scale - 1}
+                y={activeBoxDragGuide.guide.matchedX.target.y * page.scale - 1}
+                width={Math.max(4, activeBoxDragGuide.guide.matchedX.target.width * page.scale + 2)}
+                height={Math.max(4, activeBoxDragGuide.guide.matchedX.target.height * page.scale + 2)}
+                rx="2"
+                fill="rgba(236, 72, 153, 0.08)"
+                stroke="rgba(236, 72, 153, 0.65)"
+                strokeWidth="1.2"
+                strokeDasharray="3 2"
+              />
+            )}
+            {activeBoxDragGuide.guide.matchedY &&
+              !activeBoxDragGuide.guide.matchedY.target.isPageCenter &&
+              activeBoxDragGuide.guide.matchedY.target.id !== activeBoxDragGuide.guide.matchedX?.target.id && (
+                <rect
+                  x={activeBoxDragGuide.guide.matchedY.target.x * page.scale - 1}
+                  y={activeBoxDragGuide.guide.matchedY.target.y * page.scale - 1}
+                  width={Math.max(4, activeBoxDragGuide.guide.matchedY.target.width * page.scale + 2)}
+                  height={Math.max(4, activeBoxDragGuide.guide.matchedY.target.height * page.scale + 2)}
+                  rx="2"
+                  fill="rgba(236, 72, 153, 0.08)"
+                  stroke="rgba(236, 72, 153, 0.65)"
+                  strokeWidth="1.2"
+                  strokeDasharray="3 2"
+                />
+              )}
+
+            {/* Vertical smart alignment guide */}
+            {activeBoxDragGuide.guide.matchedX && (
+              <>
+                <line
+                  x1={activeBoxDragGuide.guide.matchedX.guideX * page.scale}
+                  y1={activeBoxDragGuide.guide.matchedX.spanY1 * page.scale}
+                  x2={activeBoxDragGuide.guide.matchedX.guideX * page.scale}
+                  y2={activeBoxDragGuide.guide.matchedX.spanY2 * page.scale}
+                  stroke="#ec4899"
+                  strokeWidth="1.5"
+                  strokeDasharray={activeBoxDragGuide.guide.matchedX.target.isPageCenter ? '5 3' : 'none'}
+                  opacity={0.94}
+                />
+                <circle
+                  cx={activeBoxDragGuide.guide.matchedX.guideX * page.scale}
+                  cy={(activeBoxDragGuide.y + activeBoxDragGuide.height / 2) * page.scale}
+                  r="3"
+                  fill="#ec4899"
+                />
+              </>
+            )}
+
+            {/* Horizontal smart alignment guide */}
+            {activeBoxDragGuide.guide.matchedY && (
+              <>
+                <line
+                  x1={activeBoxDragGuide.guide.matchedY.spanX1 * page.scale}
+                  y1={activeBoxDragGuide.guide.matchedY.guideY * page.scale}
+                  x2={activeBoxDragGuide.guide.matchedY.spanX2 * page.scale}
+                  y2={activeBoxDragGuide.guide.matchedY.guideY * page.scale}
+                  stroke="#ec4899"
+                  strokeWidth="1.5"
+                  strokeDasharray={activeBoxDragGuide.guide.matchedY.target.isPageCenter ? '5 3' : 'none'}
+                  opacity={0.94}
+                />
+                <circle
+                  cx={(activeBoxDragGuide.x + activeBoxDragGuide.width / 2) * page.scale}
+                  cy={activeBoxDragGuide.guide.matchedY.guideY * page.scale}
+                  r="3"
+                  fill="#ec4899"
+                />
+              </>
+            )}
+
+            {/* Grid snap X guide */}
+            {activeBoxDragGuide.guide.snappedToGridX &&
+              activeBoxDragGuide.guide.gridGuideX !== undefined && (
+                <line
+                  x1={activeBoxDragGuide.guide.gridGuideX * page.scale}
+                  y1={0}
+                  x2={activeBoxDragGuide.guide.gridGuideX * page.scale}
+                  y2={height}
+                  stroke="#0284c7"
+                  strokeWidth="1.35"
+                  opacity={0.85}
+                />
+              )}
+
+            {/* Grid snap Y guide */}
+            {activeBoxDragGuide.guide.snappedToGridY &&
+              activeBoxDragGuide.guide.gridGuideY !== undefined && (
+                <line
+                  x1={0}
+                  y1={activeBoxDragGuide.guide.gridGuideY * page.scale}
+                  x2={width}
+                  y2={activeBoxDragGuide.guide.gridGuideY * page.scale}
+                  stroke="#0284c7"
+                  strokeWidth="1.35"
+                  opacity={0.85}
+                />
+              )}
+
+            {/* Grid intersection dot */}
+            {activeBoxDragGuide.guide.snappedToGridX &&
+              activeBoxDragGuide.guide.snappedToGridY &&
+              activeBoxDragGuide.guide.gridGuideX !== undefined &&
+              activeBoxDragGuide.guide.gridGuideY !== undefined && (
+                <circle
+                  cx={activeBoxDragGuide.guide.gridGuideX * page.scale}
+                  cy={activeBoxDragGuide.guide.gridGuideY * page.scale}
+                  r="3.2"
+                  fill="#0284c7"
+                />
+              )}
+          </svg>
+
+          {/* Compact alignment readout badge */}
+          <div
+            className="pointer-events-none select-none shadow-md"
+            style={{
+              position: 'absolute',
+              left: Math.min(width - 170, Math.max(6, activeBoxDragGuide.x * page.scale)),
+              top: Math.max(
+                6,
+                activeBoxDragGuide.y * page.scale < 34
+                  ? (activeBoxDragGuide.y + activeBoxDragGuide.height) * page.scale + 8
+                  : activeBoxDragGuide.y * page.scale - 26
+              ),
+              zIndex: 1206,
+            }}
+          >
+            <div
+              className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-tight text-white whitespace-nowrap ${
+                activeBoxDragGuide.guide.matchedX || activeBoxDragGuide.guide.matchedY
+                  ? 'bg-pink-600'
+                  : activeBoxDragGuide.guide.snappedToGridX || activeBoxDragGuide.guide.snappedToGridY
+                  ? 'bg-sky-600'
+                  : 'bg-slate-700'
+              }`}
+            >
+              {(() => {
+                const { matchedX, matchedY, snappedToGridX, snappedToGridY } = activeBoxDragGuide.guide;
+                const xLabel = matchedX
+                  ? matchedX.target.isPageCenter
+                    ? 'Page Center X'
+                    : `${matchedX.anchor[0].toUpperCase() + matchedX.anchor.slice(1)} Aligned`
+                  : snappedToGridX
+                  ? 'Grid X'
+                  : null;
+                const yLabel = matchedY
+                  ? matchedY.target.isPageCenter
+                    ? 'Page Center Y'
+                    : `${matchedY.anchor[0].toUpperCase() + matchedY.anchor.slice(1)} Aligned`
+                  : snappedToGridY
+                  ? 'Grid Y'
+                  : null;
+                if (xLabel && yLabel) return `${xLabel} · ${yLabel}`;
+                if (xLabel) return xLabel;
+                if (yLabel) return yLabel;
+                return `X:${Math.round(activeBoxDragGuide.x)} · Y:${Math.round(activeBoxDragGuide.y)}`;
+              })()}
+            </div>
+          </div>
+        </>
       )}
 
       {/* Live drawing preview overlay */}
@@ -3937,11 +4503,17 @@ const PdfEditor: React.FC = () => {
       if (pendingSignature) {
         const w = pendingSignature.width;
         const h = pendingSignature.height;
+        const rawPos = snapPointToGrid(
+          Math.max(0, x - w / 2),
+          Math.max(0, y - h / 2),
+          gridSpacing,
+          snapToGrid && !e.shiftKey
+        );
         const newAnn: Annotation = {
           id: uid(),
           type: 'image',
-          x: Math.max(0, Math.round(x - w / 2)),
-          y: Math.max(0, Math.round(y - h / 2)),
+          x: Math.max(0, Math.round(rawPos.x)),
+          y: Math.max(0, Math.round(rawPos.y)),
           width: w,
           height: h,
           dataUrl: pendingSignature.dataUrl,
@@ -3963,11 +4535,17 @@ const PdfEditor: React.FC = () => {
     }
 
     if (activeTool === 'form-check' || activeTool === 'form-cross' || activeTool === 'form-dot') {
+      const snappedForm = snapPointToGrid(
+        Math.max(0, x - 10),
+        Math.max(0, y - 10),
+        gridSpacing,
+        snapToGrid && !e.shiftKey
+      );
       const newAnn: Annotation = {
         id: uid(),
         type: activeTool,
-        x: Math.max(0, x - 10),
-        y: Math.max(0, y - 10),
+        x: Math.max(0, snappedForm.x),
+        y: Math.max(0, snappedForm.y),
         width: 20,
         height: 20,
         color: '#0f172a',
@@ -3988,21 +4566,22 @@ const PdfEditor: React.FC = () => {
 
     const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
     const scale = pages[pageIndex].scale;
-    const x = (e.clientX - rect.left) / scale;
-    const y = (e.clientY - rect.top) / scale;
+    const rawX = (e.clientX - rect.left) / scale;
+    const rawY = (e.clientY - rect.top) / scale;
 
     setSelectedPageIdx(pageIndex);
 
     if (activeTool === 'annotate-pen' || activeTool === 'annotate-highlight') {
       setIsDrawing(true);
-      setCurrentPath([{ x, y }]);
+      setCurrentPath([{ x: rawX, y: rawY }]);
       return;
     }
 
     if (activeTool.startsWith('shape-') || activeTool === 'link' || activeTool === 'whiteout') {
+      const snapped = snapPointToGrid(rawX, rawY, gridSpacing, snapToGrid && !e.shiftKey);
       setIsDrawing(true);
-      setDragStart({ x, y });
-      setCurrentPath([{ x, y }]);
+      setDragStart({ x: snapped.x, y: snapped.y });
+      setCurrentPath([{ x: snapped.x, y: snapped.y }]);
     }
   };
 
@@ -4010,16 +4589,17 @@ const PdfEditor: React.FC = () => {
     if (activeTool === 'hand' || !isDrawing) return;
     const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
     const scale = pages[pageIndex].scale;
-    const x = (e.clientX - rect.left) / scale;
-    const y = (e.clientY - rect.top) / scale;
+    const rawX = (e.clientX - rect.left) / scale;
+    const rawY = (e.clientY - rect.top) / scale;
 
     if (activeTool === 'annotate-pen' || activeTool === 'annotate-highlight') {
-      setCurrentPath((prev) => [...prev, { x, y }]);
+      setCurrentPath((prev) => [...prev, { x: rawX, y: rawY }]);
     } else if (
       dragStart &&
       (activeTool.startsWith('shape-') || activeTool === 'link' || activeTool === 'whiteout')
     ) {
-      setCurrentPath([dragStart, { x, y }]);
+      const snapped = snapPointToGrid(rawX, rawY, gridSpacing, snapToGrid && !e.shiftKey);
+      setCurrentPath([dragStart, { x: snapped.x, y: snapped.y }]);
     }
   };
 
@@ -4853,6 +5433,21 @@ const PdfEditor: React.FC = () => {
         <div className="flex-1 min-w-[16px]" />
 
         <div className="flex items-center gap-1.5">
+          {/* Quick 1-click Snap to Grid toggle */}
+          <button
+            type="button"
+            onClick={() => setSnapToGrid((prev) => !prev)}
+            className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+              snapToGrid
+                ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800'
+                : 'text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+            title="Toggle Snap to Grid when dragging or drawing shapes & text (hold Shift to bypass)"
+          >
+            <Magnet className="w-4 h-4" />
+            <span className="hidden sm:inline">Snap</span>
+          </button>
+
           {/* Alignment Grid & Snap Settings Popover */}
           <div className="relative">
             <button
@@ -5001,9 +5596,9 @@ const PdfEditor: React.FC = () => {
                     <div>
                       <div className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                         <Magnet className="w-3.5 h-3.5 text-pink-600 dark:text-pink-400" />
-                        Snap to PDF Lines
+                        Alignment Guides
                       </div>
-                      <div className="text-[11px] text-slate-400">Align baseline &amp; column with existing text</div>
+                      <div className="text-[11px] text-slate-400">Snap to shape edges, centers &amp; PDF text lines</div>
                     </div>
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
@@ -5044,14 +5639,10 @@ const PdfEditor: React.FC = () => {
   );
 
   const renderToolProperties = () => {
-    const hasSelectedText = Boolean(
-      selectedElement &&
-        (selectedElement.kind === 'textChange' || selectedElement.item.type === 'text')
-    );
     const showTextProps = activeTool === 'text';
-    const showAlignmentBar = showTextProps || hasSelectedText;
     const showSelectionBar = Boolean(selectedElement);
     const showShapeProps = activeTool.startsWith('shape-');
+    const showAlignmentBar = showTextProps || showShapeProps || showSelectionBar;
     const showAnnotateProps = activeTool === 'annotate-pen' || activeTool === 'annotate-highlight';
     const showWhiteoutProps = activeTool === 'whiteout';
     const showSignBanner = activeTool === 'sign' && pendingSignature;
@@ -5351,7 +5942,7 @@ const PdfEditor: React.FC = () => {
                     ? 'bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-700'
                     : 'bg-white text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
                 }`}
-                title="Magnetically snap text to nearest vertical & horizontal grid lines (hold Shift to bypass)"
+                title="Magnetically snap shapes & text to grid lines (hold Shift to bypass)"
               >
                 <Magnet className="w-3.5 h-3.5" /> Snap Grid
               </button>
@@ -5363,9 +5954,9 @@ const PdfEditor: React.FC = () => {
                     ? 'bg-pink-50 text-pink-700 border-pink-300 dark:bg-pink-950/60 dark:text-pink-300 dark:border-pink-700'
                     : 'bg-white text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
                 }`}
-                title="Snap text baseline & column alignment to nearby PDF lines (hold Shift to bypass)"
+                title="Show smart alignment guides for shape edges, centers & PDF lines (hold Shift to bypass)"
               >
-                <Magnet className="w-3.5 h-3.5" /> Snap Lines
+                <Magnet className="w-3.5 h-3.5" /> Snap Guides
               </button>
             </div>
           )}
