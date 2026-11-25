@@ -73,6 +73,10 @@ import {
   OriginalImageMask,
   isPromotedImageModified,
   extractPageImagesWithPositions,
+  getCachedFileArrayBuffer,
+  stripMaskedImagesFromPdfPage,
+  buildCleanPdfPageBytesWithoutMaskedImages,
+  removeWhiteBackgroundFromDataUrl,
 } from './pdfEditorHelpers';
 import { SignatureModal } from './SignatureModal';
 
@@ -2387,10 +2391,34 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
     guide: BoxSnapGuideResult;
   } | null>(null);
   const [hoveredTextHitbox, setHoveredTextHitbox] = useState(false);
+  const [unstrippedMaskIds, setUnstrippedMaskIds] = useState<Set<string>>(() => new Set());
+  const baseCanvasCacheRef = useRef<{
+    file: File;
+    key: string;
+    canvas: HTMLCanvasElement;
+  } | null>(null);
+  const lastDrawnCanvasKeyRef = useRef<string | null>(null);
+
+  const activeImageMasks = useMemo(() => {
+    return Object.values(page.maskedOriginalImages || {}).filter((mask: OriginalImageMask) => {
+      const matchingAnn = page.annotations.find((a) => a.id === mask.id);
+      return !matchingAnn || isPromotedImageModified(matchingAnn, mask);
+    });
+  }, [page.maskedOriginalImages, page.annotations]);
+
+  const activeMasksKey = useMemo(
+    () => activeImageMasks.map((m) => m.id).sort().join('|'),
+    [activeImageMasks]
+  );
+  const activeMasksRef = useRef(activeImageMasks);
+  activeMasksRef.current = activeImageMasks;
+  const activeMasksKeyRef = useRef(activeMasksKey);
+  activeMasksKeyRef.current = activeMasksKey;
 
   useEffect(() => {
     if (!file || !canvasRef.current) return;
     let isMounted = true;
+    const baseKey = `${page.index}|${page.rotation}|${page.scale}|${page.isInserted ? 1 : 0}`;
 
     const renderPage = async () => {
       try {
@@ -2417,7 +2445,7 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
           return;
         }
 
-        const arrayBuffer = await file.arrayBuffer();
+        const arrayBuffer = await getCachedFileArrayBuffer(file);
         const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
         const pdfPage = await pdf.getPage(page.index + 1);
         const unscaledViewport = pdfPage.getViewport({ scale: 1, rotation: page.rotation });
@@ -2629,13 +2657,17 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
 
         if (!isMounted) return;
         setTextItems(grouped);
+        baseCanvasCacheRef.current = { file, key: baseKey, canvas: offscreen };
 
-        const canvas = canvasRef.current;
-        if (canvas) {
-          canvas.width = offscreen.width;
-          canvas.height = offscreen.height;
-          const destCtx = canvas.getContext('2d');
-          destCtx?.drawImage(offscreen, 0, 0);
+        if (activeMasksKeyRef.current === '') {
+          const canvas = canvasRef.current;
+          if (canvas) {
+            canvas.width = offscreen.width;
+            canvas.height = offscreen.height;
+            const destCtx = canvas.getContext('2d');
+            destCtx?.drawImage(offscreen, 0, 0);
+            lastDrawnCanvasKeyRef.current = `${baseKey}::`;
+          }
         }
       } catch (err) {
         console.error('Error rendering page', err);
@@ -2647,6 +2679,80 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
       isMounted = false;
     };
   }, [file, page.index, page.rotation, page.scale, page.isInserted]);
+
+  // Re-render page canvas cleanly with moved/edited/deleted PDF images stripped (preserving true underlying backgrounds)
+  useEffect(() => {
+    if (!file || page.isInserted || !canvasRef.current) {
+      setUnstrippedMaskIds(new Set());
+      return;
+    }
+    const baseKey = `${page.index}|${page.rotation}|${page.scale}|0`;
+    const targetKey = `${baseKey}::${activeMasksKey}`;
+
+    if (activeMasksKey === '') {
+      setUnstrippedMaskIds(new Set());
+      const cached = baseCanvasCacheRef.current;
+      if (cached && cached.file === file && cached.key === baseKey && lastDrawnCanvasKeyRef.current !== targetKey) {
+        const canvas = canvasRef.current;
+        canvas.width = cached.canvas.width;
+        canvas.height = cached.canvas.height;
+        const destCtx = canvas.getContext('2d');
+        destCtx?.drawImage(cached.canvas, 0, 0);
+        lastDrawnCanvasKeyRef.current = targetKey;
+      }
+      return;
+    }
+
+    let isMounted = true;
+    const renderCleanCanvas = async () => {
+      try {
+        const masksToStrip = activeMasksRef.current;
+        if (masksToStrip.length === 0) return;
+        const arrayBuffer = await getCachedFileArrayBuffer(file);
+        const { pdfBytes, strippedIds } = await buildCleanPdfPageBytesWithoutMaskedImages(
+          arrayBuffer,
+          page.index,
+          masksToStrip
+        );
+        if (!isMounted) return;
+
+        const cleanPdf = await pdfjs.getDocument({ data: pdfBytes }).promise;
+        const cleanPage = await cleanPdf.getPage(1);
+        const viewport = cleanPage.getViewport({ scale: page.scale, rotation: page.rotation });
+        const offscreen = document.createElement('canvas');
+        offscreen.width = Math.max(1, Math.floor(viewport.width));
+        offscreen.height = Math.max(1, Math.floor(viewport.height));
+        const ctx = offscreen.getContext('2d');
+        if (!ctx) return;
+
+        await cleanPage.render({ canvasContext: ctx, viewport }).promise;
+        if (!isMounted) return;
+
+        const canvas = canvasRef.current;
+        if (canvas) {
+          canvas.width = offscreen.width;
+          canvas.height = offscreen.height;
+          const destCtx = canvas.getContext('2d');
+          destCtx?.drawImage(offscreen, 0, 0);
+          lastDrawnCanvasKeyRef.current = targetKey;
+        }
+        const remaining = new Set(
+          masksToStrip.filter((m) => !strippedIds.has(m.id)).map((m) => m.id)
+        );
+        setUnstrippedMaskIds(remaining);
+      } catch (err) {
+        console.warn('Clean image-stripped canvas fallback used:', err);
+        if (isMounted) {
+          setUnstrippedMaskIds(new Set(activeMasksRef.current.map((m) => m.id)));
+        }
+      }
+    };
+
+    renderCleanCanvas();
+    return () => {
+      isMounted = false;
+    };
+  }, [file, page.index, page.rotation, page.scale, page.isInserted, activeMasksKey]);
 
   const width = originalDims ? originalDims.width * page.scale : 612 * page.scale;
   const height = originalDims ? originalDims.height * page.scale : 792 * page.scale;
@@ -3272,11 +3378,11 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
         );
       })()}
 
-      {/* Solid background masks for deleted or moved/resized original PDF images */}
+      {/* Fallback background mask ONLY if an original PDF image could not be stripped from stream */}
       {Object.values(page.maskedOriginalImages || {}).map((mask: OriginalImageMask) => {
         const matchingAnn = page.annotations.find((a) => a.id === mask.id);
         const shouldShowMask = !matchingAnn || isPromotedImageModified(matchingAnn, mask);
-        if (!shouldShowMask) return null;
+        if (!shouldShowMask || !unstrippedMaskIds.has(mask.id)) return null;
         return (
           <div
             key={`img-mask-${mask.id}`}
@@ -4875,6 +4981,50 @@ const PdfEditor: React.FC = () => {
     [selectedItemsInfo, updatePages]
   );
 
+  const toggleSelectedImageTransparentBg = useCallback(async () => {
+    const sel = selectedItemsInfo.singleElement;
+    if (!sel || sel.kind !== 'annotation' || sel.item.type !== 'image' || !sel.item.dataUrl) return;
+    const { pageIdx, item } = sel;
+    if (item.bgRemoved && item.origDataUrl) {
+      const currentPages = pagesRef.current;
+      const targetPage = currentPages[pageIdx];
+      if (!targetPage) return;
+      const nextPages = [...currentPages];
+      nextPages[pageIdx] = {
+        ...targetPage,
+        annotations: targetPage.annotations.map((a) =>
+          a.id === item.id ? { ...a, dataUrl: item.origDataUrl, origDataUrl: undefined, bgRemoved: false } : a
+        ),
+      };
+      updatePages(nextPages, true);
+      return;
+    }
+
+    try {
+      const transparentDataUrl = await removeWhiteBackgroundFromDataUrl(item.dataUrl);
+      const currentPages = pagesRef.current;
+      const targetPage = currentPages[pageIdx];
+      if (!targetPage) return;
+      const nextPages = [...currentPages];
+      nextPages[pageIdx] = {
+        ...targetPage,
+        annotations: targetPage.annotations.map((a) =>
+          a.id === item.id
+            ? {
+                ...a,
+                origDataUrl: a.origDataUrl || a.dataUrl,
+                dataUrl: transparentDataUrl,
+                bgRemoved: true,
+              }
+            : a
+        ),
+      };
+      updatePages(nextPages, true);
+    } catch (err) {
+      console.error('Failed to make image background transparent:', err);
+    }
+  }, [selectedItemsInfo, updatePages]);
+
   const alignSelected = useCallback(
     (direction: AlignDirection) => {
       if (selectedItemsInfo.count === 0 || selectedItemsInfo.pageIdx === null) return;
@@ -5979,11 +6129,19 @@ const PdfEditor: React.FC = () => {
           }
         });
 
-        // 1b. Mask deleted or moved/resized original PDF images
-        Object.values(pageState.maskedOriginalImages || {}).forEach((mask: OriginalImageMask) => {
+        // 1b. Strip deleted or moved/resized/edited original PDF images directly from PDF streams
+        const activeImageMasks = (
+          Object.values(pageState.maskedOriginalImages || {}) as OriginalImageMask[]
+        ).filter((mask) => {
           const matchingAnn = pageState.annotations.find((a) => a.id === mask.id);
-          const shouldMask = !matchingAnn || isPromotedImageModified(matchingAnn, mask);
-          if (!shouldMask) return;
+          return !matchingAnn || isPromotedImageModified(matchingAnn, mask);
+        });
+        let strippedMaskIds = new Set<string>();
+        if (!pageState.isInserted && activeImageMasks.length > 0) {
+          strippedMaskIds = stripMaskedImagesFromPdfPage(newPdf, pdfPage, activeImageMasks);
+        }
+        activeImageMasks.forEach((mask) => {
+          if (strippedMaskIds.has(mask.id)) return;
           pdfPage.drawRectangle({
             x: Math.max(0, mask.pdfX - 0.5),
             y: Math.max(0, mask.pdfY - 0.5),
@@ -7251,6 +7409,28 @@ const PdfEditor: React.FC = () => {
                   <span className="hidden md:inline">90°</span>
                 </button>
               </div>
+
+              {/* Remove white background toggle for selected image */}
+              {selectedItemsInfo.count === 1 && selectedIsImage && selectedAnn && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={toggleSelectedImageTransparentBg}
+                  className={`h-9 px-2.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                    selectedAnn.bgRemoved
+                      ? 'bg-brand-100 text-brand-700 border-brand-300 dark:bg-brand-900 dark:text-brand-200 dark:border-brand-700'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 dark:hover:bg-slate-700'
+                  }`}
+                  title={
+                    selectedAnn.bgRemoved
+                      ? 'Restore original image background'
+                      : 'Remove outer white background from image'
+                  }
+                >
+                  <Eraser className="w-3.5 h-3.5" />
+                  <span>{selectedAnn.bgRemoved ? 'Restore BG' : 'Transparent BG'}</span>
+                </button>
+              )}
 
               {/* Flip Horizontal / Vertical (for image & shape elements) */}
               {selectedItemsInfo.canFlip && (

@@ -1,4 +1,18 @@
-import { PDFDocument, PDFName, PDFString, StandardFonts, PDFFont, rgb } from 'pdf-lib';
+import {
+  PDFDocument,
+  PDFName,
+  PDFString,
+  PDFArray,
+  PDFDict,
+  PDFNumber,
+  PDFRawStream,
+  PDFRef,
+  PDFStream,
+  StandardFonts,
+  PDFFont,
+  rgb,
+  decodePDFRawStream,
+} from 'pdf-lib';
 
 export type ToolType =
   | 'cursor'
@@ -78,6 +92,8 @@ export interface Annotation {
   groupId?: string;
   isNew?: boolean;
   sourcePdfImageId?: string;
+  bgRemoved?: boolean;
+  origDataUrl?: string;
 }
 
 export interface TextChange {
@@ -2211,7 +2227,8 @@ export function isPromotedImageModified(
     Math.abs((ann.height || 0) - mask.viewportHeight) > 0.5 ||
     normalizeRotation(ann.rotation) !== 0 ||
     Boolean(ann.flipX) ||
-    Boolean(ann.flipY)
+    Boolean(ann.flipY) ||
+    Boolean(ann.bgRemoved)
   );
 }
 
@@ -2391,7 +2408,7 @@ function sampleImagePerimeterBgColor(
     if (samples.length === 0) return '#ffffff';
     samples.sort((a, b) => a[0] + a[1] + a[2] - (b[0] + b[1] + b[2]));
     const mid = samples[Math.floor(samples.length * 0.5)] || [255, 255, 255];
-    if (mid[0] > 242 && mid[1] > 242 && mid[2] > 242) return '#ffffff';
+    if (mid[0] >= 252 && mid[1] >= 252 && mid[2] >= 252) return '#ffffff';
     return rgbToHex(mid[0], mid[1], mid[2]);
   } catch {
     return '#ffffff';
@@ -2582,5 +2599,729 @@ export async function extractPageImagesWithPositions(params: {
 
   return results;
 }
+
+// --- FILE BUFFER CACHE & PDF IMAGE CONTENT STREAM STRIPPER ---
+
+const pdfFileBufferCache = new WeakMap<File, Promise<ArrayBuffer>>();
+
+export function getCachedFileArrayBuffer(file: File): Promise<ArrayBuffer> {
+  let cached = pdfFileBufferCache.get(file);
+  if (!cached) {
+    cached = file.arrayBuffer();
+    pdfFileBufferCache.set(file, cached);
+  }
+  return cached.then((buf) => buf.slice(0));
+}
+
+const isPdfWhitespace = (b: number) =>
+  b === 0x00 || b === 0x09 || b === 0x0a || b === 0x0c || b === 0x0d || b === 0x20;
+
+const isPdfDelimiter = (b: number) =>
+  b === 0x28 || // (
+  b === 0x29 || // )
+  b === 0x3c || // <
+  b === 0x3e || // >
+  b === 0x5b || // [
+  b === 0x5d || // ]
+  b === 0x7b || // {
+  b === 0x7d || // }
+  b === 0x2f || // /
+  b === 0x25;   // %
+
+function decodePdfStreamBytes(stream: PDFStream): Uint8Array | null {
+  try {
+    if (stream instanceof PDFRawStream) {
+      return decodePDFRawStream(stream).decode();
+    }
+    const anyStream = stream as any;
+    if (typeof anyStream.getUnencodedContents === 'function') {
+      return anyStream.getUnencodedContents();
+    }
+    return stream.getContents();
+  } catch {
+    return null;
+  }
+}
+
+function decodeContentsArrayOrStream(
+  context: any,
+  contentsObj: any
+): Uint8Array | null {
+  if (!contentsObj) return null;
+  const resolved = context.lookup(contentsObj);
+  if (resolved instanceof PDFStream) {
+    return decodePdfStreamBytes(resolved);
+  }
+  if (resolved instanceof PDFArray) {
+    const chunks: Uint8Array[] = [];
+    let totalLen = 0;
+    for (let i = 0; i < resolved.size(); i++) {
+      const part = context.lookup(resolved.get(i));
+      if (part instanceof PDFStream) {
+        const decoded = decodePdfStreamBytes(part);
+        if (!decoded) return null;
+        chunks.push(decoded);
+        totalLen += decoded.length + 1;
+      }
+    }
+    if (chunks.length === 0) return null;
+    const combined = new Uint8Array(totalLen);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.length;
+      combined[offset++] = 0x0a;
+    }
+    return combined;
+  }
+  return null;
+}
+
+function bytesSliceToLatin1(bytes: Uint8Array, start: number, end: number): string {
+  let out = '';
+  for (let i = start; i < end; i++) {
+    out += String.fromCharCode(bytes[i]);
+  }
+  return out;
+}
+
+function latin1ToBytes(str: string): Uint8Array {
+  const out = new Uint8Array(str.length);
+  for (let i = 0; i < str.length; i++) {
+    out[i] = str.charCodeAt(i) & 0xff;
+  }
+  return out;
+}
+
+interface ContentToken {
+  type: 'name' | 'number' | 'op' | 'other' | 'inline-image';
+  start: number;
+  end: number;
+  text: string;
+  numVal?: number;
+}
+
+function findInlineImageEnd(bytes: Uint8Array, idTokenEnd: number): number {
+  const len = bytes.length;
+  let dataStart = idTokenEnd;
+  if (dataStart < len) {
+    if (bytes[dataStart] === 0x0d && dataStart + 1 < len && bytes[dataStart + 1] === 0x0a) {
+      dataStart += 2;
+    } else if (isPdfWhitespace(bytes[dataStart])) {
+      dataStart += 1;
+    }
+  }
+
+  for (let p = dataStart; p + 1 < len; p++) {
+    if (bytes[p] === 0x45 && bytes[p + 1] === 0x49) {
+      // 'EI'
+      const prevOk = p === dataStart || isPdfWhitespace(bytes[p - 1]);
+      const nextByte = p + 2 < len ? bytes[p + 2] : 0x20;
+      const nextOk = p + 2 >= len || isPdfWhitespace(nextByte) || isPdfDelimiter(nextByte);
+      if (prevOk && nextOk) {
+        // Peek ahead past whitespace to confirm valid PDF stream continuation
+        let q = p + 2;
+        while (q < len && isPdfWhitespace(bytes[q])) q++;
+        if (q >= len) return p + 2;
+        const nb = bytes[q];
+        const looksLikePdf =
+          isPdfDelimiter(nb) ||
+          (nb >= 0x30 && nb <= 0x39) ||
+          nb === 0x2d || // -
+          nb === 0x2b || // +
+          nb === 0x2e || // .
+          (nb >= 0x41 && nb <= 0x5a) ||
+          (nb >= 0x61 && nb <= 0x7a);
+        if (looksLikePdf) return p + 2;
+      }
+    }
+  }
+  return -1;
+}
+
+function tokenizePdfContentStream(bytes: Uint8Array): ContentToken[] {
+  const tokens: ContentToken[] = [];
+  const len = bytes.length;
+  let i = 0;
+
+  while (i < len) {
+    const b = bytes[i];
+    if (isPdfWhitespace(b)) {
+      i++;
+      continue;
+    }
+
+    // Comment %...\n
+    if (b === 0x25) {
+      while (i < len && bytes[i] !== 0x0a && bytes[i] !== 0x0d) i++;
+      continue;
+    }
+
+    // Literal string (...)
+    if (b === 0x28) {
+      const start = i++;
+      let depth = 1;
+      while (i < len && depth > 0) {
+        const ch = bytes[i];
+        if (ch === 0x5c) {
+          i += 2;
+          continue;
+        }
+        if (ch === 0x28) depth++;
+        else if (ch === 0x29) depth--;
+        i++;
+      }
+      tokens.push({ type: 'other', start, end: i, text: '' });
+      continue;
+    }
+
+    // Dict << ... >> or Hex String < ... >
+    if (b === 0x3c) {
+      const start = i;
+      if (i + 1 < len && bytes[i + 1] === 0x3c) {
+        i += 2;
+        let depth = 1;
+        while (i < len && depth > 0) {
+          if (bytes[i] === 0x28) {
+            i++;
+            let sDepth = 1;
+            while (i < len && sDepth > 0) {
+              if (bytes[i] === 0x5c) { i += 2; continue; }
+              if (bytes[i] === 0x28) sDepth++;
+              else if (bytes[i] === 0x29) sDepth--;
+              i++;
+            }
+            continue;
+          }
+          if (bytes[i] === 0x3c && i + 1 < len && bytes[i + 1] === 0x3c) {
+            depth++;
+            i += 2;
+            continue;
+          }
+          if (bytes[i] === 0x3e && i + 1 < len && bytes[i + 1] === 0x3e) {
+            depth--;
+            i += 2;
+            continue;
+          }
+          i++;
+        }
+        tokens.push({ type: 'other', start, end: i, text: '' });
+      } else {
+        i++;
+        while (i < len && bytes[i] !== 0x3e) i++;
+        if (i < len) i++;
+        tokens.push({ type: 'other', start, end: i, text: '' });
+      }
+      continue;
+    }
+
+    // Array [ ... ] -> skip brackets so items inside still tokenize cleanly, or consume as delimiter
+    if (b === 0x5b || b === 0x5d || b === 0x7b || b === 0x7d || b === 0x29 || b === 0x3e) {
+      tokens.push({ type: 'other', start: i, end: i + 1, text: String.fromCharCode(b) });
+      i++;
+      continue;
+    }
+
+    // Name /Foo
+    if (b === 0x2f) {
+      const start = i++;
+      while (i < len && !isPdfWhitespace(bytes[i]) && !isPdfDelimiter(bytes[i])) i++;
+      const text = bytesSliceToLatin1(bytes, start, i);
+      tokens.push({ type: 'name', start, end: i, text });
+      continue;
+    }
+
+    // Number or Keyword/Operator
+    const start = i;
+    while (i < len && !isPdfWhitespace(bytes[i]) && !isPdfDelimiter(bytes[i])) i++;
+    const text = bytesSliceToLatin1(bytes, start, i);
+
+    if (text === 'BI') {
+      // Scan ahead until ID operator (outside strings/names)
+      let scan = i;
+      let eiEnd = -1;
+      while (scan < len) {
+        while (scan < len && isPdfWhitespace(bytes[scan])) scan++;
+        if (scan >= len) break;
+        const sb = bytes[scan];
+        if (sb === 0x28) {
+          scan++;
+          let d = 1;
+          while (scan < len && d > 0) {
+            if (bytes[scan] === 0x5c) { scan += 2; continue; }
+            if (bytes[scan] === 0x28) d++;
+            else if (bytes[scan] === 0x29) d--;
+            scan++;
+          }
+          continue;
+        }
+        if (sb === 0x2f) {
+          scan++;
+          while (scan < len && !isPdfWhitespace(bytes[scan]) && !isPdfDelimiter(bytes[scan])) scan++;
+          continue;
+        }
+        if (sb === 0x5b || sb === 0x3c) {
+          scan++;
+          continue;
+        }
+        const kStart = scan;
+        while (scan < len && !isPdfWhitespace(bytes[scan]) && !isPdfDelimiter(bytes[scan])) scan++;
+        const kWord = bytesSliceToLatin1(bytes, kStart, scan);
+        if (kWord === 'ID') {
+          eiEnd = findInlineImageEnd(bytes, scan);
+          break;
+        }
+      }
+      if (eiEnd !== -1) {
+        tokens.push({ type: 'inline-image', start, end: eiEnd, text: 'BI' });
+        i = eiEnd;
+        continue;
+      }
+    }
+
+    const numVal = Number(text);
+    if (
+      text.length > 0 &&
+      !Number.isNaN(numVal) &&
+      /^[-+]?(\d+(\.\d*)?|\.\d+)$/.test(text)
+    ) {
+      tokens.push({ type: 'number', start, end: i, text, numVal });
+    } else {
+      tokens.push({ type: 'op', start, end: i, text });
+    }
+  }
+
+  return tokens;
+}
+
+function computeUnitSquarePdfBounds(ctm: number[]): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  const p00 = applyAffinePoint(ctm, 0, 0);
+  const p10 = applyAffinePoint(ctm, 1, 0);
+  const p01 = applyAffinePoint(ctm, 0, 1);
+  const p11 = applyAffinePoint(ctm, 1, 1);
+  const minX = Math.min(p00.x, p10.x, p01.x, p11.x);
+  const maxX = Math.max(p00.x, p10.x, p01.x, p11.x);
+  const minY = Math.min(p00.y, p10.y, p01.y, p11.y);
+  const maxY = Math.max(p00.y, p10.y, p01.y, p11.y);
+  return {
+    x: minX,
+    y: minY,
+    width: maxX - minX,
+    height: maxY - minY,
+  };
+}
+
+function findMatchingImageMask(
+  bounds: { x: number; y: number; width: number; height: number },
+  masks: OriginalImageMask[]
+): OriginalImageMask | null {
+  let best: OriginalImageMask | null = null;
+  let bestErr = Infinity;
+  for (const m of masks) {
+    const tolX = Math.max(2.5, Math.min(6, m.pdfWidth * 0.04));
+    const tolY = Math.max(2.5, Math.min(6, m.pdfHeight * 0.04));
+    const dx = Math.abs(bounds.x - m.pdfX);
+    const dy = Math.abs(bounds.y - m.pdfY);
+    const dw = Math.abs(bounds.width - m.pdfWidth);
+    const dh = Math.abs(bounds.height - m.pdfHeight);
+    if (dx <= tolX && dy <= tolY && dw <= tolX * 1.5 && dh <= tolY * 1.5) {
+      const err = dx + dy + dw + dh;
+      if (err < bestErr) {
+        bestErr = err;
+        best = m;
+      }
+    }
+  }
+  return best;
+}
+
+function applyByteEdits(
+  bytes: Uint8Array,
+  edits: Array<{ start: number; end: number; replacement: Uint8Array }>
+): Uint8Array {
+  if (edits.length === 0) return bytes;
+  const sorted = [...edits].sort((a, b) => a.start - b.start);
+  let totalDelta = 0;
+  for (const e of sorted) {
+    totalDelta += e.replacement.length - (e.end - e.start);
+  }
+  const out = new Uint8Array(bytes.length + totalDelta);
+  let srcPos = 0;
+  let dstPos = 0;
+  for (const e of sorted) {
+    if (e.start < srcPos) continue;
+    const copyLen = e.start - srcPos;
+    if (copyLen > 0) {
+      out.set(bytes.subarray(srcPos, e.start), dstPos);
+      dstPos += copyLen;
+    }
+    if (e.replacement.length > 0) {
+      out.set(e.replacement, dstPos);
+      dstPos += e.replacement.length;
+    }
+    srcPos = e.end;
+  }
+  if (srcPos < bytes.length) {
+    out.set(bytes.subarray(srcPos), dstPos);
+  }
+  return out;
+}
+
+function decodePdfNameKey(rawName: string): string {
+  const clean = rawName.startsWith('/') ? rawName.slice(1) : rawName;
+  return clean.replace(/#([0-9A-Fa-f]{2})/g, (_, hex) =>
+    String.fromCharCode(parseInt(hex, 16))
+  );
+}
+
+let stripFormCounter = 1;
+
+function stripImagesFromStreamBytes(params: {
+  context: any;
+  bytes: Uint8Array;
+  resources: PDFDict | undefined;
+  initialCtm: number[];
+  masks: OriginalImageMask[];
+  strippedIds: Set<string>;
+  depth: number;
+}): {
+  modified: boolean;
+  bytes: Uint8Array;
+  addedXObjects: Array<{ key: string; ref: PDFRef }>;
+} {
+  const { context, bytes, resources, initialCtm, masks, strippedIds, depth } = params;
+  const tokens = tokenizePdfContentStream(bytes);
+  const edits: Array<{ start: number; end: number; replacement: Uint8Array }> = [];
+  const addedXObjects: Array<{ key: string; ref: PDFRef }> = [];
+
+  let ctm = [...initialCtm];
+  const ctmStack: number[][] = [];
+  let operandStack: ContentToken[] = [];
+
+  const xobjectDict = resources
+    ? context.lookupMaybe(resources.get(PDFName.of('XObject')), PDFDict)
+    : undefined;
+
+  for (let idx = 0; idx < tokens.length; idx++) {
+    const tok = tokens[idx];
+
+    if (tok.type === 'inline-image') {
+      const bounds = computeUnitSquarePdfBounds(ctm);
+      const match = findMatchingImageMask(bounds, masks);
+      if (match) {
+        edits.push({ start: tok.start, end: tok.end, replacement: new Uint8Array([0x20]) });
+        strippedIds.add(match.id);
+      }
+      operandStack = [];
+      continue;
+    }
+
+    if (tok.type !== 'op') {
+      operandStack.push(tok);
+      continue;
+    }
+
+    const op = tok.text;
+
+    if (op === 'q') {
+      ctmStack.push([...ctm]);
+      operandStack = [];
+      continue;
+    }
+    if (op === 'Q') {
+      const prev = ctmStack.pop();
+      if (prev) ctm = prev;
+      operandStack = [];
+      continue;
+    }
+    if (op === 'cm' && operandStack.length >= 6) {
+      const nTokens = operandStack.slice(-6);
+      if (nTokens.every((t) => t.type === 'number' && typeof t.numVal === 'number')) {
+        ctm = mulAffineMatrix(
+          ctm,
+          nTokens.map((t) => t.numVal as number)
+        );
+      }
+      operandStack = [];
+      continue;
+    }
+
+    if (op === 'Do' && operandStack.length >= 1 && xobjectDict) {
+      const nameTok = operandStack[operandStack.length - 1];
+      if (nameTok.type === 'name') {
+        const keyStr = decodePdfNameKey(nameTok.text);
+        const xobjRefOrObj = xobjectDict.get(PDFName.of(keyStr));
+        const xobj = context.lookup(xobjRefOrObj);
+
+        if (xobj instanceof PDFStream) {
+          const subtype = context.lookupMaybe(xobj.dict.get(PDFName.of('Subtype')), PDFName);
+          const subtypeStr = subtype?.asString?.() || '';
+
+          if (subtypeStr === '/Image') {
+            const bounds = computeUnitSquarePdfBounds(ctm);
+            const match = findMatchingImageMask(bounds, masks);
+            if (match) {
+              edits.push({
+                start: nameTok.start,
+                end: tok.end,
+                replacement: new Uint8Array([0x20]),
+              });
+              strippedIds.add(match.id);
+            }
+          } else if (subtypeStr === '/Form' && depth < 6) {
+            const formBytes = decodePdfStreamBytes(xobj);
+            if (formBytes) {
+              let formMatrix = [1, 0, 0, 1, 0, 0];
+              const matArr = context.lookupMaybe(xobj.dict.get(PDFName.of('Matrix')), PDFArray);
+              if (matArr && matArr.size() >= 6) {
+                const nums: number[] = [];
+                for (let m = 0; m < 6; m++) {
+                  const numObj = context.lookupMaybe(matArr.get(m), PDFNumber);
+                  nums.push(numObj ? numObj.asNumber() : m === 0 || m === 3 ? 1 : 0);
+                }
+                formMatrix = nums;
+              }
+              const formRes =
+                context.lookupMaybe(xobj.dict.get(PDFName.of('Resources')), PDFDict) || resources;
+              const nested = stripImagesFromStreamBytes({
+                context,
+                bytes: formBytes,
+                resources: formRes,
+                initialCtm: mulAffineMatrix(ctm, formMatrix),
+                masks,
+                strippedIds,
+                depth: depth + 1,
+              });
+
+              if (nested.modified) {
+                // Clone Form XObject so any unmasked instances elsewhere stay untouched
+                const clonedDict = xobj.dict.clone(context);
+                clonedDict.delete(PDFName.of('Filter'));
+                clonedDict.delete(PDFName.of('DecodeParms'));
+                clonedDict.delete(PDFName.of('Length'));
+                if (nested.addedXObjects.length > 0) {
+                  let targetRes = context.lookupMaybe(clonedDict.get(PDFName.of('Resources')), PDFDict);
+                  if (!targetRes) {
+                    targetRes = formRes ? formRes.clone(context) : context.obj({});
+                    clonedDict.set(PDFName.of('Resources'), targetRes);
+                  } else {
+                    targetRes = targetRes.clone(context);
+                    clonedDict.set(PDFName.of('Resources'), targetRes);
+                  }
+                  let targetXObj = context.lookupMaybe(targetRes.get(PDFName.of('XObject')), PDFDict);
+                  targetXObj = targetXObj ? targetXObj.clone(context) : context.obj({});
+                  targetRes.set(PDFName.of('XObject'), targetXObj);
+                  nested.addedXObjects.forEach((ax) => {
+                    targetXObj.set(PDFName.of(ax.key), ax.ref);
+                  });
+                }
+                const dictEntries: Record<string, any> = {};
+                clonedDict.entries().forEach(([k, v]) => {
+                  dictEntries[k.decodeText()] = v;
+                });
+                const newFormStream = context.flateStream(nested.bytes, dictEntries);
+                const newFormRef = context.register(newFormStream);
+                const newKey = `__TlznImgForm_${stripFormCounter++}`;
+                addedXObjects.push({ key: newKey, ref: newFormRef });
+                edits.push({
+                  start: nameTok.start,
+                  end: nameTok.end,
+                  replacement: latin1ToBytes(`/${newKey}`),
+                });
+              }
+            }
+          }
+        }
+      }
+      operandStack = [];
+      continue;
+    }
+
+    // Any other operator consumes the pending operand stack
+    operandStack = [];
+  }
+
+  if (edits.length === 0) {
+    return { modified: false, bytes, addedXObjects };
+  }
+
+  return {
+    modified: true,
+    bytes: applyByteEdits(bytes, edits),
+    addedXObjects,
+  };
+}
+
+/**
+ * Remove masked original PDF image paint calls directly from a page's PDF content stream
+ * (including nested Form XObjects and inline images) so underlying backgrounds, gradients,
+ * borders, watermarks, and vector graphics stay 100% intact with zero white box left behind.
+ */
+export function stripMaskedImagesFromPdfPage(
+  pdfDoc: PDFDocument,
+  pdfPage: any,
+  masks: OriginalImageMask[]
+): Set<string> {
+  const strippedIds = new Set<string>();
+  if (!masks || masks.length === 0) return strippedIds;
+
+  try {
+    const context = pdfDoc.context;
+    const rawContents = pdfPage.node.Contents();
+    if (!rawContents) return strippedIds;
+
+    const streamBytes = decodeContentsArrayOrStream(context, rawContents);
+    if (!streamBytes || streamBytes.length === 0) return strippedIds;
+
+    const pageResObj = pdfPage.node.getInheritableAttribute(PDFName.of('Resources'));
+    const resources = context.lookupMaybe(pageResObj, PDFDict);
+
+    const res = stripImagesFromStreamBytes({
+      context,
+      bytes: streamBytes,
+      resources,
+      initialCtm: [1, 0, 0, 1, 0, 0],
+      masks,
+      strippedIds,
+      depth: 0,
+    });
+
+    if (res.modified) {
+      if (res.addedXObjects.length > 0) {
+        let pageRes = context.lookupMaybe(pdfPage.node.get(PDFName.of('Resources')), PDFDict);
+        if (!pageRes) {
+          pageRes = resources ? resources.clone(context) : context.obj({});
+          pdfPage.node.set(PDFName.of('Resources'), pageRes);
+        }
+        let xobjDict = context.lookupMaybe(pageRes.get(PDFName.of('XObject')), PDFDict);
+        if (!xobjDict) {
+          xobjDict = context.obj({});
+          pageRes.set(PDFName.of('XObject'), xobjDict);
+        }
+        res.addedXObjects.forEach((ax) => {
+          xobjDict.set(PDFName.of(ax.key), ax.ref);
+        });
+      }
+
+      const newStream = context.flateStream(res.bytes);
+      const newStreamRef = context.register(newStream);
+      pdfPage.node.set(PDFName.of('Contents'), newStreamRef);
+    }
+  } catch (err) {
+    console.warn('Could not strip original PDF image stream cleanly:', err);
+  }
+
+  return strippedIds;
+}
+
+/**
+ * Produce a clean single-page PDF byte buffer with masked original images removed
+ * so the live viewer canvas reveals the genuine page background underneath.
+ */
+export async function buildCleanPdfPageBytesWithoutMaskedImages(
+  sourcePdfBytes: ArrayBuffer | Uint8Array,
+  pageIndex: number,
+  masks: OriginalImageMask[]
+): Promise<{ pdfBytes: Uint8Array; strippedIds: Set<string> }> {
+  const srcDoc = await PDFDocument.load(sourcePdfBytes, { ignoreEncryption: true });
+  const cleanDoc = await PDFDocument.create();
+  const [copiedPage] = await cleanDoc.copyPages(srcDoc, [pageIndex]);
+  const addedPage = cleanDoc.addPage(copiedPage);
+  const strippedIds = stripMaskedImagesFromPdfPage(cleanDoc, addedPage, masks);
+  const pdfBytes = await cleanDoc.save();
+  return { pdfBytes, strippedIds };
+}
+
+/**
+ * Remove outer white/near-white background pixels cleanly via edge flood-fill with smooth alpha feathering,
+ * preserving interior white highlights inside photos/logos.
+ */
+export function removeWhiteBackgroundFromDataUrl(dataUrl: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const w = img.naturalWidth || 200;
+      const h = img.naturalHeight || 200;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Canvas context unavailable'));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      const total = w * h;
+      const visited = new Uint8Array(total);
+      const queue = new Int32Array(total);
+      let head = 0;
+      let tail = 0;
+
+      const isBgCandidate = (idx: number) => {
+        const p = idx * 4;
+        const a = d[p + 3];
+        if (a < 15) return true;
+        const r = d[p];
+        const g = d[p + 1];
+        const b = d[p + 2];
+        const minC = Math.min(r, g, b);
+        const maxC = Math.max(r, g, b);
+        return minC >= 218 && maxC - minC <= 28;
+      };
+
+      const enqueue = (idx: number) => {
+        if (visited[idx]) return;
+        if (!isBgCandidate(idx)) return;
+        visited[idx] = 1;
+        queue[tail++] = idx;
+      };
+
+      for (let x = 0; x < w; x++) {
+        enqueue(x);
+        enqueue((h - 1) * w + x);
+      }
+      for (let y = 0; y < h; y++) {
+        enqueue(y * w);
+        enqueue(y * w + (w - 1));
+      }
+
+      while (head < tail) {
+        const idx = queue[head++];
+        const x = idx % w;
+        const y = (idx - x) / w;
+        if (x > 0) enqueue(idx - 1);
+        if (x + 1 < w) enqueue(idx + 1);
+        if (y > 0) enqueue(idx - w);
+        if (y + 1 < h) enqueue(idx + w);
+      }
+
+      for (let idx = 0; idx < total; idx++) {
+        if (!visited[idx]) continue;
+        const p = idx * 4;
+        const minC = Math.min(d[p], d[p + 1], d[p + 2]);
+        if (minC >= 242 || d[p + 3] < 15) {
+          d[p + 3] = 0;
+        } else {
+          // Smooth anti-aliased edge feathering between 218..242
+          const t = Math.max(0, Math.min(1, (242 - minC) / 24));
+          d[p + 3] = Math.round(d[p + 3] * t * 0.65);
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => reject(new Error('Failed to decode image'));
+    img.src = dataUrl;
+  });
+}
+
 
 

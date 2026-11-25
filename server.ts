@@ -186,8 +186,8 @@ async function startServer() {
     return newestPath;
   };
 
-  const sendBloggerHtmlDownload = (res: Response, asAttachment: boolean) => {
-    const target = pickNewestFile([
+  const findBloggerHtmlTarget = () =>
+    pickNewestFile([
       path.join(__dirname, 'dist', 'toolazon-blogger.html'),
       path.join(__dirname, 'public', 'toolazon-blogger.html'),
       path.join(__dirname, 'toolazon-blogger.html'),
@@ -195,18 +195,117 @@ async function startServer() {
       path.join(__dirname, 'public', 'toolazon-standalone.html'),
       path.join(__dirname, 'toolazon-standalone.html'),
     ]);
+
+  const sendBloggerHtmlDownload = (res: Response, asAttachment: boolean) => {
+    const target = findBloggerHtmlTarget();
     if (!target) {
       res.status(404).json({ error: 'Blogger HTML file not found. Run build first.' });
       return;
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Content-Type', asAttachment ? 'application/octet-stream' : 'text/html; charset=utf-8');
     if (asAttachment) {
-      res.download(target, 'toolazon-blogger.html');
-    } else {
-      res.sendFile(target);
+      res.setHeader('Content-Disposition', 'attachment; filename="toolazon-blogger.html"');
     }
+    res.sendFile(target);
   };
+
+  app.get('/blogger-download', (_req: Request, res: Response) => {
+    const target = findBloggerHtmlTarget();
+    if (!target) {
+      res.status(404).send('Blogger HTML file not found. Please run build first.');
+      return;
+    }
+    const stat = fs.statSync(target);
+    const sizeKb = (stat.size / 1024).toFixed(1);
+    const updatedAt = stat.mtime.toUTCString();
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Toolazon Blogger HTML Export</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .card { max-width: 500px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { font-size: 14px; color: #cbd5e1; line-height: 1.5; margin: 0 0 18px; }
+    .meta { font-size: 12px; color: #94a3b8; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px; margin-bottom: 18px; }
+    .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+    button { cursor: pointer; border: 0; border-radius: 10px; padding: 12px 18px; font-size: 14px; font-weight: 600; transition: opacity .15s; }
+    button:hover { opacity: .92; }
+    .primary { background: #7c3aed; color: #fff; flex: 1; }
+    .secondary { background: #334155; color: #f8fafc; }
+    #status { margin-top: 14px; font-size: 13px; color: #34d399; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Toolazon Blogger Standalone HTML</h1>
+    <p>Your standalone <code>toolazon-blogger.html</code> bundle is ready.</p>
+    <div class="meta">
+      <div><strong>File:</strong> toolazon-blogger.html</div>
+      <div><strong>Size:</strong> ${sizeKb} KB</div>
+      <div><strong>Built:</strong> ${escapeHtml(updatedAt)}</div>
+    </div>
+    <div class="btns">
+      <button class="primary" id="dlBtn">Download toolazon-blogger.html</button>
+      <button class="secondary" id="copyBtn">Copy HTML</button>
+    </div>
+    <div id="status">Starting download...</div>
+  </div>
+  <script>
+    const statusEl = document.getElementById('status');
+    let cachedText = null;
+    async function fetchHtml() {
+      if (cachedText) return cachedText;
+      const res = await fetch('/api/download-blogger-html', { credentials: 'include', cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      cachedText = await res.text();
+      return cachedText;
+    }
+    async function triggerDownload() {
+      try {
+        statusEl.style.color = '#94a3b8';
+        statusEl.textContent = 'Preparing toolazon-blogger.html...';
+        const text = await fetchHtml();
+        const blob = new Blob([text], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'toolazon-blogger.html';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        statusEl.style.color = '#34d399';
+        statusEl.textContent = 'Downloaded toolazon-blogger.html!';
+      } catch (err) {
+        statusEl.style.color = '#f87171';
+        statusEl.textContent = 'Download failed: ' + (err && err.message ? err.message : err);
+      }
+    }
+    document.getElementById('dlBtn').addEventListener('click', triggerDownload);
+    document.getElementById('copyBtn').addEventListener('click', async () => {
+      try {
+        statusEl.style.color = '#94a3b8';
+        statusEl.textContent = 'Copying HTML...';
+        const text = await fetchHtml();
+        await navigator.clipboard.writeText(text);
+        statusEl.style.color = '#34d399';
+        statusEl.textContent = 'Copied full HTML to clipboard!';
+      } catch (err) {
+        statusEl.style.color = '#f87171';
+        statusEl.textContent = 'Copy failed: ' + (err && err.message ? err.message : err);
+      }
+    });
+    triggerDownload();
+  </script>
+</body>
+</html>`);
+  });
 
   app.get('/api/download-blogger-html', (_req: Request, res: Response) => {
     sendBloggerHtmlDownload(res, true);
