@@ -1,121 +1,253 @@
 import React from 'react';
-import { ArrowLeft, ShieldCheck, Lock } from 'lucide-react';
+import { ExternalLink, Lock } from 'lucide-react';
+import InfoPageShell, { InfoPageSection } from './InfoPageShell';
+import { View } from '../types';
 
 interface PrivacyPolicyProps {
-  onNavigate: (view: any) => void;
+  onNavigate: (view: View) => void;
 }
+
+const SECTIONS: InfoPageSection[] = [
+  { id: 'overview', label: '1. Overview & Commitment' },
+  { id: 'document-privacy', label: '2. Client-Side File Privacy' },
+  { id: 'information-collected', label: '3. Information We Collect' },
+  { id: 'google-adsense', label: '4. Google AdSense & Ad Cookies' },
+  { id: 'third-party-services', label: '5. Analytics & Infrastructure' },
+  { id: 'regional-rights', label: '6. GDPR & CCPA Privacy Rights' },
+  { id: 'children-updates', label: '7. Children, Retention & Contact' },
+];
 
 const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onNavigate }) => {
   return (
-    <div className="min-h-screen bg-transparent font-sans transition-colors">
-      {/* Header */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm border-b border-gray-200/80 dark:border-slate-800 py-6 px-4 md:px-8">
-        <div className="max-w-4xl mx-auto flex items-center gap-4">
-          <button 
-            onClick={() => onNavigate('home')}
-            className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-full text-gray-600 dark:text-gray-300 transition-colors"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <h1 className="text-2xl font-bold text-gray-800 dark:text-white flex items-center gap-2">
-            <ShieldCheck className="w-6 h-6 text-brand-500" />
-            Privacy Policy
-          </h1>
-        </div>
-      </div>
+    <InfoPageShell
+      currentView="privacy"
+      onNavigate={onNavigate}
+      category="Privacy & Compliance"
+      title="Privacy Policy"
+      subtitle="Clear disclosures on how Toolazon processes PDFs locally in your browser, handles optional preferences, and complies with Google AdSense advertising policies."
+      metaItems={['Last Updated: November 26, 2026', 'GDPR & CCPA Aligned']}
+      sections={SECTIONS}
+    >
+      <div className="divide-y divide-slate-200/80 dark:divide-slate-800/80 text-[15.5px] leading-[1.7] text-slate-600 dark:text-slate-300">
+        {/* 1. Overview */}
+        <section id="overview" className="pb-8 scroll-mt-24 max-w-[70ch]">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-3">
+            1. Overview &amp; Commitment
+          </h2>
+          <p>
+            At Toolazon, protecting your privacy is foundational to how we design every PDF tool. This Privacy Policy explains what data is (and is not) processed when you visit Toolazon, how third-party advertising partners such as Google AdSense use cookies, and how you can manage your privacy preferences.
+          </p>
+        </section>
 
-      {/* Content */}
-      <div className="max-w-4xl mx-auto px-4 py-12">
-        <div className="bg-white/95 dark:bg-slate-900/90 rounded-xl shadow-sm border border-gray-200/75 dark:border-slate-800 p-8 md:p-12">
-          <div className="prose prose-blue max-w-none text-gray-600 dark:text-gray-300 [&_h2]:text-gray-800 dark:[&_h2]:text-white [&_strong]:text-gray-800 dark:[&_strong]:text-white">
-            <p className="text-sm text-gray-400 dark:text-gray-500 mb-8">Last updated: December 04, 2025</p>
+        {/* 2. Client-Side Document Privacy */}
+        <section id="document-privacy" className="py-8 scroll-mt-24 max-w-[70ch]">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-3">
+            2. Client-Side PDF Processing &amp; File Security
+          </h2>
+          <p className="mb-4">
+            Toolazon is built to run PDF operations locally inside your web browser:
+          </p>
+          <ul className="list-disc pl-5 space-y-2 mb-5">
+            <li>
+              <strong className="text-slate-900 dark:text-white">No Document Uploads:</strong> When you merge, split, compress, edit, redact, protect, or convert PDF files, the file bytes are processed inside your browser memory on your device—not uploaded to or stored on remote Toolazon file servers.
+            </li>
+            <li>
+              <strong className="text-slate-900 dark:text-white">Encrypted Delivery:</strong> The Toolazon web application is delivered over HTTPS (TLS encryption) to safeguard application assets in transit.
+            </li>
+            <li>
+              <strong className="text-slate-900 dark:text-white">Complete Ownership:</strong> We never inspect, index, sell, or claim ownership over your documents. You retain full copyright and ownership of every file you process.
+            </li>
+          </ul>
 
-            <section className="mb-8">
-              <h2 className="text-xl font-bold text-gray-800 mb-4">1. Introduction</h2>
-              <p className="mb-4">
-                At Toolazon, we prioritize the privacy and security of your data. This Privacy Policy outlines how we collect, use, and protect your information when you use our online PDF tools. By using our Service, you agree to the collection and use of information in accordance with this policy.
-              </p>
-            </section>
-
-            <section className="mb-8">
-              <h2 className="text-xl font-bold text-gray-800 mb-4">2. Files and Data Security</h2>
-              <p className="mb-4">
-                The core functionality of Toolazon involves processing files you upload. We adhere to strict security protocols regarding your files:
-              </p>
-              <ul className="list-disc pl-5 space-y-2 mb-4">
-                <li className="flex items-start">
-                  <span className="font-semibold text-gray-700 dark:text-gray-200 mr-2">Encryption:</span>
-                  Files are transferred over a secure SSL/TLS encrypted connection (HTTPS).
-                </li>
-                <li className="flex items-start">
-                  <span className="font-semibold text-gray-700 dark:text-gray-200 mr-2">Processing:</span>
-                  Files are processed automatically by our servers. No humans access or view your file content.
-                </li>
-                <li className="flex items-start">
-                  <span className="font-semibold text-gray-700 dark:text-gray-200 mr-2">Retention:</span>
-                  Uploaded files and processed output files are automatically deleted from our servers permanently after a short period (typically 2 hours) to ensure your privacy.
-                </li>
-              </ul>
-              <div className="bg-brand-50 dark:bg-brand-950 border border-brand-100 dark:border-brand-800 rounded-lg p-4 flex items-start gap-3 mt-4">
-                <Lock className="w-5 h-5 text-brand-500 dark:text-brand-400 flex-shrink-0 mt-0.5" />
-                <p className="text-sm text-brand-700 dark:text-brand-300 m-0">
-                  We do not ownership of your content. You retain full copyright and ownership of the files you process through our service.
-                </p>
-              </div>
-            </section>
-
-            <section className="mb-8">
-              <h2 className="text-xl font-bold text-gray-800 mb-4">3. Information We Collect</h2>
-              <p className="mb-4">
-                We collect minimal information necessary to provide and improve our Service:
-              </p>
-              <ul className="list-disc pl-5 space-y-2 mb-4">
-                <li><strong>Usage Data:</strong> We may collect anonymous data about how the Service is accessed and used (e.g., page views, tool usage counts, browser type) to help us improve performance and user experience.</li>
-                <li><strong>Cookies:</strong> We use cookies to store preferences (such as your chosen language or theme color) and to analyze traffic. You can instruct your browser to refuse all cookies.</li>
-              </ul>
-            </section>
-
-            <section className="mb-8">
-              <h2 className="text-xl font-bold text-gray-800 mb-4">4. Third-Party Services</h2>
-              <p className="mb-4">
-                We may use third-party service providers to facilitate our Service, such as:
-              </p>
-              <ul className="list-disc pl-5 space-y-2 mb-4">
-                <li><strong>Cloud Infrastructure:</strong> To host our servers and process files reliably.</li>
-                <li><strong>Analytics:</strong> To monitor and analyze the use of our Service (e.g., Google Analytics).</li>
-              </ul>
-              <p>
-                These third parties have access to your Personal Data only to perform these tasks on our behalf and are obligated not to disclose or use it for any other purpose.
-              </p>
-            </section>
-
-            <section className="mb-8">
-              <h2 className="text-xl font-bold text-gray-800 mb-4">5. Data Protection Rights (GDPR)</h2>
-              <p className="mb-4">
-                If you are a resident of the European Economic Area (EEA), you have certain data protection rights. Toolazon aims to take reasonable steps to allow you to correct, amend, delete, or limit the use of your Personal Data.
-              </p>
-              <p className="mb-4">
-                Since we do not store user accounts or personal files permanently, most "Right to be Forgotten" requests are handled automatically by our system's auto-deletion policy.
-              </p>
-            </section>
-
-            <section className="mb-8">
-              <h2 className="text-xl font-bold text-gray-800 mb-4">6. Changes to This Policy</h2>
-              <p className="mb-4">
-                We may update our Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page. You are advised to review this Privacy Policy periodically for any changes.
-              </p>
-            </section>
-
-            <section>
-              <h2 className="text-xl font-bold text-gray-800 mb-4">7. Contact Us</h2>
-              <p className="mb-4">
-                If you have any questions about this Privacy Policy, please contact us via the support channels provided on our website.
-              </p>
-            </section>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-4 flex items-start gap-3">
+            <Lock className="w-5 h-5 text-brand-600 dark:text-brand-400 shrink-0 mt-0.5" />
+            <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300 m-0">
+              Your document content stays on your device. Closing or reloading the browser tab clears temporary in-memory file data automatically.
+            </p>
           </div>
-        </div>
+        </section>
+
+        {/* 3. Information We Collect */}
+        <section id="information-collected" className="py-8 scroll-mt-24 max-w-[70ch]">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-3">
+            3. Information We Collect
+          </h2>
+          <p className="mb-3">
+            While we do not upload your PDF files, we process limited technical and preference information needed to operate the site reliably:
+          </p>
+          <ul className="list-disc pl-5 space-y-2">
+            <li>
+              <strong className="text-slate-900 dark:text-white">Browser Preferences:</strong> Interface settings such as light/dark theme, accent color, selected language, and recently used tools are stored locally in your browser via <code className="text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">localStorage</code> or <code className="text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">sessionStorage</code>.
+            </li>
+            <li>
+              <strong className="text-slate-900 dark:text-white">Optional Account &amp; Ratings Data:</strong> If you optionally sign in or submit a tool rating, only your account identifier, display name/email, and pinned favorite tool list or aggregate rating count are stored via Firebase Authentication and Cloud Firestore.
+            </li>
+            <li>
+              <strong className="text-slate-900 dark:text-white">Support Communications:</strong> If you email us at <a href="mailto:toolazon@gmail.com" className="text-brand-600 dark:text-brand-400 font-semibold hover:underline">toolazon@gmail.com</a>, we retain your message and email address solely to respond to your request.
+            </li>
+            <li>
+              <strong className="text-slate-900 dark:text-white">Aggregated Usage &amp; Log Data:</strong> Standard web request telemetry (such as browser type, device viewport, referring URL, approximate region, and pages visited) may be logged by hosting and analytics tools to maintain uptime and prevent abuse.
+            </li>
+          </ul>
+        </section>
+
+        {/* 4. Google AdSense & Advertising Cookies */}
+        <section id="google-adsense" className="py-8 scroll-mt-24 max-w-[70ch]">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-3">
+            4. Google AdSense &amp; Third-Party Advertising Cookies
+          </h2>
+          <p className="mb-3">
+            Toolazon uses <strong className="text-slate-900 dark:text-white">Google AdSense</strong> to display advertisements that keep our tools free. Please note the following required disclosures:
+          </p>
+          <ul className="list-disc pl-5 space-y-2.5 mb-5">
+            <li>
+              Third-party vendors, including <strong className="text-slate-900 dark:text-white">Google</strong>, use cookies (and similar identifiers) to serve ads based on a user&apos;s prior visits to Toolazon or other websites on the Internet.
+            </li>
+            <li>
+              Google&apos;s use of advertising cookies enables it and its partners to serve ads to you based on your visit to Toolazon and/or other sites across the web.
+            </li>
+            <li>
+              In regions requiring consent (such as the EEA, UK, and Switzerland), personalized ads are only served if you grant consent; otherwise, Google serves non-personalized ads using contextual signals and technical cookies for frequency capping and fraud prevention.
+            </li>
+          </ul>
+
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              How to Opt Out of Personalized Advertising
+            </h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              You may opt out of personalized advertising or manage third-party vendor cookies at any time using these official tools:
+            </p>
+            <ul className="space-y-2 text-sm">
+              <li>
+                <a
+                  href="https://adssettings.google.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+                >
+                  <span>Google Ads Settings (adssettings.google.com)</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://www.aboutads.info/choices/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+                >
+                  <span>Digital Advertising Alliance Opt-Out (aboutads.info/choices)</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://www.youronlinechoices.eu/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+                >
+                  <span>European Interactive Digital Advertising Alliance (youronlinechoices.eu)</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        {/* 5. Third-Party Services */}
+        <section id="third-party-services" className="py-8 scroll-mt-24 max-w-[70ch]">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-3">
+            5. Analytics, CDN Libraries &amp; Third-Party Providers
+          </h2>
+          <p className="mb-3">
+            Toolazon relies on trusted infrastructure and service providers to deliver reliable performance:
+          </p>
+          <ul className="list-disc pl-5 space-y-2 mb-3">
+            <li>
+              <strong className="text-slate-900 dark:text-white">Google Analytics &amp; AdSense:</strong> Used for aggregated traffic insights and advertising delivery as described above and in our{' '}
+              <button
+                type="button"
+                onClick={() => onNavigate('cookies')}
+                className="font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+              >
+                Cookies Policy
+              </button>
+              . Learn more at{' '}
+              <a
+                href="https://policies.google.com/technologies/partner-sites"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+              >
+                How Google uses data when you use our partners&apos; sites
+              </a>
+              .
+            </li>
+            <li>
+              <strong className="text-slate-900 dark:text-white">Google Cloud / Firebase:</strong> Used to host application services and store optional user favorites or tool ratings.
+            </li>
+          </ul>
+        </section>
+
+        {/* 6. GDPR & CCPA Rights */}
+        <section id="regional-rights" className="py-8 scroll-mt-24 max-w-[70ch]">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-3">
+            6. Regional Privacy Rights (GDPR / EEA / UK &amp; CCPA / CPRA)
+          </h2>
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1.5">
+                European Economic Area (EEA) &amp; UK Residents (GDPR)
+              </h3>
+              <p>
+                Under the General Data Protection Regulation, you have the right to access, rectify, export, restrict, or erase personal data we hold about you, and to withdraw consent for non-essential analytics or personalized advertising cookies at any time.
+              </p>
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1.5">
+                California Residents (CCPA / CPRA)
+              </h3>
+              <p>
+                Toolazon does not sell personal information or uploaded documents for monetary compensation. Where third-party advertising cookies may qualify as &ldquo;sharing&rdquo; for cross-context behavioral advertising, California residents may opt out via Google Ads Settings, browser Global Privacy Control (GPC) signals, or our Cookies Policy controls.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* 7. Children, Retention & Contact */}
+        <section id="children-updates" className="pt-8 scroll-mt-24 max-w-[70ch]">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-3">
+            7. Children&apos;s Privacy, Policy Updates &amp; Contact
+          </h2>
+          <p className="mb-3">
+            Toolazon is a general-audience productivity utility and is not directed at children under the age of 13 (or 16 in the EEA). We do not knowingly collect personal information from children.
+          </p>
+          <p className="mb-3">
+            We may update this Privacy Policy periodically to reflect regulatory guidance or product updates. Revisions become effective when published on this page.
+          </p>
+          <p>
+            To exercise any privacy right or ask questions about this Privacy Policy, email{' '}
+            <a
+              href="mailto:toolazon@gmail.com"
+              className="font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+            >
+              toolazon@gmail.com
+            </a>{' '}
+            or reach us via{' '}
+            <button
+              type="button"
+              onClick={() => onNavigate('contact')}
+              className="font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+            >
+              Contact Us
+            </button>
+            .
+          </p>
+        </section>
       </div>
-    </div>
+    </InfoPageShell>
   );
 };
 

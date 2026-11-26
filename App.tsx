@@ -64,9 +64,12 @@ import { FavoritesProvider } from './contexts/FavoritesContext';
 import { UnsavedChangesProvider, useUnsavedChanges } from './contexts/UnsavedChangesContext';
 import ToolRatingSection from './components/ToolRatingSection';
 import ToolHowToTour from './components/ToolHowToTour';
+import ToolBreadcrumbBar from './components/ToolBreadcrumbBar';
 import ToolazonLoadingScreen from './components/ToolazonLoadingScreen';
+import OwnerBloggerExport from './components/OwnerBloggerExport';
 import { View } from './types';
 import { isToolView } from './utils/toolNavigation';
+import { syncDocumentSeo } from './utils/toolSeo';
 import { AlertTriangle, ArrowUp, RefreshCw } from 'lucide-react';
 
 const RECENT_TOOLS_SESSION_KEY = 'toolazon_recent_tools';
@@ -207,8 +210,9 @@ const resolveInitialView = (): { view: View; isEmbed: boolean } => {
     const hash = window.location.hash.replace('#', '').trim().toLowerCase();
     const params = new URLSearchParams(window.location.search);
     const queryTool = params.get('tool')?.toLowerCase() || '';
+    const pathSlug = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
     const isEmbed = params.get('embed') === '1' || params.get('embed') === 'true';
-    const target = hash || queryTool;
+    const target = hash || queryTool || pathSlug;
     if (target && TOOL_ROUTE_MAPPING[target]) {
       return { view: TOOL_ROUTE_MAPPING[target], isEmbed };
     }
@@ -218,13 +222,33 @@ const resolveInitialView = (): { view: View; isEmbed: boolean } => {
   }
 };
 
+const checkIsOwnerBloggerExport = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const pathname = window.location.pathname.toLowerCase();
+    const hash = window.location.hash.replace('#', '').trim().toLowerCase();
+    const params = new URLSearchParams(window.location.search);
+    return (
+      pathname === '/blogger-export' ||
+      pathname === '/owner-blogger-export' ||
+      hash === 'owner-blogger-export' ||
+      hash === 'blogger-export' ||
+      params.get('owner') === 'blogger-export'
+    );
+  } catch {
+    return false;
+  }
+};
+
 const AppContent: React.FC = () => {
   const { themeColor } = useTheme();
   const { hasUnsavedChanges, clearDirty } = useUnsavedChanges();
+  const [isOwnerBloggerExport, setIsOwnerBloggerExport] = useState<boolean>(checkIsOwnerBloggerExport);
   const initialRoute = resolveInitialView();
   const [isEmbedMode] = useState<boolean>(initialRoute.isEmbed);
   const [currentView, setCurrentView] = useState<View>(initialRoute.view);
   const [pendingView, setPendingView] = useState<View | null>(null);
+  const pendingCategoryScrollRef = React.useRef<string | null>(null);
   const allowHashNavigationRef = React.useRef(false);
   const hasUnsavedRef = React.useRef(hasUnsavedChanges);
   hasUnsavedRef.current = hasUnsavedChanges;
@@ -279,15 +303,28 @@ const AppContent: React.FC = () => {
     } catch {}
   };
 
+  const scrollToHomeAnchor = (anchorId: string) => {
+    window.setTimeout(() => {
+      const targetEl = document.getElementById(anchorId);
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
+  };
+
   const commitNavigation = (view: View) => {
     clearDirty();
     setPendingView(null);
     allowHashNavigationRef.current = true;
+    const categoryAnchor = view === 'home' ? pendingCategoryScrollRef.current : null;
+    pendingCategoryScrollRef.current = null;
     setCurrentView(view);
     recordRecentTool(view);
     try {
       if (view === 'home') {
-        if (window.location.hash) {
+        if (categoryAnchor) {
+          history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${categoryAnchor}`);
+        } else if (window.location.hash) {
           history.replaceState(null, '', window.location.pathname + window.location.search);
         }
       } else {
@@ -297,10 +334,15 @@ const AppContent: React.FC = () => {
     window.setTimeout(() => {
       allowHashNavigationRef.current = false;
     }, 60);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (view === 'home' && categoryAnchor) {
+      scrollToHomeAnchor(categoryAnchor);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleNavigate = (view: View) => {
+    pendingCategoryScrollRef.current = null;
     if (view === currentView) return;
     if (hasUnsavedChanges && isToolView(currentView)) {
       setPendingView(view);
@@ -309,9 +351,28 @@ const AppContent: React.FC = () => {
     commitNavigation(view);
   };
 
+  const handleNavigateToCategory = (categorySlug: string) => {
+    if (currentView === 'home') {
+      scrollToHomeAnchor(categorySlug);
+      return;
+    }
+    pendingCategoryScrollRef.current = categorySlug;
+    if (hasUnsavedChanges && isToolView(currentView)) {
+      setPendingView('home');
+      return;
+    }
+    commitNavigation('home');
+  };
+
   // Sync view with URL hash and parameters (e.g. #html-to-pdf, #jpg-to-pdf, ?tool=create-forms&embed=1)
   useEffect(() => {
     const checkLocationView = () => {
+      if (checkIsOwnerBloggerExport()) {
+        setIsOwnerBloggerExport(true);
+        return;
+      }
+      setIsOwnerBloggerExport(false);
+
       const hash = window.location.hash.replace('#', '').trim().toLowerCase();
       const params = new URLSearchParams(window.location.search);
       const queryTool = params.get('tool')?.toLowerCase();
@@ -347,6 +408,21 @@ const AppContent: React.FC = () => {
         }
         setCurrentView(mappedView);
         recordRecentTool(mappedView);
+      } else if (target === 'all-tools' || target.startsWith('category-')) {
+        if (
+          !allowHashNavigationRef.current &&
+          hasUnsavedRef.current &&
+          isToolView(currentViewRef.current)
+        ) {
+          try {
+            history.replaceState(null, '', `#${currentViewRef.current}`);
+          } catch {}
+          pendingCategoryScrollRef.current = target;
+          setPendingView('home');
+          return;
+        }
+        setCurrentView('home');
+        scrollToHomeAnchor(target);
       }
     };
 
@@ -354,6 +430,10 @@ const AppContent: React.FC = () => {
     window.addEventListener('hashchange', checkLocationView);
     return () => window.removeEventListener('hashchange', checkLocationView);
   }, []);
+
+  useEffect(() => {
+    syncDocumentSeo(currentView);
+  }, [currentView]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -376,11 +456,52 @@ const AppContent: React.FC = () => {
     });
   };
 
+  useEffect(() => {
+    const handleOwnerShortcut = (e: KeyboardEvent) => {
+      if (
+        (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'b') ||
+        (e.altKey && e.shiftKey && e.key.toLowerCase() === 'b')
+      ) {
+        e.preventDefault();
+        setIsOwnerBloggerExport((prev) => !prev);
+      }
+    };
+    const handleOwnerEvent = () => {
+      setIsOwnerBloggerExport(true);
+    };
+    window.addEventListener('keydown', handleOwnerShortcut);
+    window.addEventListener('toolazon:owner-blogger-export', handleOwnerEvent);
+    return () => {
+      window.removeEventListener('keydown', handleOwnerShortcut);
+      window.removeEventListener('toolazon:owner-blogger-export', handleOwnerEvent);
+    };
+  }, []);
+
   // Circular progress calculations for the back to top button
   // Radius = 21, circumference = 2 * PI * 21 = 131.95
   const radius = 21;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (scrollProgress / 100) * circumference;
+
+  if (isOwnerBloggerExport) {
+    return (
+      <OwnerBloggerExport
+        onClose={() => {
+          setIsOwnerBloggerExport(false);
+          try {
+            if (
+              window.location.hash === '#owner-blogger-export' ||
+              window.location.hash === '#blogger-export' ||
+              window.location.pathname.toLowerCase() === '/blogger-export' ||
+              window.location.pathname.toLowerCase() === '/owner-blogger-export'
+            ) {
+              history.replaceState(null, '', '/');
+            }
+          } catch {}
+        }}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-white dark:bg-slate-950 text-gray-900 dark:text-gray-100 flex flex-col relative transition-colors duration-200">
@@ -407,6 +528,13 @@ const AppContent: React.FC = () => {
       {!isEmbedMode && <Navbar onNavigate={handleNavigate} />}
       
       <main className="flex-grow">
+          {!isEmbedMode && isToolView(currentView) && (
+            <ToolBreadcrumbBar
+              currentView={currentView}
+              onNavigate={handleNavigate}
+              onNavigateCategory={handleNavigateToCategory}
+            />
+          )}
           {currentView === 'home' ? (
           <>
               <Hero
@@ -619,7 +747,10 @@ const AppContent: React.FC = () => {
             <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setPendingView(null)}
+                onClick={() => {
+                  pendingCategoryScrollRef.current = null;
+                  setPendingView(null);
+                }}
                 className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
               >
                 Stay on Current Tool

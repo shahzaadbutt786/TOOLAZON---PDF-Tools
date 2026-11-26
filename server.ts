@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response } from 'express';
 import nodemailer from 'nodemailer';
 import { GoogleGenAI } from '@google/genai';
+import { applySeoToHtmlTemplate, resolveViewFromSlug } from './utils/toolSeo.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -186,15 +187,27 @@ async function startServer() {
     return newestPath;
   };
 
-  const findBloggerHtmlTarget = () =>
-    pickNewestFile([
+  const findBloggerHtmlTarget = () => {
+    const preferredDist = [
       path.join(__dirname, 'dist', 'toolazon-blogger.html'),
+      path.join(__dirname, 'dist', 'toolazon-standalone.html'),
+    ];
+    for (const candidate of preferredDist) {
+      try {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          return candidate;
+        }
+      } catch {
+        // Ignore stat error
+      }
+    }
+    return pickNewestFile([
       path.join(__dirname, 'public', 'toolazon-blogger.html'),
       path.join(__dirname, 'toolazon-blogger.html'),
-      path.join(__dirname, 'dist', 'toolazon-standalone.html'),
       path.join(__dirname, 'public', 'toolazon-standalone.html'),
       path.join(__dirname, 'toolazon-standalone.html'),
     ]);
+  };
 
   const sendBloggerHtmlDownload = (res: Response, asAttachment: boolean) => {
     const target = findBloggerHtmlTarget();
@@ -202,12 +215,15 @@ async function startServer() {
       res.status(404).json({ error: 'Blogger HTML file not found. Run build first.' });
       return;
     }
+    const stat = fs.statSync(target);
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Length', String(stat.size));
     res.setHeader('Content-Type', asAttachment ? 'application/octet-stream' : 'text/html; charset=utf-8');
     if (asAttachment) {
       res.setHeader('Content-Disposition', 'attachment; filename="toolazon-blogger.html"');
     }
-    res.sendFile(target);
+    fs.createReadStream(target).pipe(res);
   };
 
   app.get('/blogger-download', (_req: Request, res: Response) => {
@@ -216,9 +232,11 @@ async function startServer() {
       res.status(404).send('Blogger HTML file not found. Please run build first.');
       return;
     }
+    const fileBuffer = fs.readFileSync(target);
     const stat = fs.statSync(target);
     const sizeKb = (stat.size / 1024).toFixed(1);
     const updatedAt = stat.mtime.toUTCString();
+    const base64Payload = fileBuffer.toString('base64');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(`<!doctype html>
@@ -229,79 +247,102 @@ async function startServer() {
   <title>Toolazon Blogger HTML Export</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
-    .card { max-width: 500px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
+    .card { max-width: 520px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
     h1 { font-size: 20px; margin: 0 0 8px; }
     p { font-size: 14px; color: #cbd5e1; line-height: 1.5; margin: 0 0 18px; }
-    .meta { font-size: 12px; color: #94a3b8; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px; margin-bottom: 18px; }
+    .meta { font-size: 12px; color: #94a3b8; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px; margin-bottom: 18px; line-height: 1.6; }
     .btns { display: flex; gap: 10px; flex-wrap: wrap; }
-    button { cursor: pointer; border: 0; border-radius: 10px; padding: 12px 18px; font-size: 14px; font-weight: 600; transition: opacity .15s; }
-    button:hover { opacity: .92; }
-    .primary { background: #7c3aed; color: #fff; flex: 1; }
+    button, a.btn { cursor: pointer; border: 0; border-radius: 10px; padding: 12px 18px; font-size: 14px; font-weight: 600; transition: opacity .15s; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+    button:hover, a.btn:hover { opacity: .92; }
+    .primary { background: #7c3aed; color: #fff; flex: 1; min-width: 200px; }
     .secondary { background: #334155; color: #f8fafc; }
-    #status { margin-top: 14px; font-size: 13px; color: #34d399; min-height: 18px; }
+    #status { margin-top: 14px; font-size: 13px; color: #cbd5e1; min-height: 18px; }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>Toolazon Blogger Standalone HTML</h1>
-    <p>Your standalone <code>toolazon-blogger.html</code> bundle is ready.</p>
+    <p>Your standalone <code>toolazon-blogger.html</code> bundle is embedded and ready for instant download.</p>
     <div class="meta">
       <div><strong>File:</strong> toolazon-blogger.html</div>
       <div><strong>Size:</strong> ${sizeKb} KB</div>
       <div><strong>Built:</strong> ${escapeHtml(updatedAt)}</div>
     </div>
     <div class="btns">
-      <button class="primary" id="dlBtn">Download toolazon-blogger.html</button>
-      <button class="secondary" id="copyBtn">Copy HTML</button>
+      <button type="button" class="primary" id="dlBtn">Download toolazon-blogger.html</button>
+      <button type="button" class="secondary" id="copyBtn">Copy HTML</button>
+      <a class="btn secondary" href="/api/download-blogger-html" download="toolazon-blogger.html">Direct File</a>
     </div>
-    <div id="status">Starting download...</div>
+    <div id="status">Click "Download toolazon-blogger.html" if your browser did not save it automatically.</div>
   </div>
+  <script id="blogger-b64" type="text/plain">${base64Payload}</script>
   <script>
     const statusEl = document.getElementById('status');
-    let cachedText = null;
-    async function fetchHtml() {
-      if (cachedText) return cachedText;
-      const res = await fetch('/api/download-blogger-html', { credentials: 'include', cache: 'no-store' });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      cachedText = await res.text();
-      return cachedText;
+    let cachedBytes = null;
+    function getBytes() {
+      if (cachedBytes) return cachedBytes;
+      const b64 = document.getElementById('blogger-b64').textContent.trim();
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      cachedBytes = bytes;
+      return bytes;
     }
-    async function triggerDownload() {
+    function triggerDownload(isAuto) {
       try {
-        statusEl.style.color = '#94a3b8';
-        statusEl.textContent = 'Preparing toolazon-blogger.html...';
-        const text = await fetchHtml();
-        const blob = new Blob([text], { type: 'text/html;charset=utf-8' });
+        const bytes = getBytes();
+        const blob = new Blob([bytes], { type: 'text/html;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
         a.download = 'toolazon-blogger.html';
+        a.style.display = 'none';
         document.body.appendChild(a);
         a.click();
-        a.remove();
+        setTimeout(() => a.remove(), 1000);
         setTimeout(() => URL.revokeObjectURL(url), 60000);
         statusEl.style.color = '#34d399';
-        statusEl.textContent = 'Downloaded toolazon-blogger.html!';
+        statusEl.textContent = isAuto
+          ? 'Download started! If your browser blocked auto-download, click the button above.'
+          : 'Downloaded toolazon-blogger.html (' + (bytes.length / 1024).toFixed(1) + ' KB)!';
       } catch (err) {
-        statusEl.style.color = '#f87171';
-        statusEl.textContent = 'Download failed: ' + (err && err.message ? err.message : err);
+        statusEl.style.color = '#fbbf24';
+        statusEl.textContent = 'Click "Download toolazon-blogger.html" or "Direct File" above.';
       }
     }
-    document.getElementById('dlBtn').addEventListener('click', triggerDownload);
+    document.getElementById('dlBtn').addEventListener('click', () => triggerDownload(false));
     document.getElementById('copyBtn').addEventListener('click', async () => {
       try {
-        statusEl.style.color = '#94a3b8';
-        statusEl.textContent = 'Copying HTML...';
-        const text = await fetchHtml();
-        await navigator.clipboard.writeText(text);
+        const bytes = getBytes();
+        const text = new TextDecoder('utf-8').decode(bytes);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
         statusEl.style.color = '#34d399';
-        statusEl.textContent = 'Copied full HTML to clipboard!';
+        statusEl.textContent = 'Copied full HTML (' + (bytes.length / 1024).toFixed(1) + ' KB) to clipboard!';
       } catch (err) {
         statusEl.style.color = '#f87171';
         statusEl.textContent = 'Copy failed: ' + (err && err.message ? err.message : err);
       }
     });
-    triggerDownload();
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => triggerDownload(true), 150);
+      });
+    } else {
+      setTimeout(() => triggerDownload(true), 150);
+    }
   </script>
 </body>
 </html>`);
@@ -482,10 +523,32 @@ async function startServer() {
     }
   });
 
+  const resolveRequestView = (req: Request) => {
+    const qTool = typeof req.query?.tool === 'string' ? req.query.tool : null;
+    const fromQuery = resolveViewFromSlug(qTool);
+    if (fromQuery) return fromQuery;
+    const fromPath = resolveViewFromSlug(req.path);
+    return fromPath || 'home';
+  };
+
+  const getRequestOrigin = (req: Request): string => {
+    const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'http';
+    const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host') || `localhost:${PORT}`;
+    return `${proto}://${host}`;
+  };
+
   if (isProduction && fs.existsSync(path.join(__dirname, 'dist'))) {
-    app.use(express.static(path.join(__dirname, 'dist')));
-    app.get('/{*splat}', (_req: Request, res: Response) => {
-      res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+    app.use(express.static(path.join(__dirname, 'dist'), { index: false }));
+    app.get('/{*splat}', (req: Request, res: Response) => {
+      const distIndex = path.join(__dirname, 'dist', 'index.html');
+      try {
+        const html = fs.readFileSync(distIndex, 'utf8');
+        const view = resolveRequestView(req);
+        const enriched = applySeoToHtmlTemplate(html, view, getRequestOrigin(req));
+        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(enriched);
+      } catch {
+        res.sendFile(distIndex);
+      }
     });
   } else {
     const { createServer: createViteServer } = await import('vite');
@@ -493,6 +556,38 @@ async function startServer() {
       server: { middlewareMode: true, hmr: false, ws: false, allowedHosts: true },
       appType: 'spa',
     });
+
+    app.use(async (req, res, next) => {
+      const reqPath = req.path || '/';
+      const accept = String(req.headers.accept || '');
+      const hasFileExt = /\.[a-z0-9]{1,8}$/i.test(reqPath);
+      const isInternalVite =
+        reqPath.startsWith('/@') ||
+        reqPath.startsWith('/api/') ||
+        reqPath.startsWith('/node_modules/') ||
+        reqPath.startsWith('/components/') ||
+        reqPath.startsWith('/contexts/') ||
+        reqPath.startsWith('/utils/') ||
+        reqPath.startsWith('/services/') ||
+        reqPath === '/blogger-download';
+
+      if (req.method === 'GET' && !hasFileExt && !isInternalVite && accept.includes('text/html')) {
+        try {
+          const template = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+          const transformed = await vite.transformIndexHtml(req.originalUrl, template);
+          const view = resolveRequestView(req);
+          const enriched = applySeoToHtmlTemplate(transformed, view, getRequestOrigin(req));
+          res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').end(enriched);
+          return;
+        } catch (err) {
+          vite.ssrFixStacktrace(err as Error);
+          next(err);
+          return;
+        }
+      }
+      next();
+    });
+
     app.use(vite.middlewares);
   }
 
