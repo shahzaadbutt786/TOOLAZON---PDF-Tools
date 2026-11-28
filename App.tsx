@@ -247,6 +247,10 @@ const AppContent: React.FC = () => {
   const initialRoute = resolveInitialView();
   const [isEmbedMode] = useState<boolean>(initialRoute.isEmbed);
   const [currentView, setCurrentView] = useState<View>(initialRoute.view);
+  const [displayedView, setDisplayedView] = useState<View>(initialRoute.view);
+  const [isViewTransitioning, setIsViewTransitioning] = useState<boolean>(false);
+  const hasNavigatedViewRef = React.useRef<boolean>(false);
+  const activeCategoryAnchorRef = React.useRef<string | null>(null);
   const [pendingView, setPendingView] = useState<View | null>(null);
   const pendingCategoryScrollRef = React.useRef<string | null>(null);
   const allowHashNavigationRef = React.useRef(false);
@@ -318,6 +322,7 @@ const AppContent: React.FC = () => {
     allowHashNavigationRef.current = true;
     const categoryAnchor = view === 'home' ? pendingCategoryScrollRef.current : null;
     pendingCategoryScrollRef.current = null;
+    activeCategoryAnchorRef.current = categoryAnchor;
     setCurrentView(view);
     recordRecentTool(view);
     try {
@@ -334,11 +339,6 @@ const AppContent: React.FC = () => {
     window.setTimeout(() => {
       allowHashNavigationRef.current = false;
     }, 60);
-    if (view === 'home' && categoryAnchor) {
-      scrollToHomeAnchor(categoryAnchor);
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
   };
 
   const handleNavigate = (view: View) => {
@@ -436,6 +436,46 @@ const AppContent: React.FC = () => {
   }, [currentView]);
 
   useEffect(() => {
+    if (currentView === displayedView) {
+      setIsViewTransitioning(false);
+      return;
+    }
+    hasNavigatedViewRef.current = true;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced) {
+      setDisplayedView(currentView);
+      setIsViewTransitioning(false);
+      const anchor = activeCategoryAnchorRef.current;
+      activeCategoryAnchorRef.current = null;
+      if (currentView === 'home' && anchor) {
+        scrollToHomeAnchor(anchor);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+      return;
+    }
+
+    setIsViewTransitioning(true);
+    const timer = window.setTimeout(() => {
+      setDisplayedView(currentView);
+      setIsViewTransitioning(false);
+      const anchor = activeCategoryAnchorRef.current;
+      activeCategoryAnchorRef.current = null;
+      if (currentView === 'home' && anchor) {
+        scrollToHomeAnchor(anchor);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }, 115);
+
+    return () => window.clearTimeout(timer);
+  }, [currentView, displayedView]);
+
+  useEffect(() => {
     const handleScroll = () => {
       const scrollY = window.scrollY;
       const docHeight = document.documentElement.scrollHeight - window.innerHeight;
@@ -528,14 +568,24 @@ const AppContent: React.FC = () => {
       {!isEmbedMode && <Navbar onNavigate={handleNavigate} />}
       
       <main className="flex-grow">
-          {!isEmbedMode && isToolView(currentView) && (
+        <div
+          key={displayedView}
+          className={`tool-view-stage ${
+            isViewTransitioning
+              ? 'tool-view-exiting'
+              : hasNavigatedViewRef.current
+                ? 'tool-view-entering'
+                : ''
+          }`}
+        >
+          {!isEmbedMode && isToolView(displayedView) && (
             <ToolBreadcrumbBar
-              currentView={currentView}
+              currentView={displayedView}
               onNavigate={handleNavigate}
               onNavigateCategory={handleNavigateToCategory}
             />
           )}
-          {currentView === 'home' ? (
+          {displayedView === 'home' ? (
           <>
               <Hero
                 onNavigate={handleNavigate}
@@ -545,123 +595,124 @@ const AppContent: React.FC = () => {
               <ToolsGrid onNavigate={handleNavigate} />
               <Guides />
           </>
-          ) : currentView === 'extract-pages' ? (
+          ) : displayedView === 'extract-pages' ? (
           <ExtractPages />
-          ) : currentView === 'compress-pdf' ? (
+          ) : displayedView === 'compress-pdf' ? (
           <CompressPdf />
-          ) : currentView === 'merge-pdf' ? (
+          ) : displayedView === 'merge-pdf' ? (
           <MergePdf />
-          ) : currentView === 'alternate-mix' ? (
+          ) : displayedView === 'alternate-mix' ? (
           <AlternateMixPdf />
-          ) : currentView === 'delete-pages' ? (
+          ) : displayedView === 'delete-pages' ? (
           <DeletePages />
-          ) : currentView === 'crop-pdf' ? (
+          ) : displayedView === 'crop-pdf' ? (
           <CropPdf />
-          ) : currentView === 'pdf-editor' ? (
+          ) : displayedView === 'pdf-editor' ? (
           <PdfEditor />
-          ) : currentView === 'pdf-to-word' ? (
+          ) : displayedView === 'pdf-to-word' ? (
           <PdfToWord />
-          ) : currentView === 'split-pdf' ? (
+          ) : displayedView === 'split-pdf' ? (
           <SplitPdf />
-          ) : currentView === 'edit-metadata' ? (
+          ) : displayedView === 'edit-metadata' ? (
           <EditMetadata />
-          ) : currentView === 'organize-pdf' ? (
+          ) : displayedView === 'organize-pdf' ? (
           <OrganizePdf />
-          ) : currentView === 'header-footer' ? (
+          ) : displayedView === 'header-footer' ? (
           <HeaderFooterPdf />
-          ) : currentView === 'excel-to-pdf' ? (
+          ) : displayedView === 'excel-to-pdf' ? (
           <ExcelToPdf />
-          ) : currentView === 'pdf-to-jpg' ? (
+          ) : displayedView === 'pdf-to-jpg' ? (
           <PdfToJpg />
-          ) : currentView === 'pdf-to-excel' ? (
+          ) : displayedView === 'pdf-to-excel' ? (
           <PdfToExcel />
-          ) : currentView === 'ocr-pdf' ? (
+          ) : displayedView === 'ocr-pdf' ? (
           <OcrPdf />
-          ) : currentView === 'create-forms' ? (
+          ) : displayedView === 'create-forms' ? (
           <CreateForms embedded={isEmbedMode} />
-          ) : currentView === 'unlock-pdf' ? (
+          ) : displayedView === 'unlock-pdf' ? (
           <UnlockPdf />
-          ) : currentView === 'protect-pdf' ? (
+          ) : displayedView === 'protect-pdf' ? (
           <ProtectPdf />
-          ) : currentView === 'watermark-pdf' ? (
+          ) : displayedView === 'watermark-pdf' ? (
           <WatermarkPdf />
-          ) : currentView === 'grayscale-pdf' ? (
+          ) : displayedView === 'grayscale-pdf' ? (
           <GrayscalePdf />
-          ) : currentView === 'flatten-pdf' ? (
+          ) : displayedView === 'flatten-pdf' ? (
           <FlattenPdf />
-          ) : currentView === 'resize-pdf' ? (
+          ) : displayedView === 'resize-pdf' ? (
           <ResizePdf />
-          ) : currentView === 'bates-numbering' ? (
+          ) : displayedView === 'bates-numbering' ? (
           <BatesNumbering />
-          ) : currentView === 'batch-rename' ? (
+          ) : displayedView === 'batch-rename' ? (
           <BatchRenamePdf />
-          ) : currentView === 'generate-qr-code' ? (
+          ) : displayedView === 'generate-qr-code' ? (
           <GenerateQrCode />
-          ) : currentView === 'flip-pdf' ? (
+          ) : displayedView === 'flip-pdf' ? (
           <FlipPdf />
-          ) : currentView === 'deskew-pdf' ? (
+          ) : displayedView === 'deskew-pdf' ? (
           <DeskewPdf />
-          ) : currentView === 'jpg-to-pdf' ? (
+          ) : displayedView === 'jpg-to-pdf' ? (
           <JpgToPdf />
-          ) : currentView === 'html-to-pdf' ? (
+          ) : displayedView === 'html-to-pdf' ? (
           <HtmlToPdf />
-          ) : currentView === 'rotate-pdf' ? (
+          ) : displayedView === 'rotate-pdf' ? (
           <RotatePdf />
-          ) : currentView === 'nup-pdf' ? (
+          ) : displayedView === 'nup-pdf' ? (
           <NUpPdf />
-          ) : currentView === 'extract-images' ? (
+          ) : displayedView === 'extract-images' ? (
           <ExtractImages />
-          ) : currentView === 'compare-pdf' ? (
+          ) : displayedView === 'compare-pdf' ? (
           <ComparePdf />
-          ) : currentView === 'redact-pdf' ? (
+          ) : displayedView === 'redact-pdf' ? (
           <RedactPdf />
-          ) : currentView === 'invert-pdf' ? (
+          ) : displayedView === 'invert-pdf' ? (
           <InvertPdf />
-          ) : currentView === 'insert-pages' ? (
+          ) : displayedView === 'insert-pages' ? (
           <InsertBlankPages />
-          ) : currentView === 'split-half' ? (
+          ) : displayedView === 'split-half' ? (
           <SplitHalfPdf />
-          ) : currentView === 'split-size' ? (
+          ) : displayedView === 'split-size' ? (
           <SplitBySizePdf />
-          ) : currentView === 'split-bookmarks' ? (
+          ) : displayedView === 'split-bookmarks' ? (
           <SplitByBookmarksPdf />
-          ) : currentView === 'pdf-text' ? (
+          ) : displayedView === 'pdf-text' ? (
           <PdfToText />
-          ) : currentView === 'repair-pdf' ? (
+          ) : displayedView === 'repair-pdf' ? (
           <RepairPdf />
-          ) : currentView === 'word-pdf' ? (
+          ) : displayedView === 'word-pdf' ? (
           <WordToPdf />
-          ) : currentView === 'pdf-ppt' ? (
+          ) : displayedView === 'pdf-ppt' ? (
           <PdfToPpt />
-          ) : currentView === 'ppt-pdf' ? (
+          ) : displayedView === 'ppt-pdf' ? (
           <PptToPdf />
-          ) : currentView === 'barcode-generator' ? (
+          ) : displayedView === 'barcode-generator' ? (
           <BarcodeGenerator />
-          ) : currentView === 'markdown-to-pdf' ? (
+          ) : displayedView === 'markdown-to-pdf' ? (
           <MarkdownToPdf />
-          ) : currentView === 'pdf-inspector' ? (
+          ) : displayedView === 'pdf-inspector' ? (
           <PdfInspector />
-          ) : currentView === 'terms' ? (
+          ) : displayedView === 'terms' ? (
           <TermsOfUse onNavigate={handleNavigate} />
-          ) : currentView === 'privacy' ? (
+          ) : displayedView === 'privacy' ? (
           <PrivacyPolicy onNavigate={handleNavigate} />
-          ) : currentView === 'cookies' ? (
+          ) : displayedView === 'cookies' ? (
           <CookiesPolicy onNavigate={handleNavigate} />
-          ) : currentView === 'contact' ? (
+          ) : displayedView === 'contact' ? (
           <ContactUs onNavigate={handleNavigate} />
-          ) : currentView === 'about' ? (
+          ) : displayedView === 'about' ? (
           <About onNavigate={handleNavigate} />
           ) : null}
 
-          {!isEmbedMode && isToolView(currentView) && (
-            <ToolRatingSection key={currentView} toolView={currentView} />
+          {!isEmbedMode && isToolView(displayedView) && (
+            <ToolRatingSection key={displayedView} toolView={displayedView} />
           )}
+        </div>
       </main>
       
       {!isEmbedMode && <Footer onNavigate={handleNavigate} />}
 
-      {!isEmbedMode && isToolView(currentView) && (
-        <ToolHowToTour toolView={currentView} />
+      {!isEmbedMode && isToolView(displayedView) && (
+        <ToolHowToTour toolView={displayedView} />
       )}
 
       {/* Back to Top Button with Circular Progress Ring around the button */}

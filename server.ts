@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response } from 'express';
 import nodemailer from 'nodemailer';
 import { GoogleGenAI } from '@google/genai';
-import { applySeoToHtmlTemplate, resolveViewFromSlug } from './utils/toolSeo.ts';
+import { applySeoToHtmlTemplate, generateXmlSitemap, resolveViewFromSlug } from './utils/toolSeo.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -157,6 +157,37 @@ async function sendViaSmtp(payload: WelcomeEmailPayload): Promise<{
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+
+  const getRequestOrigin = (req: Request): string => {
+    const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'http';
+    const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host') || `localhost:${PORT}`;
+    return `${proto}://${host}`;
+  };
+
+  app.get('/sitemap.xml', (req: Request, res: Response) => {
+    const rawOrigin = typeof req.query?.origin === 'string' ? req.query.origin.trim() : '';
+    const customOrigin = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(rawOrigin) ? rawOrigin : '';
+    const origin = customOrigin || getRequestOrigin(req);
+    const xml = generateXmlSitemap(origin);
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.status(200).send(xml);
+  });
+
+  app.get('/robots.txt', (req: Request, res: Response) => {
+    const origin = getRequestOrigin(req);
+    const robots = [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /api/',
+      'Disallow: /blogger-download',
+      `Sitemap: ${origin}/sitemap.xml`,
+      '',
+    ].join('\n');
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.status(200).send(robots);
+  });
 
   app.get('/api/health', (_req: Request, res: Response) => {
     const smtpConfigured = Boolean((process.env.SMTP_USER || '').trim() && (process.env.SMTP_PASS || '').trim());
@@ -529,12 +560,6 @@ async function startServer() {
     if (fromQuery) return fromQuery;
     const fromPath = resolveViewFromSlug(req.path);
     return fromPath || 'home';
-  };
-
-  const getRequestOrigin = (req: Request): string => {
-    const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'http';
-    const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host') || `localhost:${PORT}`;
-    return `${proto}://${host}`;
   };
 
   if (isProduction && fs.existsSync(path.join(__dirname, 'dist'))) {

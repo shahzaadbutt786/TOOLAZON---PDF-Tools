@@ -1109,6 +1109,37 @@ fs.writeFileSync(path.join(rootDir, 'toolazon-standalone.html'), standaloneHtml,
 fs.writeFileSync(path.join(publicDir, 'toolazon-blogger.html'), standaloneHtml, 'utf8');
 fs.writeFileSync(path.join(rootDir, 'toolazon-blogger.html'), standaloneHtml, 'utf8');
 
+// Generate sitemap.xml synced with all tool views from utils/toolSeo.ts
+try {
+  const toolSeoPath = path.join(rootDir, 'utils', 'toolSeo.ts');
+  if (fs.existsSync(toolSeoPath)) {
+    const toolSeoSrc = fs.readFileSync(toolSeoPath, 'utf8');
+    const mapSectionMatch = toolSeoSrc.match(/export const VIEW_SEO_MAP[\s\S]*?\n\};\n/);
+    if (mapSectionMatch) {
+      const slugMatches = [...mapSectionMatch[0].matchAll(/view:\s*'([a-z0-9-]+)'/g)].map((m) => m[1]);
+      const uniqueSlugs = Array.from(new Set(slugMatches));
+      const today = new Date().toISOString().slice(0, 10);
+      const infoSlugs = new Set(['about', 'contact', 'privacy', 'terms', 'cookies']);
+      const baseBloggerOrigin = 'https://toolazon.blogspot.com';
+      const urlEntries = uniqueSlugs.map((slug) => {
+        const loc = slug === 'home' ? `${baseBloggerOrigin}/` : `${baseBloggerOrigin}/?tool=${encodeURIComponent(slug)}`;
+        const isHome = slug === 'home';
+        const isInfo = infoSlugs.has(slug);
+        const freq = isHome ? 'daily' : isInfo ? 'monthly' : 'weekly';
+        const prio = isHome ? '1.0' : isInfo ? '0.6' : '0.9';
+        return `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${freq}</changefreq>\n    <priority>${prio}</priority>\n  </url>`;
+      });
+      const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlEntries.join('\n')}\n</urlset>\n`;
+      fs.writeFileSync(path.join(publicDir, 'sitemap.xml'), sitemapXml, 'utf8');
+      if (fs.existsSync(distDir)) {
+        fs.writeFileSync(path.join(distDir, 'sitemap.xml'), sitemapXml, 'utf8');
+      }
+    }
+  }
+} catch (sitemapErr) {
+  console.warn('Skipped static sitemap.xml generation:', sitemapErr);
+}
+
 if (fs.existsSync(distDir)) {
   fs.writeFileSync(path.join(distDir, 'toolazon-blogger-theme.xml'), bloggerXml, 'utf8');
   fs.writeFileSync(path.join(distDir, 'toolazon-standalone.html'), standaloneHtml, 'utf8');

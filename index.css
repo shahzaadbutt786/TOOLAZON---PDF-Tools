@@ -546,7 +546,8 @@ html.dark .toolazon-footer-light-beam {
   .tool-card-icon-wrap,
   .tool-anim-rotate,
   .tool-anim-flip,
-  .delete-bin-lid {
+  .delete-bin-lid,
+  .tool-view-stage {
     transition: none;
   }
   .group:hover .tool-card-icon-wrap,
@@ -559,9 +560,36 @@ html.dark .toolazon-footer-light-beam {
   .group:hover .delete-bin-lid,
   .group:hover .delete-bin-body,
   .group:hover .delete-bin-spark,
-  .group:hover .delete-char {
+  .group:hover .delete-char,
+  .tool-view-entering {
     animation: none;
     transform: none;
   }
 }
 
+/* Native Subtle Cross-Fade View Transition */
+@keyframes toolViewCrossFadeIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.tool-view-stage {
+  will-change: opacity, transform;
+  transition: opacity 115ms cubic-bezier(0.4, 0, 1, 1), transform 115ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.tool-view-exiting {
+  opacity: 0;
+  transform: translate3d(0, -4px, 0);
+  pointer-events: none;
+}
+
+.tool-view-entering {
+  animation: toolViewCrossFadeIn 230ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

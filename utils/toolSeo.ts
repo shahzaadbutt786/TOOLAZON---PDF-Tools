@@ -1211,3 +1211,53 @@ export function resolveViewFromSlug(slug?: string | null): View | null {
   return null;
 }
 
+function escapeXmlText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export function generateXmlSitemap(origin: string, lastmod?: string): string {
+  const baseOrigin = (origin || 'https://toolazon.com').replace(/\/+$/, '');
+  const isoDate = lastmod || new Date().toISOString().slice(0, 10);
+  const allEntries = Object.values(VIEW_SEO_MAP);
+
+  const orderedEntries: ViewSeoEntry[] = [
+    ...allEntries.filter((e) => e.view === 'home'),
+    ...allEntries.filter((e) => e.view !== 'home' && Boolean(e.categoryKey)),
+    ...allEntries.filter((e) => e.view !== 'home' && !e.categoryKey),
+  ];
+
+  const seenLocs = new Set<string>();
+  const urlBlocks: string[] = [];
+
+  for (const entry of orderedEntries) {
+    const loc = getCanonicalToolUrl(entry.view, baseOrigin, '/');
+    if (seenLocs.has(loc)) continue;
+    seenLocs.add(loc);
+
+    const isHome = entry.view === 'home';
+    const isTool = Boolean(entry.categoryKey);
+    const changefreq = isHome ? 'daily' : isTool ? 'weekly' : 'monthly';
+    const priority = isHome ? '1.0' : isTool ? '0.9' : '0.6';
+
+    urlBlocks.push(
+      `  <url>\n` +
+        `    <loc>${escapeXmlText(loc)}</loc>\n` +
+        `    <lastmod>${escapeXmlText(isoDate)}</lastmod>\n` +
+        `    <changefreq>${changefreq}</changefreq>\n` +
+        `    <priority>${priority}</priority>\n` +
+        `  </url>`
+    );
+  }
+
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+    `${urlBlocks.join('\n')}\n` +
+    `</urlset>\n`
+  );
+}
