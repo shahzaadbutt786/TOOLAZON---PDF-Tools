@@ -752,6 +752,192 @@ function upsertCanonicalLink(href: string): void {
   el.setAttribute('href', href);
 }
 
+export interface FaqEntry {
+  question: string;
+  answer: string;
+}
+
+export const HOME_FAQS: FaqEntry[] = [
+  {
+    question: 'Are my PDF files private and safe on Toolazon?',
+    answer:
+      'Yes. All PDF editing, merging, splitting, compression, OCR, and conversion tools run 100% locally inside your web browser. Your files never leave your device or get uploaded to external servers.',
+  },
+  {
+    question: 'How do I merge multiple PDF files online for free?',
+    answer:
+      'Open the Merge PDF tool on Toolazon, select or drag-and-drop two or more PDFs or images, drag cards to set your preferred page order, and click Merge PDF to download one unified document.',
+  },
+  {
+    question: 'How can I reduce a PDF file size without losing clarity?',
+    answer:
+      'Use the Compress PDF tool to pick your preferred image resolution and compression strength. Toolazon optimizes embedded assets locally in your browser so text stays sharp while file size shrinks.',
+  },
+  {
+    question: 'Can I edit text, add signatures, or fill forms inside a PDF?',
+    answer:
+      'Yes. Open the PDF Editor to click and edit existing text, insert images and vector shapes, highlight passages, add clickable links, fill form fields, or draw and type signatures directly on any page.',
+  },
+  {
+    question: 'How do I split a PDF or extract only specific pages?',
+    answer:
+      'Open Split PDF to break every page into separate files or custom ranges, or choose Extract Pages to preview visual thumbnails and save only the pages you select as a new PDF.',
+  },
+  {
+    question: 'Can Toolazon convert PDFs to Word, Excel, or JPG images?',
+    answer:
+      'Yes. Toolazon converts PDFs to editable Word (.docx), Excel (.xlsx / CSV) spreadsheets, plain text, PowerPoint, and high-resolution JPG, PNG, or TIFF images directly in your browser.',
+  },
+  {
+    question: 'How do I password-protect or permanently redact a PDF?',
+    answer:
+      'Use Protect PDF to lock a document with a password and print/copy restrictions, or open Redact PDF to permanently black out sensitive text and visual regions before sharing.',
+  },
+];
+
+export const TOOL_FAQS: Partial<Record<View, FaqEntry[]>> = {
+  'pdf-editor': [
+    {
+      question: 'Can I edit existing text directly in a PDF with Toolazon PDF Editor?',
+      answer:
+        'Yes. Click on existing PDF text blocks to edit wording, font style, size, and color, or add new text boxes, images, shapes, highlights, links, and signatures.',
+    },
+    {
+      question: 'Does Toolazon PDF Editor upload my document to edit it?',
+      answer:
+        'No. All PDF rendering, annotation, image placement, and exporting run locally inside your browser for complete privacy.',
+    },
+  ],
+  'merge-pdf': [
+    {
+      question: 'Can I combine PDFs and images together in Merge PDF?',
+      answer:
+        'Yes. You can add multiple PDF files along with JPG or PNG images, reorder them visually, and merge them into a single PDF document.',
+    },
+    {
+      question: 'Is there a file count or upload limit for merging PDFs?',
+      answer:
+        'Toolazon merges documents directly in your device memory with no server upload queues or paid daily limits.',
+    },
+  ],
+  'split-pdf': [
+    {
+      question: 'How can I split a large PDF into smaller files?',
+      answer:
+        'Upload your PDF to Split PDF, choose to extract every page individually or specify custom page ranges, and download the resulting PDFs or ZIP archive.',
+    },
+    {
+      question: 'Can I split a PDF by bookmarks or target file size instead?',
+      answer:
+        'Yes. Toolazon also offers dedicated Split By Bookmarks, Split In Half, and Split By Size tools inside the Split category.',
+    },
+  ],
+  'compress-pdf': [
+    {
+      question: 'How much smaller will my compressed PDF be?',
+      answer:
+        'Compression savings depend on embedded photos and scans inside the file. Image-heavy PDFs often shrink by 40% to 80% while keeping text crisp.',
+    },
+    {
+      question: 'Does Compress PDF preserve document privacy?',
+      answer:
+        'Yes. Compression runs entirely client-side inside your browser without sending contracts or personal scans to remote servers.',
+    },
+  ],
+  'pdf-to-word': [
+    {
+      question: 'How do I convert a PDF to an editable Word document?',
+      answer:
+        'Open PDF To Word, load your PDF file, and click Convert to extract text and document flow into an editable Word file right in your browser.',
+    },
+  ],
+  'pdf-to-excel': [
+    {
+      question: 'Can Toolazon extract tables from a PDF into Excel or CSV?',
+      answer:
+        'Yes. PDF To Excel parses tabular rows and columns from your PDF pages so you can download clean Excel (.xlsx) or CSV spreadsheets.',
+    },
+  ],
+  'pdf-to-jpg': [
+    {
+      question: 'What image formats and DPI resolutions are supported in PDF To JPG?',
+      answer:
+        'You can export selected or all PDF pages as JPG, PNG, or TIFF images and adjust rendering DPI quality before downloading individual files or a ZIP archive.',
+    },
+  ],
+  'ocr-pdf': [
+    {
+      question: 'How does OCR PDF turn scanned pages into searchable text?',
+      answer:
+        'OCR PDF runs client-side optical character recognition on scanned PDFs and images to extract selectable, searchable text in multiple languages.',
+    },
+  ],
+  'protect-pdf': [
+    {
+      question: 'What protections can I add with Protect PDF?',
+      answer:
+        'You can set a user open password, add an owner permissions password, and restrict printing, copying, or editing directly inside your browser.',
+    },
+  ],
+  'unlock-pdf': [
+    {
+      question: 'Can Unlock PDF remove printing and copying restrictions?',
+      answer:
+        'Yes. Authorized users can clear owner restrictions and remove passwords you supply from PDF documents locally in your browser.',
+    },
+  ],
+  'redact-pdf': [
+    {
+      question: 'Is redacted content permanently removed from the PDF?',
+      answer:
+        'Yes. Redact PDF burns opaque redaction masks permanently into the exported pages so hidden sensitive information cannot be recovered.',
+    },
+  ],
+};
+
+function buildFaqSchema(view: View, meta: ViewSeoEntry): Record<string, unknown> | null {
+  if (view === 'home') {
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: HOME_FAQS.map((item) => ({
+        '@type': 'Question',
+        name: item.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.answer,
+        },
+      })),
+    };
+  }
+
+  if (!meta.categoryKey) return null;
+
+  const toolFaqs: FaqEntry[] = TOOL_FAQS[view] || [
+    {
+      question: `How does ${meta.name} work on Toolazon?`,
+      answer: `${meta.description} All processing happens locally inside your web browser with zero server uploads.`,
+    },
+    {
+      question: `Is ${meta.name} free and private to use?`,
+      answer: `Yes. Toolazon ${meta.name} is completely free to use and keeps your files private on your own device.`,
+    },
+  ];
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: toolFaqs.map((item) => ({
+      '@type': 'Question',
+      name: item.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: item.answer,
+      },
+    })),
+  };
+}
+
 function upsertJsonLd(view: View, meta: ViewSeoEntry, canonicalUrl: string, baseOrigin: string): void {
   if (typeof document === 'undefined' || !document.head) return;
   let el = document.getElementById('toolazon-jsonld') as HTMLScriptElement | null;
@@ -851,6 +1037,11 @@ function upsertJsonLd(view: View, meta: ViewSeoEntry, canonicalUrl: string, base
         },
       ],
     });
+  }
+
+  const faqSchema = buildFaqSchema(view, meta);
+  if (faqSchema) {
+    schemas.push(faqSchema);
   }
 
   el.textContent = JSON.stringify(schemas);

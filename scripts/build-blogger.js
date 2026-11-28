@@ -181,26 +181,58 @@ const schemaJsonLd = JSON.stringify([
     "mainEntity": [
       {
         "@type": "Question",
-        "name": "Are my files safe and private when using Toolazon?",
+        "name": "Are my PDF files private and safe on Toolazon?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. All processing is 100% client-side in your web browser. Your files and documents are never uploaded to any remote server."
+          "text": "Yes. All PDF editing, merging, splitting, compression, OCR, and conversion tools run 100% locally inside your web browser. Your files never leave your device or get uploaded to external servers."
         }
       },
       {
         "@type": "Question",
-        "name": "Is Toolazon completely free to use?",
+        "name": "How do I merge multiple PDF files online for free?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes, Toolazon is 100% free with unlimited conversions, edits, and file operations."
+          "text": "Open the Merge PDF tool on Toolazon, select or drag-and-drop two or more PDFs or images, drag cards to set your preferred page order, and click Merge PDF to download one unified document."
         }
       },
       {
         "@type": "Question",
-        "name": "Do I need to install any software or extensions?",
+        "name": "How can I reduce a PDF file size without losing clarity?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No software installation is required. Toolazon runs directly in any modern web browser on desktop, tablet, and mobile devices."
+          "text": "Use the Compress PDF tool to pick your preferred image resolution and compression strength. Toolazon optimizes embedded assets locally in your browser so text stays sharp while file size shrinks."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can I edit text, add signatures, or fill forms inside a PDF?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Open the PDF Editor to click and edit existing text, insert images and vector shapes, highlight passages, add clickable links, fill form fields, or draw and type signatures directly on any page."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I split a PDF or extract only specific pages?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Open Split PDF to break every page into separate files or custom ranges, or choose Extract Pages to preview visual thumbnails and save only the pages you select as a new PDF."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can Toolazon convert PDFs to Word, Excel, or JPG images?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Toolazon converts PDFs to editable Word (.docx), Excel (.xlsx / CSV) spreadsheets, plain text, PowerPoint, and high-resolution JPG, PNG, or TIFF images directly in your browser."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I password-protect or permanently redact a PDF?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Use Protect PDF to lock a document with a password and print/copy restrictions, or open Redact PDF to permanently black out sensitive text and visual regions before sharing."
         }
       }
     ]
@@ -511,17 +543,16 @@ ${schemaJsonLd}
 
     <!-- REACT ROOT MOUNT POINT -->
     <div id="root">
-      <div style="display:flex; justify-content:center; align-items:center; min-height:100vh; flex-direction:column; font-family:'Inter',sans-serif; text-align:center; padding:20px; background:#f7f9fc;">
-        <div style="width:72px; height:88px; border-radius:12px; background:#ffffff; border:1px solid #e2e8f0; box-shadow:0 16px 32px rgba(15,23,42,0.08); padding:10px; display:flex; flex-direction:column; justify-content:space-between; margin-bottom:16px;">
-          <span style="align-self:flex-start; padding:2px 6px; border-radius:4px; background:#dc2626; color:#ffffff; font-size:9px; font-weight:700; letter-spacing:0.06em;">PDF</span>
-          <div style="display:flex; flex-direction:column; gap:5px;">
-            <span style="display:block; height:4px; width:100%; border-radius:2px; background:#e2e8f0;"></span>
-            <span style="display:block; height:4px; width:80%; border-radius:2px; background:#e2e8f0;"></span>
+      <div style="display:flex; justify-content:center; align-items:center; min-height:100vh; padding:20px; background:#f7f9fc;">
+        <div class="toolazon-loader-sheet-center" style="width:88px; height:112px; border-radius:14px; background:#ffffff; border:1px solid #e2e8f0; box-shadow:0 18px 36px rgba(15,23,42,0.1); padding:12px; display:flex; flex-direction:column; justify-content:space-between; position:relative; overflow:hidden;">
+          <span style="align-self:flex-start; width:22px; height:8px; border-radius:3px; background:#9333ea;"></span>
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            <span style="display:block; height:5px; width:100%; border-radius:3px; background:#e2e8f0;"></span>
+            <span style="display:block; height:5px; width:82%; border-radius:3px; background:#e2e8f0;"></span>
+            <span style="display:block; height:5px; width:64%; border-radius:3px; background:#e2e8f0;"></span>
           </div>
-          <span style="display:block; height:2px; width:100%; background:#9333ea;"></span>
+          <span style="display:block; height:2px; width:100%; border-radius:2px; background:#9333ea;"></span>
         </div>
-        <div style="font-size:20px; font-weight:700; color:#0f172a; margin-bottom:4px;">Toolazon PDF Tools</div>
-        <div style="font-size:13px; color:#64748b;">Initializing PDF workspace...</div>
       </div>
     </div>
 
@@ -796,17 +827,16 @@ ${schemaJsonLd}
   <body>
     <!-- REACT ROOT MOUNT POINT -->
     <div id="root">
-      <div style="display:flex; justify-content:center; align-items:center; min-height:100vh; flex-direction:column; font-family:'Inter',sans-serif; text-align:center; padding:20px; background:#f7f9fc;">
-        <div style="width:72px; height:88px; border-radius:12px; background:#ffffff; border:1px solid #e2e8f0; box-shadow:0 16px 32px rgba(15,23,42,0.08); padding:10px; display:flex; flex-direction:column; justify-content:space-between; margin-bottom:16px;">
-          <span style="align-self:flex-start; padding:2px 6px; border-radius:4px; background:#dc2626; color:#ffffff; font-size:9px; font-weight:700; letter-spacing:0.06em;">PDF</span>
-          <div style="display:flex; flex-direction:column; gap:5px;">
-            <span style="display:block; height:4px; width:100%; border-radius:2px; background:#e2e8f0;"></span>
-            <span style="display:block; height:4px; width:80%; border-radius:2px; background:#e2e8f0;"></span>
+      <div style="display:flex; justify-content:center; align-items:center; min-height:100vh; padding:20px; background:#f7f9fc;">
+        <div class="toolazon-loader-sheet-center" style="width:88px; height:112px; border-radius:14px; background:#ffffff; border:1px solid #e2e8f0; box-shadow:0 18px 36px rgba(15,23,42,0.1); padding:12px; display:flex; flex-direction:column; justify-content:space-between; position:relative; overflow:hidden;">
+          <span style="align-self:flex-start; width:22px; height:8px; border-radius:3px; background:#9333ea;"></span>
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            <span style="display:block; height:5px; width:100%; border-radius:3px; background:#e2e8f0;"></span>
+            <span style="display:block; height:5px; width:82%; border-radius:3px; background:#e2e8f0;"></span>
+            <span style="display:block; height:5px; width:64%; border-radius:3px; background:#e2e8f0;"></span>
           </div>
-          <span style="display:block; height:2px; width:100%; background:#9333ea;"></span>
+          <span style="display:block; height:2px; width:100%; border-radius:2px; background:#9333ea;"></span>
         </div>
-        <div style="font-size:20px; font-weight:700; color:#0f172a; margin-bottom:4px;">Toolazon PDF Tools</div>
-        <div style="font-size:13px; color:#64748b;">Initializing PDF workspace...</div>
       </div>
     </div>
 

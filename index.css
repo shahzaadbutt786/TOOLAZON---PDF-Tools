@@ -302,3 +302,266 @@ html.dark .toolazon-footer-light-beam {
     stroke-dashoffset: 0;
   }
 }
+
+/* Toolazon Tool Card Interactive Micro-Animations */
+.tool-card-surface {
+  position: relative;
+}
+
+.tool-card-surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    260px circle at 24px 24px,
+    color-mix(in srgb, var(--brand-400, #a855f7) 12%, transparent),
+    transparent 70%
+  );
+  transition: opacity 0.25s ease;
+}
+
+.tool-card-surface:hover::before {
+  opacity: 1;
+}
+
+.tool-card-icon-wrap {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+}
+
+.group:hover .tool-card-icon-wrap {
+  transform: translateY(-2px) scale(1.06);
+}
+
+/* Generic subtle icon hover bounce */
+@keyframes toolIconFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2.5px) scale(1.07); }
+}
+
+.group:hover .tool-anim-float {
+  animation: toolIconFloat 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+/* Compress inward squeeze */
+@keyframes toolIconCompress {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(0.8); }
+  75% { transform: scale(1.06); }
+}
+
+.group:hover .tool-anim-compress {
+  animation: toolIconCompress 0.85s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Rotate 90deg snap */
+.tool-anim-rotate {
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.group:hover .tool-anim-rotate {
+  transform: rotate(90deg);
+}
+
+/* Flip horizontal 3D mirror */
+.tool-anim-flip {
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.group:hover .tool-anim-flip {
+  transform: scaleX(-1);
+}
+
+/* Scissors / Split snip */
+@keyframes toolIconSnip {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  30% { transform: rotate(-14deg) scale(1.08); }
+  60% { transform: rotate(10deg) scale(1.05); }
+}
+.group:hover .tool-anim-snip {
+  animation: toolIconSnip 0.75s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+/* Merge converge */
+@keyframes toolIconMerge {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  45% { transform: scale(1.1) rotate(-6deg); }
+  75% { transform: scale(0.95) rotate(3deg); }
+}
+.group:hover .tool-anim-merge {
+  animation: toolIconMerge 0.85s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+/* Signature Delete Pages Card Animation:
+   1) Bin lid swings open
+   2) Each character of "Delete Pages" stands up & arcs into the open trash bin
+   3) Bin catches with subtle bounce & lid closes cleanly */
+.delete-bin-lid {
+  transform-box: fill-box;
+  transform-origin: 2px 6px;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.delete-bin-body {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.delete-bin-spark {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center center;
+}
+
+@keyframes deleteBinLidSequence {
+  0% {
+    transform: translateY(0) rotate(0deg);
+  }
+  10%, 78% {
+    transform: translate(-1.5px, -2.5px) rotate(-46deg);
+  }
+  88% {
+    transform: translateY(0.5px) rotate(4deg);
+  }
+  95%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+}
+
+@keyframes deleteBinBodyCatch {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  14%, 44% {
+    transform: rotate(-4deg);
+  }
+  54% {
+    transform: scale(1) rotate(0deg);
+  }
+  70% {
+    transform: scaleX(1.1) scaleY(0.9) rotate(2deg);
+  }
+  82% {
+    transform: scaleX(0.96) scaleY(1.04) rotate(0deg);
+  }
+  92%, 100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes deleteBinSparkPop {
+  0%, 82% {
+    opacity: 0;
+    transform: scale(0.4) translateY(2px);
+  }
+  89% {
+    opacity: 1;
+    transform: scale(1.15) translateY(-1px);
+  }
+  98%, 100% {
+    opacity: 0;
+    transform: scale(0.7) translateY(-3px);
+  }
+}
+
+@keyframes deleteCharIntoBin {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  14% {
+    /* Stand up upright */
+    opacity: 1;
+    transform: translate3d(0, -11px, 0) scaleX(0.94) scaleY(1.2) rotate(-4deg);
+    color: #ef4444;
+  }
+  40% {
+    /* Arc clearly above & toward the open bin */
+    opacity: 1;
+    transform: translate3d(calc(var(--bin-dx, -72px) * 0.52), calc(var(--bin-dy, 0px) - 24px), 0) scale(0.92) rotate(-12deg);
+    color: #ef4444;
+  }
+  62% {
+    /* Remain visible until reaching the top opening of the bin */
+    opacity: 1;
+    transform: translate3d(var(--bin-dx, -72px), calc(var(--bin-dy, 0px) - 7px), 0) scale(0.68) rotate(-20deg);
+    color: #dc2626;
+  }
+  68% {
+    /* Disappear cleanly as soon as they drop past the top rim inside the bin */
+    opacity: 0;
+    transform: translate3d(var(--bin-dx, -72px), calc(var(--bin-dy, 0px) + 5px), 0) scale(0.3) rotate(-28deg);
+    color: #dc2626;
+  }
+  100% {
+    /* Stay hidden inside the bin until hover ends */
+    opacity: 0;
+    transform: translate3d(var(--bin-dx, -72px), calc(var(--bin-dy, 0px) + 5px), 0) scale(0.24) rotate(-28deg);
+    color: #dc2626;
+  }
+}
+
+.delete-char-slot {
+  display: inline-block;
+}
+
+.delete-char {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+.group:hover .delete-bin-lid,
+.group:focus-visible .delete-bin-lid {
+  animation: deleteBinLidSequence 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.group:hover .delete-bin-body,
+.group:focus-visible .delete-bin-body {
+  animation: deleteBinBodyCatch 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.group:hover .delete-bin-spark,
+.group:focus-visible .delete-bin-spark {
+  animation: deleteBinSparkPop 1.8s ease-out forwards;
+}
+
+.group:hover .delete-char,
+.group:focus-visible .delete-char {
+  animation: deleteCharIntoBin 1.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation-delay: calc(var(--char-idx, 0) * 24ms);
+}
+
+[dir="rtl"] .delete-char {
+  --bin-dx: calc(48px + (var(--char-idx, 0) * 7px));
+  --bin-dy: 0px;
+}
+
+[dir="ltr"] .delete-char,
+:not([dir="rtl"]) .delete-char {
+  --bin-dx: calc(-48px - (var(--char-idx, 0) * 7px));
+  --bin-dy: 0px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-card-icon-wrap,
+  .tool-anim-rotate,
+  .tool-anim-flip,
+  .delete-bin-lid {
+    transition: none;
+  }
+  .group:hover .tool-card-icon-wrap,
+  .group:hover .tool-anim-rotate,
+  .group:hover .tool-anim-flip,
+  .group:hover .tool-anim-float,
+  .group:hover .tool-anim-compress,
+  .group:hover .tool-anim-snip,
+  .group:hover .tool-anim-merge,
+  .group:hover .delete-bin-lid,
+  .group:hover .delete-bin-body,
+  .group:hover .delete-bin-spark,
+  .group:hover .delete-char {
+    animation: none;
+    transform: none;
+  }
+}
+

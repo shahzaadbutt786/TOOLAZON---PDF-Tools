@@ -21,21 +21,85 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Toolazon – Free Online PDF Tools &amp; Document Editor" />
     <meta name="twitter:description" content="Merge, split, compress, edit, convert, and sign PDF documents online for free. Fast, private, and processed directly in your browser." />
-    <!-- Schema.org Structured Data -->
+    <!-- Schema.org Structured Data (WebApplication + FAQPage) -->
     <script id="toolazon-jsonld" type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": "Toolazon PDF Tools",
-        "applicationCategory": "UtilitiesApplication, BusinessApplication",
-        "operatingSystem": "All",
-        "description": "Merge, split, compress, edit, convert, OCR, and protect PDF files online for free with Toolazon. 100% private browser-based PDF tools.",
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "USD"
+      [
+        {
+          "@context": "https://schema.org",
+          "@type": "WebApplication",
+          "name": "Toolazon PDF Tools",
+          "applicationCategory": "UtilitiesApplication, BusinessApplication",
+          "operatingSystem": "All",
+          "description": "Merge, split, compress, edit, convert, OCR, and protect PDF files online for free with Toolazon. 100% private browser-based PDF tools.",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          }
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Are my PDF files private and safe on Toolazon?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. All PDF editing, merging, splitting, compression, OCR, and conversion tools run 100% locally inside your web browser. Your files never leave your device or get uploaded to external servers."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How do I merge multiple PDF files online for free?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Open the Merge PDF tool on Toolazon, select or drag-and-drop two or more PDFs or images, drag cards to set your preferred page order, and click Merge PDF to download one unified document."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How can I reduce a PDF file size without losing clarity?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Use the Compress PDF tool to pick your preferred image resolution and compression strength. Toolazon optimizes embedded assets locally in your browser so text stays sharp while file size shrinks."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Can I edit text, add signatures, or fill forms inside a PDF?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. Open the PDF Editor to click and edit existing text, insert images and vector shapes, highlight passages, add clickable links, fill form fields, or draw and type signatures directly on any page."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How do I split a PDF or extract only specific pages?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Open Split PDF to break every page into separate files or custom ranges, or choose Extract Pages to preview visual thumbnails and save only the pages you select as a new PDF."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Can Toolazon convert PDFs to Word, Excel, or JPG images?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. Toolazon converts PDFs to editable Word (.docx), Excel (.xlsx / CSV) spreadsheets, plain text, PowerPoint, and high-resolution JPG, PNG, or TIFF images directly in your browser."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How do I password-protect or permanently redact a PDF?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Use Protect PDF to lock a document with a password and print/copy restrictions, or open Redact PDF to permanently black out sensitive text and visual regions before sharing."
+              }
+            }
+          ]
         }
-      }
+      ]
     </script>
     <!-- Per-Tool View Open Graph & Meta Description Sync -->
     <script>
@@ -141,6 +205,45 @@
           setMeta('name', 'twitter:description', meta.ogDesc);
           var canon = document.head.querySelector('link[rel="canonical"]');
           if (canon) canon.setAttribute('href', cleanUrl);
+          var FAQS = {
+            'pdf-editor': [
+              { q: 'Can I edit existing text directly in a PDF with Toolazon PDF Editor?', a: 'Yes. Click on existing PDF text blocks to edit wording, font style, size, and color, or add new text boxes, images, shapes, highlights, links, and signatures.' },
+              { q: 'Does Toolazon PDF Editor upload my document to edit it?', a: 'No. All PDF rendering, annotation, image placement, and exporting run locally inside your browser for complete privacy.' }
+            ],
+            'merge-pdf': [
+              { q: 'Can I combine PDFs and images together in Merge PDF?', a: 'Yes. You can add multiple PDF files along with JPG or PNG images, reorder them visually, and merge them into a single PDF document.' },
+              { q: 'Is there a file count or upload limit for merging PDFs?', a: 'Toolazon merges documents directly in your device memory with no server upload queues or paid daily limits.' }
+            ],
+            'split-pdf': [
+              { q: 'How can I split a large PDF into smaller files?', a: 'Upload your PDF to Split PDF, choose to extract every page individually or specify custom page ranges, and download the resulting PDFs or ZIP archive.' },
+              { q: 'Can I split a PDF by bookmarks or target file size instead?', a: 'Yes. Toolazon also offers dedicated Split By Bookmarks, Split In Half, and Split By Size tools inside the Split category.' }
+            ],
+            'compress-pdf': [
+              { q: 'How much smaller will my compressed PDF be?', a: 'Compression savings depend on embedded photos and scans inside the file. Image-heavy PDFs often shrink by 40% to 80% while keeping text crisp.' },
+              { q: 'Does Compress PDF preserve document privacy?', a: 'Yes. Compression runs entirely client-side inside your browser without sending contracts or personal scans to remote servers.' }
+            ],
+            'pdf-to-word': [
+              { q: 'How do I convert a PDF to an editable Word document?', a: 'Open PDF To Word, load your PDF file, and click Convert to extract text and document flow into an editable Word file right in your browser.' }
+            ],
+            'pdf-to-excel': [
+              { q: 'Can Toolazon extract tables from a PDF into Excel or CSV?', a: 'Yes. PDF To Excel parses tabular rows and columns from your PDF pages so you can download clean Excel (.xlsx) or CSV spreadsheets.' }
+            ],
+            'pdf-to-jpg': [
+              { q: 'What image formats and DPI resolutions are supported in PDF To JPG?', a: 'You can export selected or all PDF pages as JPG, PNG, or TIFF images and adjust rendering DPI quality before downloading individual files or a ZIP archive.' }
+            ],
+            'ocr-pdf': [
+              { q: 'How does OCR PDF turn scanned pages into searchable text?', a: 'OCR PDF runs client-side optical character recognition on scanned PDFs and images to extract selectable, searchable text in multiple languages.' }
+            ],
+            'protect-pdf': [
+              { q: 'What protections can I add with Protect PDF?', a: 'You can set a user open password, add an owner permissions password, and restrict printing, copying, or editing directly inside your browser.' }
+            ],
+            'unlock-pdf': [
+              { q: 'Can Unlock PDF remove printing and copying restrictions?', a: 'Yes. Authorized users can clear owner restrictions and remove passwords you supply from PDF documents locally in your browser.' }
+            ],
+            'redact-pdf': [
+              { q: 'Is redacted content permanently removed from the PDF?', a: 'Yes. Redact PDF burns opaque redaction masks permanently into the exported pages so hidden sensitive information cannot be recovered.' }
+            ]
+          };
           var jsonLd = document.getElementById('toolazon-jsonld');
           if (jsonLd && resolved !== 'home') {
             var schemas = [];
@@ -152,6 +255,17 @@
                 { '@type': 'ListItem', position: 3, name: CATS[meta.cat].label, item: origin + '/#' + CATS[meta.cat].slug },
                 { '@type': 'ListItem', position: 4, name: meta.name, item: cleanUrl }
               ]});
+              var faqList = FAQS[resolved] || [
+                { q: 'How does ' + meta.name + ' work on Toolazon?', a: meta.desc + ' All processing happens locally inside your web browser with zero server uploads.' },
+                { q: 'Is ' + meta.name + ' free and private to use?', a: 'Yes. Toolazon ' + meta.name + ' is completely free to use and keeps your files private on your own device.' }
+              ];
+              schemas.push({
+                '@context': 'https://schema.org',
+                '@type': 'FAQPage',
+                mainEntity: faqList.map(function (f) {
+                  return { '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } };
+                })
+              });
             } else {
               schemas.push({ '@context': 'https://schema.org', '@type': 'WebPage', name: meta.title, url: cleanUrl, description: meta.desc });
             }

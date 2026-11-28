@@ -14,11 +14,59 @@ interface ToolCardProps {
   onClick: () => void;
 }
 
+const AnimatedDeleteBinIcon = React.forwardRef<SVGSVGElement, { className?: string }>(
+  ({ className = '' }, ref) => (
+    <svg
+      ref={ref}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`w-6 h-6 overflow-visible ${className}`}
+      aria-hidden="true"
+    >
+      {/* Subtle puff / confirmation sparks when bin snaps shut */}
+      <g className="delete-bin-spark">
+        <circle cx="8" cy="2" r="0.9" fill="currentColor" stroke="none" />
+        <circle cx="16" cy="2" r="0.9" fill="currentColor" stroke="none" />
+        <path d="M12 0.5v2" strokeWidth="1.6" />
+      </g>
+
+      {/* Hinged Bin Lid */}
+      <g className="delete-bin-lid">
+        <path d="M3 6h18" />
+        <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+      </g>
+
+      {/* Bin Body */}
+      <g className="delete-bin-body">
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+        <path d="M10 11v6" />
+        <path d="M14 11v6" />
+      </g>
+    </svg>
+  )
+);
+AnimatedDeleteBinIcon.displayName = 'AnimatedDeleteBinIcon';
+
+function getToolIconAnimClass(toolId: string): string {
+  if (toolId === 'compress' || toolId === 'compress-2') return 'tool-anim-compress';
+  if (toolId === 'rotate-pdf' || toolId === 'deskew') return 'tool-anim-rotate';
+  if (toolId === 'flip-pdf' || toolId === 'flip') return 'tool-anim-flip';
+  if (toolId.startsWith('split') || toolId === 'extract' || toolId === 'extract-2') return 'tool-anim-snip';
+  if (toolId === 'merge' || toolId === 'merge-2' || toolId === 'alternate') return 'tool-anim-merge';
+  return 'tool-anim-float';
+}
+
 const ToolCard: React.FC<ToolCardProps> = ({ item, onClick }) => {
   const { t } = useLanguage();
   const { getToolRating } = useRatings();
   const { isFavorite, toggleFavorite } = useFavorites();
   const Icon = item.icon;
+  const binRef = React.useRef<SVGSVGElement | null>(null);
+  const titleRef = React.useRef<HTMLHeadingElement | null>(null);
 
   // Dynamic translations
   const title = t(`tool.${item.id}.title`, item.title);
@@ -28,16 +76,61 @@ const ToolCard: React.FC<ToolCardProps> = ({ item, onClick }) => {
   const targetView = getViewForToolId(item.id);
   const { average, count } = getToolRating(targetView);
   const pinned = isFavorite(item.id);
+  const isDeleteTool = item.id === 'delete-pages' || item.id === 'delete-pages-2';
+  const iconAnimClass = getToolIconAnimClass(item.id);
+
+  const updateDeleteTrajectory = React.useCallback(() => {
+    if (!isDeleteTool || !binRef.current || !titleRef.current) return;
+    const binRect = binRef.current.getBoundingClientRect();
+    if (!binRect.width || !binRect.height) return;
+
+    // Target exact horizontal center and top mouth rim (y=6 in 24px viewBox) of the open bin
+    const targetX = binRect.left + binRect.width * 0.5;
+    const targetY = binRect.top + binRect.height * 0.25;
+
+    const slots = titleRef.current.querySelectorAll<HTMLElement>('.delete-char-slot');
+    slots.forEach((slot) => {
+      const rect = slot.getBoundingClientRect();
+      const charCenterX = rect.left + rect.width * 0.5;
+      const charCenterY = rect.top + rect.height * 0.5;
+      const inner = slot.firstElementChild as HTMLElement | null;
+      if (inner) {
+        inner.style.setProperty('--bin-dx', `${(targetX - charCenterX).toFixed(1)}px`);
+        inner.style.setProperty('--bin-dy', `${(targetY - charCenterY).toFixed(1)}px`);
+      }
+    });
+  }, [isDeleteTool]);
+
+  React.useEffect(() => {
+    if (!isDeleteTool) return;
+    updateDeleteTrajectory();
+    window.addEventListener('resize', updateDeleteTrajectory);
+    return () => window.removeEventListener('resize', updateDeleteTrajectory);
+  }, [isDeleteTool, title, updateDeleteTrajectory]);
 
   const handleTogglePin = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     toggleFavorite(item.id);
   };
 
+  const handleCardKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onClick();
+    }
+  };
+
+  let runningCharIdx = 0;
+
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
-      className={`bg-white dark:bg-slate-900 p-6 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-200 cursor-pointer flex flex-col h-full group ${
+      onMouseEnter={isDeleteTool ? updateDeleteTrajectory : undefined}
+      onFocus={isDeleteTool ? updateDeleteTrajectory : undefined}
+      onKeyDown={handleCardKeyDown}
+      className={`tool-card-surface bg-white dark:bg-slate-900 p-6 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-200 cursor-pointer flex flex-col h-full group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
         pinned
           ? 'border-brand-200 dark:border-brand-800 hover:border-brand-400 dark:hover:border-brand-500'
           : 'border-gray-100 dark:border-slate-800 hover:border-brand-400 dark:hover:border-brand-500'
@@ -45,12 +138,51 @@ const ToolCard: React.FC<ToolCardProps> = ({ item, onClick }) => {
     >
       <div className="flex items-start justify-between gap-2 mb-4">
         <div className="flex items-start min-w-0">
-          <div className={`p-3 rounded-lg bg-opacity-10 dark:bg-opacity-20 mr-4 rtl:mr-0 rtl:ml-4 shrink-0 ${bgColorClass}`}>
-            <Icon className={`w-6 h-6 ${item.color || 'text-gray-600 dark:text-gray-300'}`} />
+          <div className={`tool-card-icon-wrap relative z-10 p-3 rounded-lg bg-opacity-10 dark:bg-opacity-20 mr-4 rtl:mr-0 rtl:ml-4 shrink-0 ${bgColorClass}`}>
+            {isDeleteTool ? (
+              <AnimatedDeleteBinIcon ref={binRef} className={item.color || 'text-red-500'} />
+            ) : (
+              <Icon className={`w-6 h-6 ${iconAnimClass} ${item.color || 'text-gray-600 dark:text-gray-300'}`} />
+            )}
           </div>
-          <h3 className="text-gray-800 dark:text-white font-bold text-lg group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors mt-1 leading-snug">
-            {title}
-          </h3>
+          {isDeleteTool ? (
+            <h3
+              ref={titleRef}
+              aria-label={title}
+              className="relative z-20 text-gray-800 dark:text-white font-bold text-lg group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors mt-1 leading-snug"
+            >
+              <span className="sr-only">{title}</span>
+              <span aria-hidden="true" className="inline">
+                {title.split(' ').map((word, wordIdx, wordsArr) => {
+                  const chars = Array.from(word);
+                  return (
+                    <React.Fragment key={`${word}-${wordIdx}`}>
+                      <span className="inline-block whitespace-nowrap">
+                        {chars.map((ch) => {
+                          const idx = runningCharIdx++;
+                          return (
+                            <span key={idx} className="delete-char-slot">
+                              <span
+                                className="delete-char"
+                                style={{ '--char-idx': idx } as React.CSSProperties}
+                              >
+                                {ch}
+                              </span>
+                            </span>
+                          );
+                        })}
+                      </span>
+                      {wordIdx < wordsArr.length - 1 ? ' ' : null}
+                    </React.Fragment>
+                  );
+                })}
+              </span>
+            </h3>
+          ) : (
+            <h3 className="text-gray-800 dark:text-white font-bold text-lg group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors mt-1 leading-snug">
+              {title}
+            </h3>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
