@@ -61,6 +61,18 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
     keywords:
       'pdf tools, online pdf editor, merge pdf, split pdf, compress pdf, convert pdf, free pdf tools, toolazon',
   },
+  guides: {
+    view: 'guides',
+    name: 'How-To PDF Guide',
+    title: 'How-To PDF Guide – Step-by-Step Instructions for All PDF Tools | Toolazon',
+    description:
+      'Learn how to edit, merge, split, compress, convert, OCR, sign, redact, and secure PDF files with brief step-by-step guides for every Toolazon PDF utility.',
+    ogTitle: 'Complete How-To PDF Guide for All PDF Tools | Toolazon',
+    ogDescription:
+      'Step-by-step instructions and pro tips for every PDF editor, converter, splitter, compressor, and security utility in Toolazon.',
+    keywords:
+      'how to pdf guide, pdf tutorial, how to merge pdf, how to compress pdf, how to edit pdf, pdf user guide, toolazon',
+  },
   'pdf-editor': {
     view: 'pdf-editor',
     name: 'PDF Editor',
@@ -1200,6 +1212,11 @@ export const ROUTE_VIEW_ALIASES: Record<string, View> = {
   'contact': 'contact',
   'contact-us': 'contact',
   'about': 'about',
+  'guides': 'guides',
+  'guide': 'guides',
+  'pdf-guide': 'guides',
+  'how-to-guide': 'guides',
+  'how-to-pdf-guide': 'guides',
 };
 
 export function resolveViewFromSlug(slug?: string | null): View | null {
@@ -1241,8 +1258,9 @@ export function generateXmlSitemap(origin: string, lastmod?: string): string {
 
     const isHome = entry.view === 'home';
     const isTool = Boolean(entry.categoryKey);
-    const changefreq = isHome ? 'daily' : isTool ? 'weekly' : 'monthly';
-    const priority = isHome ? '1.0' : isTool ? '0.9' : '0.6';
+    const isGuide = entry.view === 'guides';
+    const changefreq = isHome ? 'daily' : (isTool || isGuide) ? 'weekly' : 'monthly';
+    const priority = isHome ? '1.0' : isTool ? '0.9' : isGuide ? '0.8' : '0.6';
 
     urlBlocks.push(
       `  <url>\n` +

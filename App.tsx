@@ -57,6 +57,7 @@ import PrivacyPolicy from './components/PrivacyPolicy';
 import CookiesPolicy from './components/CookiesPolicy';
 import ContactUs from './components/ContactUs';
 import About from './components/About';
+import PdfGuidePage from './components/PdfGuidePage';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { RatingsProvider } from './contexts/RatingsContext';
@@ -202,6 +203,11 @@ const TOOL_ROUTE_MAPPING: Record<string, View> = {
   'contact': 'contact',
   'contact-us': 'contact',
   'about': 'about',
+  'guides': 'guides',
+  'guide': 'guides',
+  'pdf-guide': 'guides',
+  'how-to-guide': 'guides',
+  'how-to-pdf-guide': 'guides',
 };
 
 const resolveInitialView = (): { view: View; isEmbed: boolean } => {
@@ -593,8 +599,10 @@ const AppContent: React.FC = () => {
                 onClearRecentTools={clearRecentTools}
               />
               <ToolsGrid onNavigate={handleNavigate} />
-              <Guides />
+              <Guides onNavigate={handleNavigate} />
           </>
+          ) : displayedView === 'guides' ? (
+          <PdfGuidePage onNavigate={handleNavigate} />
           ) : displayedView === 'extract-pages' ? (
           <ExtractPages />
           ) : displayedView === 'compress-pdf' ? (

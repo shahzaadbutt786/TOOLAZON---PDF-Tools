@@ -268,8 +268,8 @@ export const NAV_LINKS = [
   { name: "All Tools", href: "#", hasDropdown: true },
   { name: "Compress", href: "#" },
   { name: "Edit", href: "#" },
-  { name: "Fill & Sign", href: "#" },
   { name: "Merge", href: "#" },
   { name: "Delete Pages", href: "#" },
   { name: "Crop", href: "#" },
+  { name: "PDF Guide", href: "#guides" },
 ];

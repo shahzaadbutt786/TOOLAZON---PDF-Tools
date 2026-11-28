@@ -1,15 +1,35 @@
 import React from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, BookOpen } from 'lucide-react';
 import { GUIDES } from '../constants';
 import { useLanguage } from '../contexts/LanguageContext';
+import { View } from '../types';
 
-const Guides: React.FC = () => {
+interface GuidesProps {
+  onNavigate?: (view: View) => void;
+}
+
+const Guides: React.FC<GuidesProps> = ({ onNavigate }) => {
   const { t } = useLanguage();
 
   return (
     <section className="py-20 relative bg-transparent transition-colors">
       <div className="max-w-3xl mx-auto px-4 relative z-10">
-        <h2 className="text-3xl font-bold text-gray-800 dark:text-white text-center mb-16">{t('guides.title')}</h2>
+        <div className="text-center mb-14">
+          <h2 className="text-3xl font-bold text-gray-800 dark:text-white">{t('guides.title')}</h2>
+          {onNavigate && (
+            <div className="mt-5">
+              <button
+                type="button"
+                onClick={() => onNavigate('guides')}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition-colors"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>View Complete How-To Guide for All PDF Tools</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
 
         <div className="space-y-12">
           {GUIDES.map((guide, index) => {

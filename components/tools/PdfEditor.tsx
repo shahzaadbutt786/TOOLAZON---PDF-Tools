@@ -4318,8 +4318,14 @@ const PdfEditor: React.FC = () => {
   const [processing, setProcessing] = useState(false);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const zoomLayerRef = useRef<HTMLDivElement>(null);
+  const activeToolRef = useRef<ToolType>(activeTool);
+  activeToolRef.current = activeTool;
+  const [pinchZoomHud, setPinchZoomHud] = useState<number | null>(null);
+  const pinchHudTimerRef = useRef<number | null>(null);
+  const touchMomentumRafRef = useRef<number | null>(null);
   const [isPanning, setIsPanning] = useState(false);
-  const [panStart, setPanStart] = useState({ x: 0, y: 0, scrollLeft: 0, scrollTop: 0 });
+  const [panStart, setPanStart] = useState({ x: 0, y: 0, scrollLeft: 0, scrollTop: 0, windowY: 0 });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -5639,6 +5645,7 @@ const PdfEditor: React.FC = () => {
         y: e.clientY,
         scrollLeft: scrollContainerRef.current.scrollLeft,
         scrollTop: scrollContainerRef.current.scrollTop,
+        windowY: window.scrollY,
       });
       e.preventDefault();
     }
@@ -5646,12 +5653,320 @@ const PdfEditor: React.FC = () => {
 
   const handleGlobalMouseMove = (e: React.MouseEvent) => {
     if (isPanning && scrollContainerRef.current) {
-      scrollContainerRef.current.scrollLeft = panStart.scrollLeft - (e.clientX - panStart.x);
-      scrollContainerRef.current.scrollTop = panStart.scrollTop - (e.clientY - panStart.y);
+      const container = scrollContainerRef.current;
+      const dx = e.clientX - panStart.x;
+      const dy = e.clientY - panStart.y;
+      container.scrollLeft = panStart.scrollLeft - dx;
+      if (container.scrollHeight > container.clientHeight + 2) {
+        container.scrollTop = panStart.scrollTop - dy;
+      } else {
+        window.scrollTo(window.scrollX, Math.max(0, panStart.windowY - dy));
+      }
     }
   };
 
   const handleGlobalMouseUp = () => setIsPanning(false);
+
+  useEffect(() => {
+    if (step !== 'editor' || loading) return;
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    let panState: {
+      x: number;
+      y: number;
+      startScrollLeft: number;
+      startScrollTop: number;
+      startWindowX: number;
+      startWindowY: number;
+      lastX: number;
+      lastY: number;
+      lastTime: number;
+      vx: number;
+      vy: number;
+      active: boolean;
+    } | null = null;
+
+    let pinchState: {
+      startDist: number;
+      baseScale: number;
+      minRatio: number;
+      maxRatio: number;
+      originX: number;
+      originY: number;
+      relX: number;
+      relY: number;
+      midX: number;
+      midY: number;
+      curMidX: number;
+      curMidY: number;
+      currentRatio: number;
+    } | null = null;
+
+    const cancelMomentum = () => {
+      if (touchMomentumRafRef.current !== null) {
+        cancelAnimationFrame(touchMomentumRafRef.current);
+        touchMomentumRafRef.current = null;
+      }
+    };
+
+    const getMidpointAndDist = (t1: Touch, t2: Touch) => {
+      const dx = t2.clientX - t1.clientX;
+      const dy = t2.clientY - t1.clientY;
+      return {
+        dist: Math.max(1, Math.hypot(dx, dy)),
+        midX: (t1.clientX + t2.clientX) / 2,
+        midY: (t1.clientY + t2.clientY) / 2,
+      };
+    };
+
+    const startPinch = (t1: Touch, t2: Touch) => {
+      cancelMomentum();
+      panState = null;
+      const { dist, midX, midY } = getMidpointAndDist(t1, t2);
+      const baseScale = pagesRef.current[0]?.scale || 1.4;
+      const layerEl = zoomLayerRef.current || container;
+      const layerRect = layerEl.getBoundingClientRect();
+      const originX = midX - layerRect.left;
+      const originY = midY - layerRect.top;
+      const relX = layerRect.width > 0 ? originX / layerRect.width : 0.5;
+      const relY = layerRect.height > 0 ? originY / layerRect.height : 0.5;
+
+      pinchState = {
+        startDist: dist,
+        baseScale,
+        minRatio: 0.4 / baseScale,
+        maxRatio: 3.5 / baseScale,
+        originX,
+        originY,
+        relX,
+        relY,
+        midX,
+        midY,
+        curMidX: midX,
+        curMidY: midY,
+        currentRatio: 1,
+      };
+      if (pinchHudTimerRef.current) {
+        window.clearTimeout(pinchHudTimerRef.current);
+        pinchHudTimerRef.current = null;
+      }
+      setPinchZoomHud(Math.round(baseScale * 100));
+    };
+
+    const commitPinch = () => {
+      if (!pinchState) return;
+      const state = pinchState;
+      pinchState = null;
+
+      const layerEl = zoomLayerRef.current;
+      if (layerEl) {
+        layerEl.style.transform = '';
+        layerEl.style.transformOrigin = '';
+        layerEl.style.willChange = '';
+      }
+
+      if (Math.abs(state.currentRatio - 1) > 0.015) {
+        lastDragEndTimeRef.current = Date.now();
+        setPages((prev) =>
+          prev.map((p) => ({
+            ...p,
+            scale: Math.max(0.4, Math.min(3.5, Math.round(p.scale * state.currentRatio * 100) / 100)),
+          }))
+        );
+
+        requestAnimationFrame(() => {
+          const targetEl = zoomLayerRef.current || container;
+          const nextRect = targetEl.getBoundingClientRect();
+          const dxNeeded = nextRect.left + state.relX * nextRect.width - state.curMidX;
+          const dyNeeded = nextRect.top + state.relY * nextRect.height - state.curMidY;
+          if (Math.abs(dxNeeded) > 0.5) {
+            container.scrollLeft += dxNeeded;
+          }
+          if (Math.abs(dyNeeded) > 0.5) {
+            if (container.scrollHeight > container.clientHeight + 2) {
+              container.scrollTop += dyNeeded;
+            } else {
+              window.scrollBy(0, dyNeeded);
+            }
+          }
+        });
+      }
+
+      if (pinchHudTimerRef.current) {
+        window.clearTimeout(pinchHudTimerRef.current);
+      }
+      pinchHudTimerRef.current = window.setTimeout(() => {
+        setPinchZoomHud(null);
+        pinchHudTimerRef.current = null;
+      }, 750);
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        if (e.cancelable) e.preventDefault();
+        startPinch(e.touches[0], e.touches[1]);
+        return;
+      }
+
+      if (e.touches.length === 1 && !pinchState) {
+        cancelMomentum();
+        const target = e.target as HTMLElement | null;
+        const isInteractiveTarget = Boolean(
+          target?.closest('button, a, input, textarea, select, [contenteditable="true"], [data-no-pan="true"]')
+        );
+        const tool = activeToolRef.current;
+        const isDrawingTool =
+          tool === 'pen' ||
+          tool === 'highlight' ||
+          tool === 'rect' ||
+          tool === 'circle' ||
+          tool === 'line' ||
+          tool === 'arrow' ||
+          tool === 'whiteout' ||
+          tool === 'link' ||
+          tool === 'lasso';
+
+        if (isInteractiveTarget || (isDrawingTool && tool !== 'hand')) {
+          panState = null;
+          return;
+        }
+
+        const t = e.touches[0];
+        panState = {
+          x: t.clientX,
+          y: t.clientY,
+          startScrollLeft: container.scrollLeft,
+          startScrollTop: container.scrollTop,
+          startWindowX: window.scrollX,
+          startWindowY: window.scrollY,
+          lastX: t.clientX,
+          lastY: t.clientY,
+          lastTime: performance.now(),
+          vx: 0,
+          vy: 0,
+          active: tool === 'hand',
+        };
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        if (!pinchState) {
+          startPinch(e.touches[0], e.touches[1]);
+        }
+        if (e.cancelable) e.preventDefault();
+        if (!pinchState) return;
+
+        const { dist, midX, midY } = getMidpointAndDist(e.touches[0], e.touches[1]);
+        const rawRatio = dist / pinchState.startDist;
+        const clampedRatio = Math.max(pinchState.minRatio, Math.min(pinchState.maxRatio, rawRatio));
+        pinchState.currentRatio = clampedRatio;
+        pinchState.curMidX = midX;
+        pinchState.curMidY = midY;
+
+        const dxMid = midX - pinchState.midX;
+        const dyMid = midY - pinchState.midY;
+        const layerEl = zoomLayerRef.current;
+        if (layerEl) {
+          layerEl.style.transformOrigin = `${pinchState.originX}px ${pinchState.originY}px`;
+          layerEl.style.transform = `translate3d(${dxMid}px, ${dyMid}px, 0) scale(${clampedRatio})`;
+          layerEl.style.willChange = 'transform';
+        }
+        setPinchZoomHud(Math.round(pinchState.baseScale * clampedRatio * 100));
+        return;
+      }
+
+      if (e.touches.length === 1 && panState && !pinchState) {
+        const t = e.touches[0];
+        const dx = t.clientX - panState.x;
+        const dy = t.clientY - panState.y;
+
+        if (!panState.active) {
+          if (Math.hypot(dx, dy) < 6) return;
+          panState.active = true;
+        }
+
+        if (e.cancelable) e.preventDefault();
+
+        const maxScrollX = Math.max(0, container.scrollWidth - container.clientWidth);
+        if (maxScrollX > 0) {
+          container.scrollLeft = Math.max(0, Math.min(maxScrollX, panState.startScrollLeft - dx));
+        }
+
+        if (container.scrollHeight > container.clientHeight + 2) {
+          const maxScrollY = Math.max(0, container.scrollHeight - container.clientHeight);
+          container.scrollTop = Math.max(0, Math.min(maxScrollY, panState.startScrollTop - dy));
+        } else {
+          window.scrollTo(panState.startWindowX, Math.max(0, panState.startWindowY - dy));
+        }
+
+        const now = performance.now();
+        const dt = Math.max(8, now - panState.lastTime);
+        panState.vx = (t.clientX - panState.lastX) / dt;
+        panState.vy = (t.clientY - panState.lastY) / dt;
+        panState.lastX = t.clientX;
+        panState.lastY = t.clientY;
+        panState.lastTime = now;
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (pinchState && e.touches.length < 2) {
+        commitPinch();
+      }
+
+      if (panState) {
+        const finishedPan = panState;
+        panState = null;
+
+        if (finishedPan.active) {
+          lastDragEndTimeRef.current = Date.now();
+          let vx = finishedPan.vx * 16;
+          let vy = finishedPan.vy * 16;
+
+          if (Math.hypot(vx, vy) > 1.5) {
+            const stepMomentum = () => {
+              vx *= 0.92;
+              vy *= 0.92;
+              if (Math.hypot(vx, vy) < 0.35) {
+                touchMomentumRafRef.current = null;
+                return;
+              }
+              const maxScrollX = Math.max(0, container.scrollWidth - container.clientWidth);
+              if (maxScrollX > 0) {
+                container.scrollLeft = Math.max(0, Math.min(maxScrollX, container.scrollLeft - vx));
+              }
+              if (container.scrollHeight > container.clientHeight + 2) {
+                const maxScrollY = Math.max(0, container.scrollHeight - container.clientHeight);
+                container.scrollTop = Math.max(0, Math.min(maxScrollY, container.scrollTop - vy));
+              } else {
+                window.scrollBy(0, -vy);
+              }
+              touchMomentumRafRef.current = requestAnimationFrame(stepMomentum);
+            };
+            touchMomentumRafRef.current = requestAnimationFrame(stepMomentum);
+          }
+        }
+      }
+    };
+
+    container.addEventListener('touchstart', handleTouchStart, { passive: false });
+    container.addEventListener('touchmove', handleTouchMove, { passive: false });
+    container.addEventListener('touchend', handleTouchEnd, { passive: true });
+    container.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+
+    return () => {
+      cancelMomentum();
+      if (pinchHudTimerRef.current) {
+        window.clearTimeout(pinchHudTimerRef.current);
+      }
+      container.removeEventListener('touchstart', handleTouchStart);
+      container.removeEventListener('touchmove', handleTouchMove);
+      container.removeEventListener('touchend', handleTouchEnd);
+      container.removeEventListener('touchcancel', handleTouchEnd);
+    };
+  }, [step, loading]);
 
   const handleWheel = (e: React.WheelEvent) => {
     if (e.ctrlKey) {
@@ -8240,9 +8555,16 @@ const PdfEditor: React.FC = () => {
         </div>
       )}
 
+      {pinchZoomHud !== null && (
+        <div className="fixed bottom-24 right-5 z-50 pointer-events-none bg-slate-900/85 dark:bg-slate-800/90 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg border border-white/10 backdrop-blur-sm">
+          {pinchZoomHud}%
+        </div>
+      )}
+
       <div
         ref={scrollContainerRef}
-        className={`flex-1 flex justify-center py-10 px-4 overflow-y-auto ${activeTool === 'hand' ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        data-pdf-preview-container="true"
+        className={`flex-1 flex py-10 px-4 overflow-auto touch-none ${activeTool === 'hand' ? 'cursor-grab active:cursor-grabbing' : ''}`}
         onClick={() => {
           if (Date.now() - lastDragEndTimeRef.current < 150) return;
           cleanupUnmodifiedPromotedImages([]);
@@ -8254,7 +8576,7 @@ const PdfEditor: React.FC = () => {
         onMouseLeave={handleGlobalMouseUp}
         onWheel={handleWheel}
       >
-        <div className="flex flex-col items-center w-full">
+        <div ref={zoomLayerRef} className="flex flex-col items-center mx-auto min-w-full w-max">
           {loading ? (
             <div className="flex flex-col items-center mt-28">
               <Loader2 className="w-12 h-12 text-brand-500 animate-spin mb-5" />

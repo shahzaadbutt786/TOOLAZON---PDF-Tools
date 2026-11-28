@@ -50,6 +50,7 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
   ];
 
   const companyLinks: { view: Parameters<NavProps['onNavigate']>[0]; labelKey: string; fallback: string }[] = [
+    { view: 'guides', labelKey: 'footer.guides', fallback: 'How-To PDF Guide' },
     { view: 'about', labelKey: 'footer.about', fallback: 'About' },
     { view: 'contact', labelKey: 'footer.contact', fallback: 'Contact' },
     { view: 'terms', labelKey: 'footer.terms', fallback: 'Terms of Use' },

@@ -205,6 +205,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
                       else if (link.name === 'Delete Pages') onNavigate('delete-pages');
                       else if (link.name === 'Crop') onNavigate('crop-pdf');
                       else if (link.name === 'Edit') onNavigate('pdf-editor');
+                      else if (link.name === 'PDF Guide') onNavigate('guides');
                       else onNavigate('home');
                   }}
                   className="px-4 py-2 text-gray-800 dark:text-gray-200 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-gray-50/80 dark:hover:bg-slate-800/80 rounded-lg transition-colors font-medium whitespace-nowrap"
@@ -361,6 +362,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
                      else if (link.name === 'Delete Pages') onNavigate('delete-pages');
                      else if (link.name === 'Crop') onNavigate('crop-pdf');
                      else if (link.name === 'Edit') onNavigate('pdf-editor');
+                     else if (link.name === 'PDF Guide') onNavigate('guides');
                      else onNavigate('home');
                    }}
                    className="py-3 px-4 hover:bg-gray-50 dark:hover:bg-slate-800 rounded-xl text-gray-800 dark:text-gray-200 font-medium"

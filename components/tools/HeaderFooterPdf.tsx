@@ -12,6 +12,9 @@ import {
   AlignRight,
   LayoutTemplate,
   Plus,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
@@ -62,6 +65,7 @@ const HeaderFooterPdf: React.FC = () => {
   const [progress, setProgress] = useState(0);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [pageSize, setPageSize] = useState<{ width: number; height: number } | null>(null);
+  const [previewZoom, setPreviewZoom] = useState<number>(1.0);
 
   const [config, setConfig] = useState<HeaderFooterConfig>({
     topLeft: '',
@@ -78,6 +82,8 @@ const HeaderFooterPdf: React.FC = () => {
   });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const previewScrollRef = useRef<HTMLDivElement>(null);
+  const previewPinchRef = useRef<{ startDist: number; startZoom: number } | null>(null);
   const tasksRef = useRef<BatchQueueTask[]>(tasks);
   tasksRef.current = tasks;
   const skipConfigDirtyRef = useRef(true);
@@ -96,6 +102,17 @@ const HeaderFooterPdf: React.FC = () => {
     return () => revokeBatchTaskUrls(tasksRef.current);
   }, []);
 
+  const clampZoom = (val: number) => Math.max(0.4, Math.min(2.5, Math.round(val * 100) / 100));
+
+  const computeFitZoom = (dims: { width: number; height: number }) => {
+    const el = previewScrollRef.current;
+    if (!el) return 0.85;
+    const availW = Math.max(240, el.clientWidth - 64);
+    const availH = Math.max(280, el.clientHeight - 64);
+    const fit = Math.min(availW / dims.width, availH / dims.height, 1.25);
+    return clampZoom(fit);
+  };
+
   const loadPreview = async (file: File) => {
     setLoading(true);
     try {
@@ -104,9 +121,13 @@ const HeaderFooterPdf: React.FC = () => {
       const pdf = await loadingTask.promise;
       const page = await pdf.getPage(1);
 
-      const viewport = page.getViewport({ scale: 1.0 });
-      setPageSize({ width: viewport.width, height: viewport.height });
+      const baseViewport = page.getViewport({ scale: 1.0 });
+      const dims = { width: baseViewport.width, height: baseViewport.height };
+      setPageSize(dims);
+      setPreviewZoom(computeFitZoom(dims));
 
+      const hiResScale = 2.0;
+      const viewport = page.getViewport({ scale: hiResScale });
       const canvas = document.createElement('canvas');
       const context = canvas.getContext('2d');
       if (context) {
@@ -628,65 +649,199 @@ const HeaderFooterPdf: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex-1 bg-transparent p-8 flex items-center justify-center overflow-auto relative">
-          {loading && <Loader2 className="w-10 h-10 text-brand-500 animate-spin" />}
-          {!loading && previewImage && (
-            <div data-no-translate="true" dir="ltr" className="relative shadow-lg bg-white">
-              <img
-                src={previewImage}
-                alt="Preview"
-                className="max-h-[80vh] w-auto border border-gray-200 dark:border-slate-700"
-              />
-
-              <div
-                className="absolute top-0 left-0 right-0 px-[5%]"
-                style={{ paddingTop: `${(config.marginTop / (pageSize?.height || 792)) * 100}%` }}
+        <div className="flex-1 bg-transparent flex flex-col overflow-hidden relative min-h-[60vh]">
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-gray-200 dark:border-slate-800 z-10">
+            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+              Preview (Page 1)
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPreviewZoom((z) => clampZoom(z - 0.15))}
+                disabled={previewZoom <= 0.4 || loading || !previewImage}
+                title="Zoom Out"
+                aria-label="Zoom out preview"
+                className="p-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700 disabled:opacity-40 transition-colors"
               >
-                <div
-                  className="flex justify-between items-start text-xs leading-none"
-                  style={{
-                    fontFamily: config.fontFamily,
-                    fontSize: `${config.fontSize}px`,
-                    color: config.color,
-                  }}
-                >
-                  <div className="w-1/3 text-left whitespace-pre-wrap">
-                    {config.topLeft.replace(/\[page\]/g, '1').replace(/\[total\]/g, '5').replace(/\[date\]/g, '12/31/2024')}
-                  </div>
-                  <div className="w-1/3 text-center whitespace-pre-wrap">
-                    {config.topCenter.replace(/\[page\]/g, '1').replace(/\[total\]/g, '5').replace(/\[date\]/g, '12/31/2024')}
-                  </div>
-                  <div className="w-1/3 text-right whitespace-pre-wrap">
-                    {config.topRight.replace(/\[page\]/g, '1').replace(/\[total\]/g, '5').replace(/\[date\]/g, '12/31/2024')}
-                  </div>
-                </div>
-              </div>
+                <ZoomOut className="w-4 h-4" />
+              </button>
 
-              <div
-                className="absolute bottom-0 left-0 right-0 px-[5%]"
-                style={{ paddingBottom: `${(config.marginBottom / (pageSize?.height || 792)) * 100}%` }}
+              <select
+                value={
+                  [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5].some((v) => Math.abs(v - previewZoom) < 0.01)
+                    ? String([0.5, 0.75, 1, 1.25, 1.5, 2, 2.5].find((v) => Math.abs(v - previewZoom) < 0.01))
+                    : 'custom'
+                }
+                onChange={(e) => {
+                  const val = parseFloat(e.target.value);
+                  if (!Number.isNaN(val)) setPreviewZoom(clampZoom(val));
+                }}
+                disabled={loading || !previewImage}
+                aria-label="Preview zoom level"
+                className="h-8 px-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-gray-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500"
               >
-                <div
-                  className="flex justify-between items-end text-xs leading-none"
-                  style={{
-                    fontFamily: config.fontFamily,
-                    fontSize: `${config.fontSize}px`,
-                    color: config.color,
-                  }}
-                >
-                  <div className="w-1/3 text-left whitespace-pre-wrap">
-                    {config.bottomLeft.replace(/\[page\]/g, '1').replace(/\[total\]/g, '5').replace(/\[date\]/g, '12/31/2024')}
-                  </div>
-                  <div className="w-1/3 text-center whitespace-pre-wrap">
-                    {config.bottomCenter.replace(/\[page\]/g, '1').replace(/\[total\]/g, '5').replace(/\[date\]/g, '12/31/2024')}
-                  </div>
-                  <div className="w-1/3 text-right whitespace-pre-wrap">
-                    {config.bottomRight.replace(/\[page\]/g, '1').replace(/\[total\]/g, '5').replace(/\[date\]/g, '12/31/2024')}
-                  </div>
-                </div>
-              </div>
+                {![0.5, 0.75, 1, 1.25, 1.5, 2, 2.5].some((v) => Math.abs(v - previewZoom) < 0.01) && (
+                  <option value="custom">{Math.round(previewZoom * 100)}%</option>
+                )}
+                <option value="0.5">50%</option>
+                <option value="0.75">75%</option>
+                <option value="1">100%</option>
+                <option value="1.25">125%</option>
+                <option value="1.5">150%</option>
+                <option value="2">200%</option>
+                <option value="2.5">250%</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setPreviewZoom((z) => clampZoom(z + 0.15))}
+                disabled={previewZoom >= 2.5 || loading || !previewImage}
+                title="Zoom In"
+                aria-label="Zoom in preview"
+                className="p-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700 disabled:opacity-40 transition-colors"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => pageSize && setPreviewZoom(computeFitZoom(pageSize))}
+                disabled={loading || !previewImage || !pageSize}
+                title="Fit to screen"
+                aria-label="Fit preview to screen"
+                className="px-2.5 h-8 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700 disabled:opacity-40 flex items-center gap-1 transition-colors"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Fit</span>
+              </button>
             </div>
-          )}
+          </div>
+
+          <div
+            ref={previewScrollRef}
+            onWheel={(e) => {
+              if (e.ctrlKey || e.metaKey) {
+                e.preventDefault();
+                const factor = e.deltaY < 0 ? 1.1 : 0.9;
+                setPreviewZoom((z) => clampZoom(z * factor));
+              }
+            }}
+            onTouchStart={(e) => {
+              if (e.touches.length === 2) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                previewPinchRef.current = {
+                  startDist: Math.max(1, Math.hypot(dx, dy)),
+                  startZoom: previewZoom,
+                };
+              }
+            }}
+            onTouchMove={(e) => {
+              if (e.touches.length === 2 && previewPinchRef.current) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const dist = Math.hypot(dx, dy);
+                const ratio = dist / previewPinchRef.current.startDist;
+                setPreviewZoom(clampZoom(previewPinchRef.current.startZoom * ratio));
+              }
+            }}
+            onTouchEnd={(e) => {
+              if (e.touches.length < 2) {
+                previewPinchRef.current = null;
+              }
+            }}
+            className="flex-1 p-6 md:p-8 flex overflow-auto relative touch-pan-x touch-pan-y"
+          >
+            {loading && (
+              <div className="m-auto flex flex-col items-center gap-2">
+                <Loader2 className="w-10 h-10 text-brand-500 animate-spin" />
+              </div>
+            )}
+            {!loading && previewImage && (() => {
+              const pageW = pageSize?.width || 612;
+              const pageH = pageSize?.height || 792;
+              const scaledW = Math.round(pageW * previewZoom);
+              const scaledH = Math.round(pageH * previewZoom);
+              const sidePad = Math.max(8, 30 * previewZoom);
+              const datePreview = new Date().toLocaleDateString();
+              const formatPreview = (val: string) =>
+                val
+                  .replace(/\[page\]/g, '1')
+                  .replace(/\[total\]/g, '5')
+                  .replace(/\[date\]/g, datePreview);
+
+              return (
+                <div
+                  data-no-translate="true"
+                  dir="ltr"
+                  className="relative m-auto shrink-0 shadow-lg bg-white border border-gray-200 dark:border-slate-700"
+                  style={{ width: `${scaledW}px`, height: `${scaledH}px` }}
+                >
+                  <img
+                    src={previewImage}
+                    alt="Preview"
+                    className="w-full h-full block select-none pointer-events-none"
+                  />
+
+                  <div
+                    className="absolute top-0 left-0 right-0 pointer-events-none"
+                    style={{
+                      paddingTop: `${config.marginTop * previewZoom}px`,
+                      paddingLeft: `${sidePad}px`,
+                      paddingRight: `${sidePad}px`,
+                    }}
+                  >
+                    <div
+                      className="flex justify-between items-start leading-none"
+                      style={{
+                        fontFamily: config.fontFamily,
+                        fontSize: `${config.fontSize * previewZoom}px`,
+                        color: config.color,
+                      }}
+                    >
+                      <div className="w-1/3 text-left whitespace-pre-wrap">
+                        {formatPreview(config.topLeft)}
+                      </div>
+                      <div className="w-1/3 text-center whitespace-pre-wrap">
+                        {formatPreview(config.topCenter)}
+                      </div>
+                      <div className="w-1/3 text-right whitespace-pre-wrap">
+                        {formatPreview(config.topRight)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    className="absolute bottom-0 left-0 right-0 pointer-events-none"
+                    style={{
+                      paddingBottom: `${config.marginBottom * previewZoom}px`,
+                      paddingLeft: `${sidePad}px`,
+                      paddingRight: `${sidePad}px`,
+                    }}
+                  >
+                    <div
+                      className="flex justify-between items-end leading-none"
+                      style={{
+                        fontFamily: config.fontFamily,
+                        fontSize: `${config.fontSize * previewZoom}px`,
+                        color: config.color,
+                      }}
+                    >
+                      <div className="w-1/3 text-left whitespace-pre-wrap">
+                        {formatPreview(config.bottomLeft)}
+                      </div>
+                      <div className="w-1/3 text-center whitespace-pre-wrap">
+                        {formatPreview(config.bottomCenter)}
+                      </div>
+                      <div className="w-1/3 text-right whitespace-pre-wrap">
+                        {formatPreview(config.bottomRight)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
         </div>
       </div>
     </div>
