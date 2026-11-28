@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
+import JavaScriptObfuscator from 'javascript-obfuscator';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -136,7 +138,227 @@ if (typeof window !== 'undefined') {
 `
   : '';
 
-const finalJs = (firebaseCdnModuleHeader ? firebaseCdnModuleHeader + '\n' : '') + domPolyfill + '\n' + safeJsContent;
+// --- Toolazon Copyright, Domain Lock (toolazon.blogspot.*), & Anti-Tamper Protection ---
+const runtimeToken = 'TZ_' + crypto.randomBytes(10).toString('hex');
+
+const innerGateRaw = `
+window.__tz_gate_fn = function() {
+  try {
+    var w = window, d = document;
+    var h = (w.location && w.location.hostname ? String(w.location.hostname) : '').toLowerCase();
+    var okHost = /^([a-z0-9-]+\\.)?toolazon\\.blogspot(\\.[a-z]{2,3}){1,2}$/i.test(h) ||
+      h === 'www.blogger.com' || h === 'draft.blogger.com' || h === 'blogger.com' ||
+      (/\\.googleusercontent\\.com$/i.test(h) && /blogger\\.com|toolazon\\.blogspot/i.test(d.referrer || ''));
+    var mA = d.querySelector('meta[name="author"]');
+    var mC = d.querySelector('meta[name="copyright"]');
+    var okMeta = !!(mA && /toolazon/i.test(mA.content || '') && mC && /toolazon/i.test(mC.content || ''));
+    if (!okHost || !okMeta) return false;
+    var tok = w.__TZ_AUTH__;
+    if (!tok || typeof tok !== 'string' || tok !== '${runtimeToken}') return false;
+    return true;
+  } catch (e) {
+    return false;
+  }
+};
+`;
+
+const obfuscateGuard = (src) => {
+  const result = JavaScriptObfuscator.obfuscate(src, {
+    compact: true,
+    controlFlowFlattening: true,
+    controlFlowFlatteningThreshold: 0.75,
+    deadCodeInjection: false,
+    disableConsoleOutput: false,
+    identifierNamesGenerator: 'hexadecimal',
+    renameGlobals: false,
+    selfDefending: true,
+    splitStrings: true,
+    splitStringsChunkLength: 6,
+    stringArray: true,
+    stringArrayEncoding: ['rc4'],
+    stringArrayIndexShift: true,
+    stringArrayRotate: true,
+    stringArrayShuffle: true,
+    stringArrayWrappersCount: 2,
+    stringArrayWrappersType: 'function',
+    stringArrayThreshold: 1,
+    transformObjectKeys: true,
+    unicodeEscapeSequence: false
+  });
+  return makeJsSafeForXml(result.getObfuscatedCode());
+};
+
+const obfuscatedInnerGate = obfuscateGuard(innerGateRaw);
+
+const guardedCoreJs = makeJsSafeForXml(
+`(function(){${obfuscatedInnerGate}if(!window.__tz_gate_fn||!window.__tz_gate_fn()){var _r=document.getElementById('root');if(_r&&!_r.dataset.tzLocked){_r.dataset.tzLocked='1';_r.innerHTML='<div style="display:flex;justify-content:center;align-items:center;min-height:100vh;padding:24px;background:#f8fafc;font-family:Inter,system-ui,sans-serif;"><div style="max-width:480px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:32px;text-align:center;box-shadow:0 12px 32px rgba(15,23,42,0.08);"><h2 style="margin:0 0 10px;font-size:20px;font-weight:700;color:#0f172a;">Copyright Protected</h2><p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569;">This Toolazon web application is protected by copyright and licensed exclusively for toolazon.blogspot.com.</p><a href="https://toolazon.blogspot.com/" style="display:inline-block;padding:10px 20px;border-radius:10px;background:#9333ea;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;">Visit Official Toolazon Site</a></div></div>';}return;}try{delete window.__tz_gate_fn;delete window.__TZ_AUTH__;}catch(_e){}\n${safeJsContent}\n})();`
+);
+
+const computeCoreDigests = (str) => {
+  const norm = str.replace(/\s+/g, '');
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < norm.length; i++) {
+    const c = norm.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 = (h2 + ((c << 5) ^ (c >>> 3)) + (i & 255)) >>> 0;
+    h2 = Math.imul(h2 ^ (h1 >>> 16), 0x85ebca6b) >>> 0;
+  }
+  return {
+    h1: h1.toString(16).padStart(8, '0'),
+    h2: h2.toString(16).padStart(8, '0')
+  };
+};
+
+const { h1: coreDigest1, h2: coreDigest2 } = computeCoreDigests(guardedCoreJs);
+
+const outerGuardRaw = `
+(function() {
+  var w = window, d = document;
+  var lockTriggered = false;
+  var lockNoticeHtml = '<div style="display:flex;justify-content:center;align-items:center;min-height:100vh;padding:24px;background:#f8fafc;font-family:Inter,system-ui,sans-serif;"><div style="max-width:480px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:32px;text-align:center;box-shadow:0 12px 32px rgba(15,23,42,0.08);"><div style="width:48px;height:48px;margin:0 auto 14px;border-radius:12px;background:#faf5ff;color:#9333ea;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;">T</div><h2 style="margin:0 0 10px;font-size:20px;font-weight:700;color:#0f172a;">Unauthorized Copy Detected</h2><p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;">This source code is copyright protected by <strong>Toolazon</strong> and authorized exclusively to operate on <strong>toolazon.blogspot.com</strong>. Editing or cloning is not permitted.</p><a href="https://toolazon.blogspot.com/" style="display:inline-block;padding:10px 20px;border-radius:10px;background:#9333ea;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;">Open Official Toolazon</a></div></div>';
+
+  function neutralizeApis() {
+    var libs = ['PDFLib', 'pdfjsLib', 'JSZip', 'XLSX', 'jspdf', 'html2canvas', 'Tesseract'];
+    for (var i = 0; i < libs.length; i++) {
+      try {
+        Object.defineProperty(w, libs[i], {
+          value: Object.freeze({}),
+          writable: false,
+          configurable: false
+        });
+      } catch (e) {
+        try { w[libs[i]] = {}; } catch (err) {}
+      }
+    }
+  }
+
+  function lockDown() {
+    if (lockTriggered) return;
+    lockTriggered = true;
+    try { w.__TZ_LOCKED__ = true; } catch (e) {}
+    try { delete w.__TZ_AUTH__; } catch (e) {}
+    neutralizeApis();
+    var applyLockUi = function() {
+      var r = d.getElementById('root');
+      if (r) {
+        r.dataset.tzLocked = '1';
+        r.innerHTML = lockNoticeHtml;
+      }
+    };
+    applyLockUi();
+    if (d.readyState === 'loading') {
+      d.addEventListener('DOMContentLoaded', applyLockUi);
+    }
+    setTimeout(applyLockUi, 120);
+  }
+
+  function isHostAllowed() {
+    try {
+      var h = (w.location && w.location.hostname ? String(w.location.hostname) : '').toLowerCase();
+      if (!h) return false;
+      if (/^([a-z0-9-]+\\.)?toolazon\\.blogspot(\\.[a-z]{2,3}){1,2}$/i.test(h)) return true;
+      if (h === 'www.blogger.com' || h === 'draft.blogger.com' || h === 'blogger.com') return true;
+      if (/\\.googleusercontent\\.com$/i.test(h) && /blogger\\.com|toolazon\\.blogspot/i.test(d.referrer || '')) return true;
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isMetaIntact() {
+    try {
+      var mAuthor = d.querySelector('meta[name="author"]');
+      var mCopy = d.querySelector('meta[name="copyright"]');
+      if (!mAuthor || !/toolazon/i.test(mAuthor.content || '')) return false;
+      if (!mCopy || !/toolazon/i.test(mCopy.content || '') || !/toolazon\\.blogspot\\.com/i.test(mCopy.content || '')) return false;
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isPayloadIntact() {
+    try {
+      var el = d.getElementById('toolazon-app-script');
+      if (!el) return false;
+      var txt = el.textContent || el.innerHTML || '';
+      var sIdx = txt.indexOf('/*__TZ_P_START__*/');
+      var eIdx = txt.lastIndexOf('/*__TZ_P_END__*/');
+      if (sIdx === -1 || eIdx === -1 || eIdx <= sIdx) return false;
+      var payload = txt.slice(sIdx + 18, eIdx).replace(/\\s+/g, '');
+      var a = 0x811c9dc5, b = 0x9e3779b9;
+      for (var i = 0; i < payload.length; i++) {
+        var c = payload.charCodeAt(i);
+        a ^= c;
+        a = Math.imul(a, 0x01000193) >>> 0;
+        b = (b + ((c << 5) ^ (c >>> 3)) + (i & 255)) >>> 0;
+        b = Math.imul(b ^ (a >>> 16), 0x85ebca6b) >>> 0;
+      }
+      return (a.toString(16).padStart(8, '0') === '${coreDigest1}') &&
+             (b.toString(16).padStart(8, '0') === '${coreDigest2}');
+    } catch (e) {
+      return false;
+    }
+  }
+
+  if (!isHostAllowed() || !isMetaIntact() || !isPayloadIntact()) {
+    lockDown();
+    return;
+  }
+
+  try {
+    w.__TZ_AUTH__ = '${runtimeToken}';
+  } catch (e) {
+    lockDown();
+    return;
+  }
+
+  function checkFooterIntegrity() {
+    if (lockTriggered) return;
+    if (!isHostAllowed() || !isMetaIntact()) {
+      lockDown();
+      return;
+    }
+    var footer = d.querySelector('footer');
+    if (footer) {
+      var fTxt = footer.textContent || '';
+      if (!/toolazon/i.test(fTxt) || fTxt.indexOf('2013') === -1) {
+        lockDown();
+      }
+    }
+  }
+
+  if (typeof MutationObserver !== 'undefined') {
+    var attachObserver = function() {
+      var rootEl = d.getElementById('root');
+      if (!rootEl) return;
+      var obs = new MutationObserver(function() {
+        checkFooterIntegrity();
+      });
+      obs.observe(rootEl, { childList: true, subtree: true, characterData: true });
+    };
+    if (d.readyState === 'loading') {
+      d.addEventListener('DOMContentLoaded', attachObserver);
+    } else {
+      attachObserver();
+    }
+  }
+  setInterval(checkFooterIntegrity, 3000);
+})();
+`;
+
+const obfuscatedOuterGuard = obfuscateGuard(outerGuardRaw);
+
+const finalJs =
+  (firebaseCdnModuleHeader ? firebaseCdnModuleHeader + '\n' : '') +
+  domPolyfill +
+  '\n' +
+  obfuscatedOuterGuard +
+  '\n/*__TZ_P_START__*/' +
+  guardedCoreJs +
+  '/*__TZ_P_END__*/';
 
 // Schema.org Structured Data
 const schemaJsonLd = JSON.stringify([
@@ -241,6 +463,7 @@ const schemaJsonLd = JSON.stringify([
 
 const bloggerXml = `<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE html>
+<!-- Toolazon PDF Tools - Copyright (c) 2013-2026 Toolazon (https://toolazon.blogspot.com/). All Rights Reserved. Unauthorized copying, editing, or redistribution is prohibited. -->
 <html b:version='2' class='v2' expr:dir='data:blog.languageDirection' xmlns='http://www.w3.org/1999/xhtml' xmlns:b='http://www.google.com/2005/gml/b' xmlns:data='http://www.google.com/2005/gml/data' xmlns:expr='http://www.google.com/2005/gml/expr'>
   <head>
     <meta content='width=device-width, initial-scale=1, maximum-scale=1' name='viewport'/>
@@ -260,6 +483,7 @@ const bloggerXml = `<?xml version="1.0" encoding="UTF-8" ?>
     <meta content='Free all-in-one PDF tools to merge, split, compress, edit, convert, and sign PDF files directly in your browser. 100% private, instant, and secure.' name='description'/>
     <meta content='pdf tools, merge pdf, split pdf, compress pdf, edit pdf, pdf to word, excel to pdf, pdf to excel, crop pdf, watermark pdf, protect pdf, unlock pdf, ocr pdf, free pdf converter' name='keywords'/>
     <meta content='Toolazon' name='author'/>
+    <meta content='Copyright (c) Toolazon (https://toolazon.blogspot.com/). All Rights Reserved.' name='copyright'/>
     <meta content='#9333ea' name='theme-color'/>
     
     <!-- OpenGraph Social Metadata -->
@@ -590,6 +814,7 @@ ${finalJs}
 
 // Also generate standalone HTML with complete SEO, AdSense, and Google Search Console tags
 const standaloneHtml = `<!DOCTYPE html>
+<!-- Toolazon PDF Tools - Copyright (c) 2013-2026 Toolazon (https://toolazon.blogspot.com/). All Rights Reserved. Unauthorized copying, editing, or redistribution is prohibited. -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -606,12 +831,13 @@ const standaloneHtml = `<!DOCTYPE html>
     <!-- Search Engine Indexing & Robots Directives -->
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large" />
-    <link rel="canonical" href="https://toolazon.com/" />
+    <link rel="canonical" href="https://toolazon.blogspot.com/" />
 
     <!-- SEO Meta Tags -->
     <meta name="description" content="Free online PDF tools to merge, split, compress, edit, convert, and sign PDF files directly in your browser. 100% private, instant, and secure." />
     <meta name="keywords" content="pdf tools, merge pdf, split pdf, compress pdf, edit pdf, pdf to word, excel to pdf, pdf to excel, crop pdf, watermark pdf, protect pdf, unlock pdf, ocr pdf, free pdf converter" />
     <meta name="author" content="Toolazon" />
+    <meta name="copyright" content="Copyright (c) Toolazon (https://toolazon.blogspot.com/). All Rights Reserved." />
     <meta name="application-name" content="Toolazon PDF Tools" />
     <meta name="theme-color" content="#9333ea" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -861,7 +1087,7 @@ ${schemaJsonLd}
       </div>
     </noscript>
 
-    <script type="module">
+    <script id="toolazon-app-script" type="module">
 ${finalJs}
     </script>
   </body>
