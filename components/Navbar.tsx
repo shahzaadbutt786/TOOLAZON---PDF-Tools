@@ -34,6 +34,34 @@ const OTHER_PROJECTS = [
   },
 ];
 
+const SOCIAL_LINKS = [
+  {
+    name: 'Facebook',
+    href: 'https://www.facebook.com/toolazon',
+    path: 'M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z',
+  },
+  {
+    name: 'X (Twitter)',
+    href: 'https://x.com/toolazon',
+    path: 'M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z',
+  },
+  {
+    name: 'Instagram',
+    href: 'https://www.instagram.com/toolazon',
+    path: 'M7.8 2h8.4C19.4 2 22 4.6 22 7.8v8.4a5.8 5.8 0 0 1-5.8 5.8H7.8C4.6 22 2 19.4 2 16.2V7.8A5.8 5.8 0 0 1 7.8 2m-.2 2A3.6 3.6 0 0 0 4 7.6v8.8C4 18.39 5.61 20 7.6 20h8.8a3.6 3.6 0 0 0 3.6-3.6V7.6C20 5.61 18.39 4 16.4 4H7.6m9.65 1.5a1.25 1.25 0 0 1 1.25 1.25A1.25 1.25 0 0 1 17.25 8 1.25 1.25 0 0 1 16 6.75a1.25 1.25 0 0 1 1.25-1.25M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3z',
+  },
+  {
+    name: 'YouTube',
+    href: 'https://www.youtube.com/@toolazon',
+    path: 'M21.58 7.19a2.75 2.75 0 0 0-1.94-1.95C17.93 4.78 12 4.78 12 4.78s-5.93 0-7.64.46A2.75 2.75 0 0 0 2.42 7.19 28.8 28.8 0 0 0 2 12a28.8 28.8 0 0 0 .42 4.81 2.75 2.75 0 0 0 1.94 1.95c1.71.46 7.64.46 7.64.46s5.93 0 7.64-.46a2.75 2.75 0 0 0 1.94-1.95A28.8 28.8 0 0 0 22 12a28.8 28.8 0 0 0-.42-4.81zM10 15V9l5.2 3L10 15z',
+  },
+  {
+    name: 'LinkedIn',
+    href: 'https://www.linkedin.com/company/toolazon',
+    path: 'M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z',
+  },
+];
+
 const CategoryList = ({ category, onToolClick, t }: { category: ToolCategory | undefined, onToolClick: (id: string, e: React.MouseEvent) => void, t: any }) => {
   if (!category) return null;
   
@@ -61,7 +89,7 @@ const CategoryList = ({ category, onToolClick, t }: { category: ToolCategory | u
         {category.items.map((item) => (
           <li key={item.id}>
             <a 
-              href="#" 
+              href={`?tool=${encodeURIComponent(getViewForToolId(item.id))}`}
               onClick={(e) => onToolClick(item.id, e)}
               className="flex items-center text-gray-800 dark:text-gray-200 hover:text-brand-600 dark:hover:text-brand-400 group/item transition-colors"
             >
@@ -115,8 +143,8 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
   return (
     <>
     <nav className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md sticky top-0 z-50 shadow-md rounded-b-2xl border-b border-gray-100 dark:border-slate-800 transition-colors font-sans">
-      <div className="max-w-[1400px] mx-auto flex items-center justify-between px-4 md:px-8 h-[70px]">
-        <div className="flex items-center gap-8 h-full">
+      <div className="max-w-[1400px] mx-auto flex items-center justify-between px-4 md:px-8 min-h-[76px] py-1.5">
+        <div className="flex items-center gap-8 self-stretch">
           <div 
             className="group relative flex items-center gap-2.5 cursor-pointer flex-shrink-0 select-none rounded-2xl px-2.5 py-1.5 -mx-2.5 transition-all duration-300 ease-out hover:bg-brand-50/80 dark:hover:bg-brand-950/50 hover:ring-1 hover:ring-brand-200/80 dark:hover:ring-brand-800/60 active:scale-[0.98]"
             onClick={() => onNavigate('home')}
@@ -280,45 +308,67 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
 
-          {/* Right controls divider & icons */}
-          <div className="flex items-center gap-2 pl-3 border-l border-gray-200 dark:border-slate-700">
-            {/* Global Dark Mode Toggle */}
-            <button 
-              onClick={toggleDarkMode}
-              className="text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-amber-400 p-2 rounded-full hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
-              title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              aria-label="Toggle dark mode"
-            >
-              {isDarkMode ? (
-                <Sun className="w-5 h-5 text-amber-400" />
-              ) : (
-                <Moon className="w-5 h-5 text-gray-600 dark:text-gray-300" />
-              )}
-            </button>
+          {/* Right controls divider: Social links above Toggle, Globe & Theme Color */}
+          <div className="flex flex-col items-end justify-center gap-1.5 pl-3 border-l border-gray-200 dark:border-slate-700">
+            {/* Monochrome Social Links (match theme color on hover) */}
+            <div className="flex items-center justify-end gap-1" aria-label="Social media links">
+              {SOCIAL_LINKS.map((social) => (
+                <a
+                  key={social.name}
+                  href={social.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={social.name}
+                  aria-label={`Toolazon on ${social.name}`}
+                  className="toolazon-social-link w-5 h-5 rounded-md inline-flex items-center justify-center shrink-0"
+                >
+                  <svg viewBox="0 0 24 24" className="w-3 h-3 fill-current" aria-hidden="true">
+                    <path d={social.path} />
+                  </svg>
+                </a>
+              ))}
+            </div>
 
-            {/* Language Selector */}
-            <button 
-              onClick={() => setLangModalOpen(true)}
-              className="text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white p-2 rounded-full hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
-              title="Change Language"
-              aria-label="Change Language"
-            >
-               <Globe className="w-5 h-5" />
-            </button>
-            
-            {/* Theme Color Picker */}
-            <div 
-              className="relative w-6 h-6 rounded-full overflow-hidden shadow-sm cursor-pointer hover:scale-110 transition-transform border border-gray-200 dark:border-slate-700 ring-2 ring-white dark:ring-slate-900"
-              style={{ backgroundColor: themeColor }}
-              title="Choose theme color"
-            >
-              <input 
-                type="color" 
-                value={themeColor}
-                onChange={(e) => setThemeColor(e.target.value)}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                aria-label="Choose theme color"
-              />
+            {/* Toggle, Language Globe & Theme Color Picker */}
+            <div className="flex items-center justify-end gap-2">
+              {/* Global Dark Mode Toggle */}
+              <button 
+                onClick={toggleDarkMode}
+                className="text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-amber-400 p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
+                title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                aria-label="Toggle dark mode"
+              >
+                {isDarkMode ? (
+                  <Sun className="w-4.5 h-4.5 text-amber-400" />
+                ) : (
+                  <Moon className="w-4.5 h-4.5 text-gray-600 dark:text-gray-300" />
+                )}
+              </button>
+
+              {/* Language Selector */}
+              <button 
+                onClick={() => setLangModalOpen(true)}
+                className="text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
+                title="Change Language"
+                aria-label="Change Language"
+              >
+                <Globe className="w-4.5 h-4.5" />
+              </button>
+              
+              {/* Theme Color Picker */}
+              <div 
+                className="relative w-6 h-6 rounded-full overflow-hidden shadow-sm cursor-pointer hover:scale-110 transition-transform border border-gray-200 dark:border-slate-700 ring-2 ring-white dark:ring-slate-900"
+                style={{ backgroundColor: themeColor }}
+                title="Choose theme color"
+              >
+                <input 
+                  type="color" 
+                  value={themeColor}
+                  onChange={(e) => setThemeColor(e.target.value)}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  aria-label="Choose theme color"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -328,7 +378,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
       {mobileMenuOpen && (
         <div className="md:hidden absolute top-full left-0 w-full bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 shadow-xl py-4 px-4 flex flex-col space-y-2 z-40 max-h-[85vh] overflow-y-auto rounded-b-2xl">
 
-           {/* Dark Mode toggle for mobile */}
+           {/* Dark Mode toggle & Social links for mobile */}
            <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 dark:bg-slate-800/80 rounded-xl mb-1">
              <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 flex items-center gap-2">
                {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-gray-500" />}
@@ -340,6 +390,27 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
              >
                Toggle
              </button>
+           </div>
+
+           <div className="flex items-center justify-between px-4 py-2 bg-gray-50 dark:bg-slate-800/80 rounded-xl mb-1">
+             <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Follow Toolazon</span>
+             <div className="flex items-center gap-1.5">
+               {SOCIAL_LINKS.map((social) => (
+                 <a
+                   key={`mobile-${social.name}`}
+                   href={social.href}
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   title={social.name}
+                   aria-label={`Toolazon on ${social.name}`}
+                   className="toolazon-social-link w-6 h-6 rounded-md inline-flex items-center justify-center shrink-0"
+                 >
+                   <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current" aria-hidden="true">
+                     <path d={social.path} />
+                   </svg>
+                 </a>
+               ))}
+             </div>
            </div>
 
            {NAV_LINKS.filter(l => l.name !== 'All Tools').map((link) => {
@@ -418,7 +489,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
                    {cat.items.slice(0, 5).map(item => (
                      <a 
                        key={item.id} 
-                       href="#" 
+                       href={`?tool=${encodeURIComponent(getViewForToolId(item.id))}`}
                        onClick={(e) => handleToolClick(item.id, e)}
                        className="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-300 py-1 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
                      >

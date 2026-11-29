@@ -140,6 +140,36 @@ html.dark input[type="color"]::-webkit-color-swatch {
   transform: scale(1.7) rotate(360deg);
 }
 
+/* Navbar monochrome social icons matching active theme color on hover */
+.toolazon-social-link {
+  color: #09090b;
+  background-color: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.22);
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.toolazon-social-link:hover,
+.toolazon-social-link:focus-visible {
+  color: var(--theme-color, #9333ea);
+  border-color: var(--theme-color, #9333ea);
+  background-color: color-mix(in srgb, var(--theme-color, #9333ea) 12%, #ffffff);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+html.dark .toolazon-social-link {
+  color: #ffffff;
+  background-color: #09090b;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+html.dark .toolazon-social-link:hover,
+html.dark .toolazon-social-link:focus-visible {
+  color: var(--theme-color, #c084fc);
+  border-color: var(--theme-color, #c084fc);
+  background-color: color-mix(in srgb, var(--theme-color, #9333ea) 20%, #09090b);
+}
+
 /* 45-degree running light shade sweeping left-to-right across Footer */
 @keyframes toolazonFooterLightSweep {
   0% {

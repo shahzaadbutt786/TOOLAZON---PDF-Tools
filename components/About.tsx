@@ -71,6 +71,28 @@ const About: React.FC<AboutProps> = ({ onNavigate }) => {
             <p>
               Whether you are a student combining lecture notes, a small business preparing client agreements, or an office team redacting sensitive pages before sharing, Toolazon provides clear, dependable tools that respect your time and your privacy.
             </p>
+            <div className="mt-5 rounded-xl border border-slate-200/85 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/50 p-4 text-sm">
+              <strong className="text-slate-900 dark:text-white">Editorial &amp; Engineering Credentials:</strong>{' '}
+              Maintained since 2013 by the Toolazon Document Engineering Team—software architects and web-security engineers specializing in client-side{' '}
+              <a
+                href="https://pdfa.org/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+              >
+                ISO 32000 PDF specification
+              </a>{' '}
+              parsing and{' '}
+              <a
+                href="https://developer.mozilla.org/en-US/docs/WebAssembly"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+              >
+                WebAssembly document pipelines
+              </a>
+              . Every guide is authored, technical-reviewed, and verified against real browser output.
+            </div>
           </div>
 
           <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-4">

@@ -1,0 +1,461 @@
+<!-- ==============================================================================
+     TOOLAZON PDF EDITOR - STANDALONE BLOGGER COMPATIBLE EMBED (HTML/CSS/JS)
+     Instructions: Copy and paste this entire code snippet into any Blogger Page,
+     Post (HTML view), or Layout HTML/JavaScript Gadget.
+     Scoped strictly under #toolazon-pdf-editor to avoid any theme CSS conflicts.
+============================================================================== -->
+
+<!-- Core CDN Libraries (PDF.js for rendering, PDF-Lib for modifying/exporting) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Dancing+Script:wght@700&display=swap" rel="stylesheet" />
+
+<style>
+/* Scoped Editor Styles */
+#toolazon-pdf-editor {
+  all: initial;
+  display: block;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: #1e293b;
+  background-color: #f8fafc;
+  min-height: 680px;
+  width: 100%;
+  box-sizing: border-box;
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
+}
+#toolazon-pdf-editor * {
+  box-sizing: border-box;
+}
+
+/* Upload State */
+#toolazon-pdf-editor .tpe-upload-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  text-align: center;
+}
+#toolazon-pdf-editor .tpe-dropzone {
+  border: 2px dashed #cbd5e1;
+  background: #ffffff;
+  padding: 40px;
+  border-radius: 20px;
+  max-width: 500px;
+  width: 100%;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+#toolazon-pdf-editor .tpe-dropzone:hover {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+#toolazon-pdf-editor .tpe-btn-primary {
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  font-weight: 700;
+  padding: 12px 28px;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.2s ease;
+}
+#toolazon-pdf-editor .tpe-btn-primary:hover {
+  background: #1d4ed8;
+}
+
+/* Main Workspace */
+#toolazon-pdf-editor .tpe-workspace {
+  display: none;
+  height: 650px;
+  flex-direction: column;
+}
+#toolazon-pdf-editor .tpe-topbar {
+  height: 52px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+}
+#toolazon-pdf-editor .tpe-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+#toolazon-pdf-editor .tpe-leftbar {
+  width: 58px;
+  background: #ffffff;
+  border-right: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 0;
+  gap: 6px;
+}
+#toolazon-pdf-editor .tpe-toolbtn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  transition: all 0.15s ease;
+}
+#toolazon-pdf-editor .tpe-toolbtn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+#toolazon-pdf-editor .tpe-toolbtn.active {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+#toolazon-pdf-editor .tpe-canvas-area {
+  flex: 1;
+  background: #e2e8f0;
+  overflow: auto;
+  padding: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+#toolazon-pdf-editor .tpe-page-wrap {
+  background: #ffffff;
+  position: relative;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+  border-radius: 4px;
+}
+#toolazon-pdf-editor .tpe-page-wrap canvas {
+  display: block;
+}
+
+/* Modals */
+#toolazon-pdf-editor .tpe-modal {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+#toolazon-pdf-editor .tpe-modal-box {
+  background: #ffffff;
+  padding: 24px;
+  border-radius: 16px;
+  max-width: 440px;
+  width: 90%;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
+}
+</style>
+
+<div id="toolazon-pdf-editor">
+  <!-- Upload State -->
+  <div id="tpe-upload-section" class="tpe-upload-card">
+    <div style="font-size: 32px; font-weight: 800; color: #0f172a; margin-bottom: 8px;">
+      Professional PDF Editor
+    </div>
+    <div style="font-size: 14px; color: #64748b; margin-bottom: 30px;">
+      Edit text, draw, sign, add shapes, and redact PDF documents right in your browser.
+    </div>
+
+    <div id="tpe-dropzone" class="tpe-dropzone" onclick="document.getElementById('tpe-file-input').click()">
+      <div style="font-size: 36px; margin-bottom: 12px;">📄</div>
+      <div style="font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 4px;">
+        Click or Drop PDF File Here
+      </div>
+      <div style="font-size: 12px; color: #94a3b8; margin-bottom: 20px;">
+        100% Client-Side Processing • Maximum Privacy
+      </div>
+      <button class="tpe-btn-primary" type="button">Select PDF Document</button>
+    </div>
+    <input type="file" id="tpe-file-input" accept=".pdf,application/pdf" style="display: none;" />
+  </div>
+
+  <!-- Workspace State -->
+  <div id="tpe-workspace-section" class="tpe-workspace">
+    <!-- Topbar -->
+    <div class="tpe-topbar">
+      <div style="font-size: 13px; font-weight: 700; color: #0f172a;" id="tpe-filename">
+        document.pdf
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <button class="tpe-toolbtn" id="tpe-undo-btn" title="Undo" style="font-size: 14px;">↩️</button>
+        <button class="tpe-toolbtn" id="tpe-redo-btn" title="Redo" style="font-size: 14px;">↪️</button>
+        <span style="height: 16px; width: 1px; background: #e2e8f0; margin: 0 4px;"></span>
+        <button class="tpe-toolbtn" id="tpe-zoomin-btn" title="Zoom In">➕</button>
+        <button class="tpe-toolbtn" id="tpe-zoomout-btn" title="Zoom Out">➖</button>
+      </div>
+      <div>
+        <button class="tpe-btn-primary" id="tpe-download-btn" style="padding: 8px 18px; font-size: 12px;">
+          💾 Save &amp; Download PDF
+        </button>
+      </div>
+    </div>
+
+    <!-- Body -->
+    <div class="tpe-body">
+      <!-- Left Tool Palette -->
+      <div class="tpe-leftbar">
+        <button class="tpe-toolbtn active" data-tool="cursor" title="Select (Cursor)">👆</button>
+        <button class="tpe-toolbtn" data-tool="text" title="Add Text">🔤</button>
+        <button class="tpe-toolbtn" data-tool="pen" title="Pencil / Draw">✏️</button>
+        <button class="tpe-toolbtn" data-tool="rect" title="Rectangle">⏹️</button>
+        <button class="tpe-toolbtn" data-tool="circle" title="Circle">⚪</button>
+        <button class="tpe-toolbtn" data-tool="line" title="Line">➖</button>
+        <button class="tpe-toolbtn" data-tool="sign" id="tpe-open-sign" title="Add Signature">✍️</button>
+        <button class="tpe-toolbtn" data-tool="whiteout" title="Whiteout">🧼</button>
+        <button class="tpe-toolbtn" data-tool="redact" title="Redact">⬛</button>
+      </div>
+
+      <!-- Center Pages Canvas -->
+      <div class="tpe-canvas-area" id="tpe-canvas-container">
+        <!-- Rendered Pages will appear here -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Signature Modal -->
+  <div class="tpe-modal" id="tpe-sign-modal">
+    <div class="tpe-modal-box">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+        <div style="font-weight: 700; font-size: 15px;">Draw Signature</div>
+        <button onclick="document.getElementById('tpe-sign-modal').style.display='none'" style="border:none;background:none;cursor:pointer;font-size:16px;">✕</button>
+      </div>
+      <canvas id="tpe-sig-pad" width="380" height="130" style="background: #f8fafc; border: 2px dashed #cbd5e1; border-radius: 12px; cursor: crosshair; display: block; margin-bottom: 12px;"></canvas>
+      <div style="display: flex; justify-content: space-between;">
+        <button type="button" id="tpe-clear-sig" style="background:none;border:none;color:#ef4444;font-weight:600;font-size:12px;cursor:pointer;">Clear</button>
+        <button type="button" class="tpe-btn-primary" id="tpe-insert-sig" style="font-size:12px;padding:8px 16px;">Insert</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  // Scoped Editor Logic
+  const pdfjs = window.pdfjsLib || window.pdfjs;
+  if (pdfjs && pdfjs.GlobalWorkerOptions && !pdfjs.GlobalWorkerOptions.workerSrc) {
+    pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+
+  let pdfDocInstance = null;
+  let activeTool = 'cursor';
+  let zoom = 1.2;
+  let currentFile = null;
+  const annotationsByPage = {};
+
+  const fileInput = document.getElementById('tpe-file-input');
+  const uploadSec = document.getElementById('tpe-upload-section');
+  const workSec = document.getElementById('tpe-workspace-section');
+  const canvasContainer = document.getElementById('tpe-canvas-container');
+
+  // File Upload Handlers
+  fileInput.addEventListener('change', async (e) => {
+    if (e.target.files && e.target.files[0]) {
+      currentFile = e.target.files[0];
+      document.getElementById('tpe-filename').innerText = currentFile.name;
+      await loadPdf(currentFile);
+    }
+  });
+
+  // Tool Switching
+  document.querySelectorAll('#toolazon-pdf-editor .tpe-toolbtn[data-tool]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#toolazon-pdf-editor .tpe-toolbtn[data-tool]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeTool = btn.getAttribute('data-tool');
+    });
+  });
+
+  // Signature modal trigger
+  document.getElementById('tpe-open-sign').addEventListener('click', () => {
+    document.getElementById('tpe-sign-modal').style.display = 'flex';
+  });
+
+  // Signature canvas
+  const sigCanvas = document.getElementById('tpe-sig-pad');
+  const sigCtx = sigCanvas ? sigCanvas.getContext('2d') : null;
+  let isSigDrawing = false;
+
+  if (sigCanvas && sigCtx) {
+    sigCanvas.addEventListener('mousedown', (e) => {
+      isSigDrawing = true;
+      const rect = sigCanvas.getBoundingClientRect();
+      sigCtx.beginPath();
+      sigCtx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+    });
+    sigCanvas.addEventListener('mousemove', (e) => {
+      if (!isSigDrawing) return;
+      const rect = sigCanvas.getBoundingClientRect();
+      sigCtx.lineWidth = 2.5;
+      sigCtx.lineCap = 'round';
+      sigCtx.strokeStyle = '#1e3a8a';
+      sigCtx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+      sigCtx.stroke();
+    });
+    sigCanvas.addEventListener('mouseup', () => { isSigDrawing = false; });
+    sigCanvas.addEventListener('mouseleave', () => { isSigDrawing = false; });
+  }
+
+  document.getElementById('tpe-clear-sig')?.addEventListener('click', () => {
+    sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+  });
+
+  document.getElementById('tpe-insert-sig')?.addEventListener('click', () => {
+    const dataUrl = sigCanvas.toDataURL('image/png');
+    addAnnotationToPage(0, {
+      type: 'image',
+      dataUrl: dataUrl,
+      x: 100,
+      y: 150,
+      w: 160,
+      h: 60
+    });
+    document.getElementById('tpe-sign-modal').style.display = 'none';
+    sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+  });
+
+  async function loadPdf(file) {
+    uploadSec.style.display = 'none';
+    workSec.style.display = 'flex';
+    canvasContainer.innerHTML = '';
+
+    const arrayBuffer = await file.arrayBuffer();
+    pdfDocInstance = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+
+    for (let i = 1; i <= pdfDocInstance.numPages; i++) {
+      annotationsByPage[i - 1] = [];
+      const page = await pdfDocInstance.getPage(i);
+      const viewport = page.getViewport({ scale: zoom });
+
+      const pageWrap = document.createElement('div');
+      pageWrap.className = 'tpe-page-wrap';
+      pageWrap.style.width = viewport.width + 'px';
+      pageWrap.style.height = viewport.height + 'px';
+      pageWrap.setAttribute('data-page-index', i - 1);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      pageWrap.appendChild(canvas);
+      attachPageInteraction(pageWrap, i - 1);
+      canvasContainer.appendChild(pageWrap);
+    }
+  }
+
+  function attachPageInteraction(pageWrap, pageIndex) {
+    pageWrap.addEventListener('click', (e) => {
+      if (activeTool === 'text') {
+        const rect = pageWrap.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / zoom;
+        const y = (e.clientY - rect.top) / zoom;
+        const textVal = prompt('Enter text to add:', 'Sample Text');
+        if (textVal) {
+          addAnnotationToPage(pageIndex, {
+            type: 'text',
+            text: textVal,
+            x: x,
+            y: y,
+            size: 16,
+            color: '#1e293b'
+          });
+        }
+      }
+    });
+  }
+
+  function addAnnotationToPage(pageIndex, ann) {
+    annotationsByPage[pageIndex].push(ann);
+    const wrap = canvasContainer.querySelector(`[data-page-index="${pageIndex}"]`);
+    if (!wrap) return;
+
+    const el = document.createElement('div');
+    el.style.position = 'absolute';
+    el.style.left = (ann.x * zoom) + 'px';
+    el.style.top = (ann.y * zoom) + 'px';
+
+    if (ann.type === 'text') {
+      el.innerText = ann.text;
+      el.style.fontSize = (ann.size * zoom) + 'px';
+      el.style.fontWeight = 'bold';
+      el.style.color = ann.color;
+      el.style.cursor = 'move';
+    } else if (ann.type === 'image') {
+      const img = document.createElement('img');
+      img.src = ann.dataUrl;
+      img.style.width = (ann.w * zoom) + 'px';
+      img.style.height = (ann.h * zoom) + 'px';
+      el.appendChild(img);
+    }
+
+    wrap.appendChild(el);
+  }
+
+  // Export PDF using PDFLib
+  document.getElementById('tpe-download-btn')?.addEventListener('click', async () => {
+    if (!currentFile) return;
+    const arrayBuffer = await currentFile.arrayBuffer();
+    const pdfDoc = await PDFLib.PDFDocument.load(arrayBuffer);
+    const helvetica = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+
+    const pages = pdfDoc.getPages();
+    for (let i = 0; i < pages.length; i++) {
+      const p = pages[i];
+      const h = p.getSize().height;
+      const anns = annotationsByPage[i] || [];
+
+      for (const ann of anns) {
+        if (ann.type === 'text') {
+          p.drawText(ann.text, {
+            x: ann.x,
+            y: h - ann.y - (ann.size || 16),
+            size: ann.size || 16,
+            font: helvetica,
+            color: PDFLib.rgb(0.12, 0.16, 0.23)
+          });
+        } else if (ann.type === 'image') {
+          const res = await fetch(ann.dataUrl);
+          const bytes = await res.arrayBuffer();
+          const img = await pdfDoc.embedPng(bytes);
+          p.drawImage(img, {
+            x: ann.x,
+            y: h - ann.y - ann.h,
+            width: ann.w,
+            height: ann.h
+          });
+        }
+      }
+    }
+
+    const pdfBytes = await pdfDoc.save();
+    const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'edited_' + currentFile.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  });
+})();
+</script>

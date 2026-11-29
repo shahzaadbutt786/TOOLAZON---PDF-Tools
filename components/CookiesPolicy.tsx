@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Check, ExternalLink, RotateCcw } from 'lucide-react';
+import { Check, ExternalLink, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import InfoPageShell, { InfoPageSection } from './InfoPageShell';
+import { useCookieConsent } from '../contexts/CookieConsentContext';
 import { View } from '../types';
 
 interface CookiesPolicyProps {
@@ -64,6 +65,7 @@ const BROWSER_GUIDES = [
 
 const CookiesPolicy: React.FC<CookiesPolicyProps> = ({ onNavigate }) => {
   const [clearedNotice, setClearedNotice] = useState(false);
+  const { consent, hasResponded, openPreferences } = useCookieConsent();
 
   const handleClearLocalStorage = () => {
     try {
@@ -198,32 +200,66 @@ const CookiesPolicy: React.FC<CookiesPolicyProps> = ({ onNavigate }) => {
             You can clear recent-tool session history stored by Toolazon directly below, or configure your web browser to block or delete third-party cookies automatically.
           </p>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Reset Recent Tool Session History
-              </h3>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Clears locally saved recent-tool shortcuts from this browser session.
-              </p>
+          <div className="space-y-4">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Google AdSense &amp; Analytics Consent Preferences
+                </h3>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {hasResponded ? (
+                    <>
+                      Essential: <strong className="text-slate-700 dark:text-slate-200">Active</strong> · Analytics:{' '}
+                      <strong className="text-slate-700 dark:text-slate-200">
+                        {consent?.analytics ? 'Allowed' : 'Blocked'}
+                      </strong>{' '}
+                      · AdSense Personalization:{' '}
+                      <strong className="text-slate-700 dark:text-slate-200">
+                        {consent?.advertising ? 'Allowed' : 'Non-Personalized'}
+                      </strong>
+                    </>
+                  ) : (
+                    'No optional consent saved yet. Non-essential analytics and personalized ad cookies are currently denied.'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openPreferences}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Manage Cookie Consent</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={handleClearLocalStorage}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-300 dark:hover:border-brand-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
-            >
-              {clearedNotice ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Session History Cleared</span>
-                </>
-              ) : (
-                <>
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Clear Session History</span>
-                </>
-              )}
-            </button>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Reset Recent Tool Session History
+                </h3>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Clears locally saved recent-tool shortcuts from this browser session.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleClearLocalStorage}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-300 dark:hover:border-brand-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+              >
+                {clearedNotice ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>Session History Cleared</span>
+                  </>
+                ) : (
+                  <>
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Clear Session History</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </section>
 

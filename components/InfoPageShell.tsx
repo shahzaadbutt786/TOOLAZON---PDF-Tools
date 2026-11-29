@@ -8,7 +8,7 @@ export interface InfoPageSection {
 }
 
 interface InfoPageShellProps {
-  currentView: 'about' | 'contact' | 'terms' | 'privacy' | 'cookies';
+  currentView: 'about' | 'contact' | 'terms' | 'privacy' | 'cookies' | 'disclaimer';
   onNavigate: (view: View) => void;
   category: string;
   title: string;
@@ -18,12 +18,13 @@ interface InfoPageShellProps {
   children: React.ReactNode;
 }
 
-const TRUST_PAGES: { view: 'about' | 'contact' | 'terms' | 'privacy' | 'cookies'; label: string }[] = [
+const TRUST_PAGES: { view: 'about' | 'contact' | 'terms' | 'privacy' | 'cookies' | 'disclaimer'; label: string }[] = [
   { view: 'about', label: 'About Us' },
   { view: 'contact', label: 'Contact Us' },
   { view: 'terms', label: 'Terms & Conditions' },
   { view: 'privacy', label: 'Privacy Policy' },
   { view: 'cookies', label: 'Cookies Policy' },
+  { view: 'disclaimer', label: 'Disclaimer' },
 ];
 
 export const scrollToInfoSection = (id: string) => {

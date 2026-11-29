@@ -1066,11 +1066,11 @@ const CreateForms: React.FC<CreateFormsProps> = ({ embedded = false }) => {
             <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
               T
             </div>
-            <div className="hidden sm:block leading-tight">
-              <div className="text-xs font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            <div className="min-w-0 leading-tight">
+              <h1 className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
                 Toolazon Form Builder
-              </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              </h1>
+              <div className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400">
                 100% Client-Side AcroForm
               </div>
             </div>

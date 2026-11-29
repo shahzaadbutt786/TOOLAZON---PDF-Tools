@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",
-    "build": "NODE_ENV=production vite build && node scripts/build-blogger.js",
-    "build:blogger": "NODE_ENV=production vite build && node scripts/build-blogger.js",
+    "build": "NODE_ENV=production BLOGGER_BUNDLE=1 vite build && NODE_ENV=production vite build && node scripts/build-blogger.js",
+    "build:blogger": "NODE_ENV=production BLOGGER_BUNDLE=1 vite build && node scripts/build-blogger.js",
     "lint": "tsc --noEmit",
     "preview": "vite preview"
   },

@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { ArrowUp, ArrowUpRight, Check, ChevronDown, Globe, Moon, Sun } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
+import { useCookieConsent } from '../contexts/CookieConsentContext';
 import { LanguageCode, NavProps } from '../types';
 import LanguageModal from './LanguageModal';
 
 const Footer: React.FC<NavProps> = ({ onNavigate }) => {
   const { t, availableLanguages, language, setLanguage } = useLanguage();
   const { isDarkMode, toggleDarkMode } = useTheme();
+  const { openPreferences } = useCookieConsent();
   const [langModalOpen, setLangModalOpen] = useState(false);
 
   const currentYear = new Date().getFullYear();
@@ -56,6 +58,7 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
     { view: 'terms', labelKey: 'footer.terms', fallback: 'Terms of Use' },
     { view: 'privacy', labelKey: 'footer.privacy', fallback: 'Privacy Policy' },
     { view: 'cookies', labelKey: 'footer.cookies', fallback: 'Cookies' },
+    { view: 'disclaimer', labelKey: 'footer.disclaimer', fallback: 'Disclaimer' },
   ];
 
   const linkClassName =
@@ -169,15 +172,18 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
                 <ul className="space-y-2.5">
                   {popularTools.map((item) => (
                     <li key={item.labelKey}>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate(item.view)}
+                      <a
+                        href={`?tool=${encodeURIComponent(item.view)}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onNavigate(item.view);
+                        }}
                         className={linkClassName}
                       >
                         <span className="transition-transform duration-150 group-hover/link:translate-x-0.5">
                           {t(item.labelKey, item.fallback)}
                         </span>
-                      </button>
+                      </a>
                     </li>
                   ))}
                 </ul>
@@ -190,15 +196,18 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
                 <ul className="space-y-2.5">
                   {moreTools.map((item) => (
                     <li key={item.labelKey}>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate(item.view)}
+                      <a
+                        href={`?tool=${encodeURIComponent(item.view)}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onNavigate(item.view);
+                        }}
                         className={linkClassName}
                       >
                         <span className="transition-transform duration-150 group-hover/link:translate-x-0.5">
                           {t(item.labelKey, item.fallback)}
                         </span>
-                      </button>
+                      </a>
                     </li>
                   ))}
                 </ul>
@@ -211,17 +220,31 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
                 <ul className="space-y-2.5">
                   {companyLinks.map((item) => (
                     <li key={item.view}>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate(item.view)}
+                      <a
+                        href={`?tool=${encodeURIComponent(item.view)}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onNavigate(item.view);
+                        }}
                         className={linkClassName}
                       >
                         <span className="transition-transform duration-150 group-hover/link:translate-x-0.5">
                           {t(item.labelKey, item.fallback)}
                         </span>
-                      </button>
+                      </a>
                     </li>
                   ))}
+                  <li>
+                    <button
+                      type="button"
+                      onClick={openPreferences}
+                      className={linkClassName}
+                    >
+                      <span className="transition-transform duration-150 group-hover/link:translate-x-0.5">
+                        Cookie Settings
+                      </span>
+                    </button>
+                  </li>
                 </ul>
               </div>
 
@@ -290,19 +313,42 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-              <button
-                type="button"
-                onClick={() => onNavigate('privacy')}
+              <a
+                href="?tool=privacy"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('privacy');
+                }}
                 className="hover:text-brand-600 dark:hover:text-brand-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm whitespace-nowrap shrink-0"
               >
                 {t('footer.privacy', 'Privacy Policy')}
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('terms')}
+              </a>
+              <a
+                href="?tool=terms"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('terms');
+                }}
                 className="hover:text-brand-600 dark:hover:text-brand-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm whitespace-nowrap shrink-0"
               >
                 {t('footer.terms', 'Terms of Use')}
+              </a>
+              <a
+                href="?tool=disclaimer"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('disclaimer');
+                }}
+                className="hover:text-brand-600 dark:hover:text-brand-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm whitespace-nowrap shrink-0"
+              >
+                {t('footer.disclaimer', 'Disclaimer')}
+              </a>
+              <button
+                type="button"
+                onClick={openPreferences}
+                className="hover:text-brand-600 dark:hover:text-brand-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 rounded-sm whitespace-nowrap shrink-0"
+              >
+                Cookie Settings
               </button>
               <button
                 type="button"

@@ -64,7 +64,7 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
   guides: {
     view: 'guides',
     name: 'How-To PDF Guide',
-    title: 'How-To PDF Guide – Step-by-Step Instructions for All PDF Tools | Toolazon',
+    title: 'How-To PDF Guide – Step-by-Step Instructions | Toolazon',
     description:
       'Learn how to edit, merge, split, compress, convert, OCR, sign, redact, and secure PDF files with brief step-by-step guides for every Toolazon PDF utility.',
     ogTitle: 'Complete How-To PDF Guide for All PDF Tools | Toolazon',
@@ -186,7 +186,7 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
     name: 'Organize PDF',
     title: 'Organize & Reorder PDF Pages Online Free | Toolazon',
     description:
-      'Drag, sort, rotate, and rearrange PDF pages visually before exporting a neatly organized PDF document in your browser.',
+      'Drag, sort, rotate, duplicate, and rearrange PDF pages visually before exporting a neatly organized PDF document privately inside your browser.',
     ogTitle: 'Organize & Reorder PDF Pages Online Free | Toolazon',
     ogDescription:
       'Rearrange page order effortlessly with visual thumbnails and export a clean PDF with Toolazon.',
@@ -282,7 +282,7 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
     name: 'Rotate PDF',
     title: 'Rotate PDF Pages Online Free – 90° & 180° | Toolazon',
     description:
-      'Permanently rotate individual or all PDF pages 90 degrees left, right, or 180 degrees with instant visual thumbnails.',
+      'Permanently rotate individual or all PDF pages 90 degrees left, right, or 180 degrees with instant visual thumbnails right inside your browser.',
     ogTitle: 'Rotate PDF Pages Online Free – 90° & 180° | Toolazon',
     ogDescription:
       'Fix sideways or upside-down PDF scans permanently in one click right inside your browser.',
@@ -378,7 +378,7 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
     name: 'Flatten PDF',
     title: 'Flatten PDF Forms & Annotations Online Free | Toolazon',
     description:
-      'Convert interactive PDF form fields, checkboxes, signatures, and markups into static, non-editable page content.',
+      'Convert interactive PDF form fields, checkboxes, signatures, and markups into static, non-editable page content safely inside your browser.',
     ogTitle: 'Flatten PDF Forms & Annotations Online Free | Toolazon',
     ogDescription:
       'Make filled PDF forms and annotations permanent and read-only before sharing or archiving.',
@@ -390,7 +390,7 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
     name: 'Redact PDF',
     title: 'Redact PDF Online Free – Black Out Sensitive Text | Toolazon',
     description:
-      'Permanently black out confidential text, SSNs, emails, or visual areas inside PDFs before sharing documents externally.',
+      'Permanently black out confidential text, SSNs, emails, and visual regions inside PDF documents before sharing externally—100% browser-private.',
     ogTitle: 'Redact PDF Online Free – Black Out Sensitive Text | Toolazon',
     ogDescription:
       'Safely censor sensitive data and patterns out of PDF files right inside your browser.',
@@ -426,7 +426,7 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
     name: 'PDF To PowerPoint',
     title: 'Convert PDF to PowerPoint Presentation Online | Toolazon',
     description:
-      'Transform PDF slides and handouts into PowerPoint presentation files quickly right inside your browser with no uploads.',
+      'Transform PDF slides, reports, and handouts into editable PowerPoint presentation files quickly right inside your browser with zero uploads.',
     ogTitle: 'Convert PDF to PowerPoint Presentation Online | Toolazon',
     ogDescription:
       'Convert PDF documents into presentation slides effortlessly using Toolazon PDF to PPT.',
@@ -450,7 +450,7 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
     name: 'Extract Images',
     title: 'Extract Embedded Images from PDF Online Free | Toolazon',
     description:
-      'Pull embedded photos, diagrams, and graphics directly out of PDF documents as PNG/JPG images or a single ZIP archive.',
+      'Pull embedded photos, diagrams, and charts directly out of PDF documents as crisp PNG or JPG images or a ZIP archive privately in your browser.',
     ogTitle: 'Extract Embedded Images from PDF Online Free | Toolazon',
     ogDescription:
       'Recover all original photos and graphics embedded inside any PDF without taking screenshots.',
@@ -486,7 +486,7 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
     name: 'PowerPoint To PDF',
     title: 'Convert PowerPoint (.pptx) to PDF Online Free | Toolazon',
     description:
-      'Convert PowerPoint (.pptx) slide decks into compact, shareable PDF documents directly inside your web browser.',
+      'Convert PowerPoint (.pptx) slide decks into compact, shareable PDF documents with crisp layout directly inside your browser—100% private.',
     ogTitle: 'Convert PowerPoint (.pptx) to PDF Online Free | Toolazon',
     ogDescription:
       'Export PowerPoint presentations to clean PDF handouts fast and securely in your browser.',
@@ -510,7 +510,7 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
     name: 'HTML To PDF',
     title: 'Convert HTML Code or Files to PDF Online Free | Toolazon',
     description:
-      'Render raw HTML snippets or uploaded HTML files into formatted PDF pages with live preview and page margin controls.',
+      'Render raw HTML snippets or uploaded HTML web templates into formatted, paginated PDF documents with live preview and page margin controls.',
     ogTitle: 'Convert HTML Code or Files to PDF Online Free | Toolazon',
     ogDescription:
       'Convert HTML markup or web templates into clean paginated PDF files privately.',
@@ -582,7 +582,7 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
     name: 'Batch Rename PDF',
     title: 'Batch Rename Multiple PDF Files Online Free | Toolazon',
     description:
-      'Rename multiple PDF documents in bulk using custom prefixes, suffixes, text replacements, and sequential numbering.',
+      'Rename multiple PDF documents in bulk using custom prefixes, suffixes, text replacements, and sequential numbering directly inside your browser.',
     ogTitle: 'Batch Rename Multiple PDF Files Online Free | Toolazon',
     ogDescription:
       'Organize and bulk-rename PDF collections effortlessly and download them together in a ZIP.',
@@ -703,6 +703,17 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
     ogDescription:
       'Manage browser storage, advertising cookie preferences, and Google Ad Settings on Toolazon.',
     keywords: 'toolazon cookies policy, adsense cookies, browser storage settings',
+  },
+  disclaimer: {
+    view: 'disclaimer',
+    name: 'Disclaimer',
+    title: 'Disclaimer & Software Responsibility | Toolazon',
+    description:
+      'Read the Toolazon Disclaimer covering client-side document responsibility, software accuracy, external links, and Google AdSense advertising disclosure.',
+    ogTitle: 'Disclaimer & Software Responsibility | Toolazon',
+    ogDescription:
+      'Review important disclosures regarding client-side PDF processing, educational guides, and advertising transparency on Toolazon.',
+    keywords: 'toolazon disclaimer, pdf tools disclaimer, client side processing notice',
   },
 };
 
@@ -950,16 +961,12 @@ function buildFaqSchema(view: View, meta: ViewSeoEntry): Record<string, unknown>
   };
 }
 
-function upsertJsonLd(view: View, meta: ViewSeoEntry, canonicalUrl: string, baseOrigin: string): void {
-  if (typeof document === 'undefined' || !document.head) return;
-  let el = document.getElementById('toolazon-jsonld') as HTMLScriptElement | null;
-  if (!el) {
-    el = document.createElement('script');
-    el.id = 'toolazon-jsonld';
-    el.type = 'application/ld+json';
-    document.head.appendChild(el);
-  }
-
+function buildJsonLdSchemas(
+  view: View,
+  meta: ViewSeoEntry,
+  canonicalUrl: string,
+  baseOrigin: string
+): Record<string, unknown>[] {
   const schemas: Record<string, unknown>[] = [];
 
   if (view === 'home') {
@@ -1056,7 +1063,20 @@ function upsertJsonLd(view: View, meta: ViewSeoEntry, canonicalUrl: string, base
     schemas.push(faqSchema);
   }
 
-  el.textContent = JSON.stringify(schemas);
+  return schemas;
+}
+
+function upsertJsonLd(view: View, meta: ViewSeoEntry, canonicalUrl: string, baseOrigin: string): void {
+  if (typeof document === 'undefined' || !document.head) return;
+  let el = document.getElementById('toolazon-jsonld') as HTMLScriptElement | null;
+  if (!el) {
+    el = document.createElement('script');
+    el.id = 'toolazon-jsonld';
+    el.type = 'application/ld+json';
+    document.head.appendChild(el);
+  }
+
+  el.textContent = JSON.stringify(buildJsonLdSchemas(view, meta, canonicalUrl, baseOrigin));
 }
 
 export function syncDocumentSeo(view: View): void {
@@ -1093,6 +1113,11 @@ export function applySeoToHtmlTemplate(html: string, view: View, requestOrigin: 
   const ogDescEsc = escapeMetaContent(meta.ogDescription);
   const kwEsc = escapeMetaContent(meta.keywords);
   const urlEsc = escapeMetaContent(canonicalUrl);
+  const staticH1Esc = escapeMetaContent(
+    view === 'home'
+      ? 'Toolazon – Free Online PDF Tools, Document Editor & File Converters'
+      : meta.title.replace(/\s*\|\s*Toolazon.*$/i, '')
+  );
 
   let updated = html;
   updated = updated.replace(/<title>[\s\S]*?<\/title>/i, `<title>${titleEsc}</title>`);
@@ -1128,6 +1153,25 @@ export function applySeoToHtmlTemplate(html: string, view: View, requestOrigin: 
     /<link\s+rel=["']canonical["']\s+href=["'][^"']*["']\s*\/?>/i,
     `<link rel="canonical" href="${urlEsc}" />`
   );
+
+  if (view !== 'home') {
+    const jsonLdPayload = JSON.stringify(
+      buildJsonLdSchemas(view, meta, canonicalUrl, requestOrigin)
+    ).replace(/<\//g, '<\\/');
+    updated = updated.replace(
+      /(<script\s+id=["']toolazon-jsonld["'][^>]*>)[\s\S]*?(<\/script>)/i,
+      `$1${jsonLdPayload}$2`
+    );
+    updated = updated.replace(
+      /(<h1\s+id=["']toolazon-static-h1["'][^>]*>)[\s\S]*?(<\/h1>)/i,
+      `$1${staticH1Esc}$2`
+    );
+    updated = updated.replace(
+      /(<p\s+id=["']toolazon-static-desc["'][^>]*>)[\s\S]*?(<\/p>)/i,
+      `$1${descEsc}$2`
+    );
+  }
+
   return updated;
 }
 
@@ -1212,6 +1256,7 @@ export const ROUTE_VIEW_ALIASES: Record<string, View> = {
   'contact': 'contact',
   'contact-us': 'contact',
   'about': 'about',
+  'disclaimer': 'disclaimer',
   'guides': 'guides',
   'guide': 'guides',
   'pdf-guide': 'guides',

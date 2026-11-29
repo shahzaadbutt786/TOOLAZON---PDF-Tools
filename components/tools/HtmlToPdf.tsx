@@ -29,7 +29,7 @@ const HtmlToPdf: React.FC = () => {
 <head>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 32px; color: #1e293b; background: #ffffff; }
-    h1 { color: #9333ea; border-bottom: 2px solid #e9d5ff; padding-bottom: 12px; font-size: 26px; margin-top: 0; }
+    h2 { color: #9333ea; border-bottom: 2px solid #e9d5ff; padding-bottom: 12px; font-size: 26px; margin-top: 0; }
     p { line-height: 1.6; font-size: 15px; color: #475569; }
     .card { background: #faf5ff; border: 1px solid #d8b4fe; border-radius: 12px; padding: 20px; margin-top: 24px; }
     ul { padding-left: 20px; color: #334155; }
@@ -38,7 +38,7 @@ const HtmlToPdf: React.FC = () => {
   </style>
 </head>
 <body>
-  <h1>Toolazon Document Export</h1>
+  <h2>Toolazon Document Export</h2>
   <p>This is a rendered HTML document converted directly to a high-resolution PDF document.</p>
   
   <div class="card">

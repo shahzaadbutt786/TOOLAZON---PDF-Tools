@@ -265,11 +265,11 @@ export const GUIDES: Guide[] = [
 ];
 
 export const NAV_LINKS = [
-  { name: "All Tools", href: "#", hasDropdown: true },
-  { name: "Compress", href: "#" },
-  { name: "Edit", href: "#" },
-  { name: "Merge", href: "#" },
-  { name: "Delete Pages", href: "#" },
-  { name: "Crop", href: "#" },
-  { name: "PDF Guide", href: "#guides" },
+  { name: "All Tools", href: "?tool=home", hasDropdown: true },
+  { name: "Compress", href: "?tool=compress-pdf" },
+  { name: "Edit", href: "?tool=pdf-editor" },
+  { name: "Merge", href: "?tool=merge-pdf" },
+  { name: "Delete Pages", href: "?tool=delete-pages" },
+  { name: "Crop", href: "?tool=crop-pdf" },
+  { name: "PDF Guide", href: "?tool=guides" },
 ];

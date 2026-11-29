@@ -11,7 +11,7 @@ import {
   Lasso, Group, Ungroup,
   AlignStartVertical, AlignCenterVertical, AlignEndVertical,
   AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
-  FlipHorizontal2, FlipVertical2
+  FlipHorizontal2, FlipVertical2, SlidersHorizontal, SunMedium
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument, rgb, degrees } from 'pdf-lib';
@@ -77,6 +77,7 @@ import {
   stripMaskedImagesFromPdfPage,
   buildCleanPdfPageBytesWithoutMaskedImages,
   removeWhiteBackgroundFromDataUrl,
+  hexToRgbaString,
 } from './pdfEditorHelpers';
 import { SignatureModal } from './SignatureModal';
 
@@ -418,6 +419,8 @@ const ItemActionToolbar: React.FC<{
   const [urlDraft, setUrlDraft] = useState(ann.url || 'https://');
   const [colorOpen, setColorOpen] = useState(false);
   const [fillColorOpen, setFillColorOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [shadowOpen, setShadowOpen] = useState(false);
 
   useEffect(() => {
     setUrlDraft(ann.url || 'https://');
@@ -425,6 +428,10 @@ const ItemActionToolbar: React.FC<{
 
   const supportsFill = FILLABLE_SHAPE_TYPES.has(ann.type);
   const isNoFill = !ann.fillColor || ann.fillColor === 'transparent';
+  const isImage = ann.type === 'image';
+  const imgOpacityPct = Math.round((ann.opacity ?? 1) * 100);
+  const activeFilterCount =
+    (ann.filterGrayscale ? 1 : 0) + (ann.filterSepia ? 1 : 0) + (ann.filterInvert ? 1 : 0);
 
   const supportsColor =
     supportsFill ||
@@ -629,6 +636,362 @@ const ItemActionToolbar: React.FC<{
             <Plus className="w-3 h-3" />
           </button>
         </div>
+      )}
+
+      {isImage && (
+        <>
+          {/* Opacity Slider Control */}
+          <div
+            className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1"
+            title="Image Opacity / Transparency"
+          >
+            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+              Opacity
+            </span>
+            <input
+              type="range"
+              min={5}
+              max={100}
+              step={1}
+              value={imgOpacityPct}
+              aria-label="Image opacity"
+              onChange={(e) => onUpdate({ opacity: Number(e.target.value) / 100 }, false)}
+              onMouseUp={(e) =>
+                onUpdate({ opacity: Number((e.target as HTMLInputElement).value) / 100 }, true)
+              }
+              onTouchEnd={(e) =>
+                onUpdate({ opacity: Number((e.target as HTMLInputElement).value) / 100 }, true)
+              }
+              className="w-20 h-1.5 accent-brand-600 cursor-pointer"
+            />
+            <span className="text-[11px] font-bold tabular-nums text-slate-700 dark:text-slate-200 w-8 text-right">
+              {imgOpacityPct}%
+            </span>
+          </div>
+
+          {/* Image Filters Panel */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setShadowOpen(false);
+                setFiltersOpen((p) => !p);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap ${
+                filtersOpen || activeFilterCount > 0
+                  ? 'bg-brand-100 text-brand-700 border-brand-300 dark:bg-brand-900 dark:text-brand-200 dark:border-brand-700'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+              }`}
+              title="Image Filters (Grayscale, Sepia, Invert)"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+              <ChevronDown className="w-3 h-3 opacity-60" />
+            </button>
+
+            {filtersOpen && (
+              <div className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 p-3 rounded-xl z-[120] w-56 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                    Image Filters
+                  </span>
+                  {activeFilterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdate(
+                          { filterGrayscale: false, filterSepia: false, filterInvert: false },
+                          true
+                        )
+                      }
+                      className="text-[11px] font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdate({ filterGrayscale: !ann.filterGrayscale }, true)
+                    }
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                      ann.filterGrayscale
+                        ? 'bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-950 dark:text-brand-200 dark:border-brand-700'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <span>Grayscale</span>
+                    <span
+                      className="w-6 h-4 rounded border border-slate-300 dark:border-slate-600"
+                      style={{
+                        background: 'linear-gradient(135deg, #0f172a 0%, #64748b 50%, #e2e8f0 100%)',
+                      }}
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onUpdate({ filterSepia: !ann.filterSepia }, true)}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                      ann.filterSepia
+                        ? 'bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-950 dark:text-brand-200 dark:border-brand-700'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <span>Sepia</span>
+                    <span
+                      className="w-6 h-4 rounded border border-slate-300 dark:border-slate-600"
+                      style={{
+                        background: 'linear-gradient(135deg, #451a03 0%, #92400e 50%, #fde68a 100%)',
+                      }}
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onUpdate({ filterInvert: !ann.filterInvert }, true)}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                      ann.filterInvert
+                        ? 'bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-950 dark:text-brand-200 dark:border-brand-700'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    <span>Invert</span>
+                    <span
+                      className="w-6 h-4 rounded border border-slate-300 dark:border-slate-600"
+                      style={{
+                        background: 'linear-gradient(135deg, #ffffff 50%, #0f172a 50%)',
+                      }}
+                    />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Configurable Drop Shadow Panel */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setFiltersOpen(false);
+                setShadowOpen((p) => !p);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap ${
+                shadowOpen || ann.shadowEnabled
+                  ? 'bg-brand-100 text-brand-700 border-brand-300 dark:bg-brand-900 dark:text-brand-200 dark:border-brand-700'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+              }`}
+              title="Configure Image Drop Shadow"
+            >
+              <SunMedium className="w-3.5 h-3.5" />
+              <span>Shadow</span>
+              <ChevronDown className="w-3 h-3 opacity-60" />
+            </button>
+
+            {shadowOpen && (
+              <div className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 p-3 rounded-xl z-[120] w-64 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                    Drop Shadow
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(ann.shadowEnabled)}
+                    onClick={() => {
+                      const next = !ann.shadowEnabled;
+                      onUpdate(
+                        {
+                          shadowEnabled: next,
+                          shadowColor: ann.shadowColor || '#000000',
+                          shadowBlur: ann.shadowBlur ?? 10,
+                          shadowOffsetX: ann.shadowOffsetX ?? 4,
+                          shadowOffsetY: ann.shadowOffsetY ?? 6,
+                          shadowOpacity: ann.shadowOpacity ?? 0.35,
+                        },
+                        true
+                      );
+                    }}
+                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                      ann.shadowEnabled ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                        ann.shadowEnabled ? 'translate-x-4' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="space-y-2.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      <span>Blur</span>
+                      <span className="tabular-nums">{ann.shadowBlur ?? 10}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={30}
+                      step={1}
+                      value={ann.shadowBlur ?? 10}
+                      onChange={(e) =>
+                        onUpdate({ shadowEnabled: true, shadowBlur: Number(e.target.value) }, false)
+                      }
+                      onMouseUp={(e) =>
+                        onUpdate(
+                          {
+                            shadowEnabled: true,
+                            shadowBlur: Number((e.target as HTMLInputElement).value),
+                          },
+                          true
+                        )
+                      }
+                      className="w-full h-1.5 accent-brand-600 cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        <span>Offset X</span>
+                        <span className="tabular-nums">{ann.shadowOffsetX ?? 4}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-20}
+                        max={20}
+                        step={1}
+                        value={ann.shadowOffsetX ?? 4}
+                        onChange={(e) =>
+                          onUpdate(
+                            { shadowEnabled: true, shadowOffsetX: Number(e.target.value) },
+                            false
+                          )
+                        }
+                        onMouseUp={(e) =>
+                          onUpdate(
+                            {
+                              shadowEnabled: true,
+                              shadowOffsetX: Number((e.target as HTMLInputElement).value),
+                            },
+                            true
+                          )
+                        }
+                        className="w-full h-1.5 accent-brand-600 cursor-pointer"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        <span>Offset Y</span>
+                        <span className="tabular-nums">{ann.shadowOffsetY ?? 6}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-20}
+                        max={20}
+                        step={1}
+                        value={ann.shadowOffsetY ?? 6}
+                        onChange={(e) =>
+                          onUpdate(
+                            { shadowEnabled: true, shadowOffsetY: Number(e.target.value) },
+                            false
+                          )
+                        }
+                        onMouseUp={(e) =>
+                          onUpdate(
+                            {
+                              shadowEnabled: true,
+                              shadowOffsetY: Number((e.target as HTMLInputElement).value),
+                            },
+                            true
+                          )
+                        }
+                        className="w-full h-1.5 accent-brand-600 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      <span>Shadow Opacity</span>
+                      <span className="tabular-nums">
+                        {Math.round((ann.shadowOpacity ?? 0.35) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={5}
+                      max={100}
+                      step={5}
+                      value={Math.round((ann.shadowOpacity ?? 0.35) * 100)}
+                      onChange={(e) =>
+                        onUpdate(
+                          { shadowEnabled: true, shadowOpacity: Number(e.target.value) / 100 },
+                          false
+                        )
+                      }
+                      onMouseUp={(e) =>
+                        onUpdate(
+                          {
+                            shadowEnabled: true,
+                            shadowOpacity: Number((e.target as HTMLInputElement).value) / 100,
+                          },
+                          true
+                        )
+                      }
+                      className="w-full h-1.5 accent-brand-600 cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      Shadow Color
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {['#000000', '#334155', '#1d4ed8', '#7c3aed'].map((sc) => (
+                        <button
+                          key={sc}
+                          type="button"
+                          onClick={() =>
+                            onUpdate({ shadowEnabled: true, shadowColor: sc }, true)
+                          }
+                          className={`w-5 h-5 rounded-full border ${
+                            (ann.shadowColor || '#000000').toLowerCase() === sc
+                              ? 'ring-2 ring-brand-500 border-white'
+                              : 'border-slate-300 dark:border-slate-600'
+                          }`}
+                          style={{ backgroundColor: sc }}
+                          title={`Shadow color ${sc}`}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        value={
+                          ann.shadowColor && ann.shadowColor.startsWith('#') && ann.shadowColor.length === 7
+                            ? ann.shadowColor
+                            : '#000000'
+                        }
+                        onChange={(e) =>
+                          onUpdate({ shadowEnabled: true, shadowColor: e.target.value }, true)
+                        }
+                        className="w-5 h-5 rounded-full border border-slate-300 cursor-pointer bg-transparent"
+                        title="Custom shadow color"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5" />
+        </>
       )}
 
       {isFlippableAnnotation(ann) && onFlip && (
@@ -2173,17 +2536,36 @@ const AnnotationItem: React.FC<{
       >
 
       {ann.type === 'image' && ann.dataUrl && (
-        <img
-          src={ann.dataUrl}
-          alt="Inserted"
-          draggable={false}
-          style={
-            ann.flipX || ann.flipY
-              ? { transform: `scale(${ann.flipX ? -1 : 1}, ${ann.flipY ? -1 : 1})` }
-              : undefined
-          }
-          className="w-full h-full object-contain pointer-events-none select-none"
-        />
+        <div
+          className="w-full h-full pointer-events-none select-none"
+          style={{
+            opacity: ann.opacity ?? 1,
+            filter: ann.shadowEnabled
+              ? `drop-shadow(${(ann.shadowOffsetX ?? 4) * scale}px ${(ann.shadowOffsetY ?? 6) * scale}px ${(ann.shadowBlur ?? 10) * scale}px ${hexToRgbaString(ann.shadowColor || '#000000', ann.shadowOpacity ?? 0.35)})`
+              : undefined,
+          }}
+        >
+          <img
+            src={ann.dataUrl}
+            alt="Inserted"
+            draggable={false}
+            style={{
+              transform:
+                ann.flipX || ann.flipY
+                  ? `scale(${ann.flipX ? -1 : 1}, ${ann.flipY ? -1 : 1})`
+                  : undefined,
+              filter:
+                [
+                  ann.filterGrayscale ? 'grayscale(100%)' : '',
+                  ann.filterSepia ? 'sepia(100%)' : '',
+                  ann.filterInvert ? 'invert(100%)' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined,
+            }}
+            className="w-full h-full object-contain pointer-events-none select-none"
+          />
+        </div>
       )}
 
       {ann.type === 'rect' && (
@@ -6649,29 +7031,48 @@ const PdfEditor: React.FC = () => {
               rotate: rot !== 0 ? degrees(-rot) : undefined,
             });
           } else if (ann.type === 'image' && ann.dataUrl) {
+            const w = ann.width || 120;
+            const h = ann.height || 120;
             const normalized = await normalizeImageForPdf(
               ann.dataUrl,
               Boolean(ann.flipX),
-              Boolean(ann.flipY)
+              Boolean(ann.flipY),
+              {
+                filterGrayscale: Boolean(ann.filterGrayscale),
+                filterSepia: Boolean(ann.filterSepia),
+                filterInvert: Boolean(ann.filterInvert),
+                shadowEnabled: Boolean(ann.shadowEnabled),
+                shadowColor: ann.shadowColor || '#000000',
+                shadowBlur: ann.shadowBlur ?? 10,
+                shadowOffsetX: ann.shadowOffsetX ?? 4,
+                shadowOffsetY: ann.shadowOffsetY ?? 6,
+                shadowOpacity: ann.shadowOpacity ?? 0.35,
+                targetWidth: w,
+                targetHeight: h,
+              }
             );
             const image =
               normalized.format === 'png'
                 ? await newPdf.embedPng(normalized.bytes)
                 : await newPdf.embedJpg(normalized.bytes);
             const dims = image.scale(1);
-            const w = ann.width || dims.width;
-            const h = ann.height || dims.height;
-            const cxPdf = ann.x + w / 2;
-            const cyPdf = height - ann.y - h / 2;
+            const baseW = ann.width || dims.width;
+            const baseH = ann.height || dims.height;
+            const padPt = normalized.padPt || 0;
+            const drawW = baseW + padPt * 2;
+            const drawH = baseH + padPt * 2;
+            const cxPdf = ann.x + baseW / 2;
+            const cyPdf = height - ann.y - baseH / 2;
             const origin =
               rot !== 0
-                ? getPdfRotatedRectOrigin(cxPdf, cyPdf, w, h, rot)
-                : { x: ann.x, y: height - ann.y - h };
+                ? getPdfRotatedRectOrigin(cxPdf, cyPdf, drawW, drawH, rot)
+                : { x: ann.x - padPt, y: height - ann.y - baseH - padPt };
             pdfPage.drawImage(image, {
               x: origin.x,
               y: origin.y,
-              width: w,
-              height: h,
+              width: drawW,
+              height: drawH,
+              opacity: ann.opacity ?? 1,
               rotate: rot !== 0 ? degrees(-rot) : undefined,
             });
           } else if (ann.type === 'highlight' && !ann.points) {

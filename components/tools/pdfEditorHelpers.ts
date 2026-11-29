@@ -94,6 +94,16 @@ export interface Annotation {
   sourcePdfImageId?: string;
   bgRemoved?: boolean;
   origDataUrl?: string;
+  opacity?: number;
+  filterGrayscale?: boolean;
+  filterSepia?: boolean;
+  filterInvert?: boolean;
+  shadowEnabled?: boolean;
+  shadowColor?: string;
+  shadowBlur?: number;
+  shadowOffsetX?: number;
+  shadowOffsetY?: number;
+  shadowOpacity?: number;
 }
 
 export interface TextChange {
@@ -675,48 +685,177 @@ export function splitWidePdfTextRun(params: {
   }
 }
 
+export function hexToRgbaString(hex: string, alpha = 1): string {
+  const clean = (hex || '#000000').replace('#', '').trim();
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const r = parseInt(full.slice(0, 2), 16) || 0;
+  const g = parseInt(full.slice(2, 4), 16) || 0;
+  const b = parseInt(full.slice(4, 6), 16) || 0;
+  const a = Math.max(0, Math.min(1, alpha));
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
+export interface ImagePdfExportEffects {
+  filterGrayscale?: boolean;
+  filterSepia?: boolean;
+  filterInvert?: boolean;
+  shadowEnabled?: boolean;
+  shadowColor?: string;
+  shadowBlur?: number;
+  shadowOffsetX?: number;
+  shadowOffsetY?: number;
+  shadowOpacity?: number;
+  targetWidth?: number;
+  targetHeight?: number;
+}
+
 /**
  * Convert non-PNG/JPG image dataUrls (e.g. WebP, SVG) cleanly to PNG bytes for pdf-lib embedding,
- * and bake optional horizontal/vertical flips into PNG bytes so PDF readers render mirrored images reliably.
+ * and bake optional horizontal/vertical flips, filters (grayscale/sepia/invert), and drop-shadow
+ * into PNG bytes so PDF readers render edited images accurately.
  */
 export async function normalizeImageForPdf(
   dataUrl: string,
   flipX = false,
-  flipY = false
-): Promise<{ bytes: ArrayBuffer; format: 'png' | 'jpg' }> {
-  if (!flipX && !flipY) {
+  flipY = false,
+  effects?: ImagePdfExportEffects
+): Promise<{ bytes: ArrayBuffer; format: 'png' | 'jpg'; padPt: number }> {
+  const hasFilters = Boolean(
+    effects?.filterGrayscale || effects?.filterSepia || effects?.filterInvert
+  );
+  const hasShadow = Boolean(effects?.shadowEnabled);
+
+  if (!flipX && !flipY && !hasFilters && !hasShadow) {
     if (dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg')) {
       const bytes = await fetch(dataUrl).then((r) => r.arrayBuffer());
-      return { bytes, format: 'jpg' };
+      return { bytes, format: 'jpg', padPt: 0 };
     }
     if (dataUrl.startsWith('data:image/png')) {
       const bytes = await fetch(dataUrl).then((r) => r.arrayBuffer());
-      return { bytes, format: 'png' };
+      return { bytes, format: 'png', padPt: 0 };
     }
   }
 
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth || 200;
-      canvas.height = img.naturalHeight || 200;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
+      const natW = Math.max(1, img.naturalWidth || 200);
+      const natH = Math.max(1, img.naturalHeight || 200);
+      const workCanvas = document.createElement('canvas');
+      workCanvas.width = natW;
+      workCanvas.height = natH;
+      const workCtx = workCanvas.getContext('2d');
+      if (!workCtx) {
         reject(new Error('Canvas context unavailable'));
         return;
       }
-      ctx.save();
+
+      workCtx.save();
       if (flipX || flipY) {
-        ctx.translate(flipX ? canvas.width : 0, flipY ? canvas.height : 0);
-        ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+        workCtx.translate(flipX ? natW : 0, flipY ? natH : 0);
+        workCtx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
       }
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      ctx.restore();
-      const pngUrl = canvas.toDataURL('image/png');
+      workCtx.drawImage(img, 0, 0, natW, natH);
+      workCtx.restore();
+
+      if (hasFilters) {
+        const imgData = workCtx.getImageData(0, 0, natW, natH);
+        const px = imgData.data;
+        const useGray = Boolean(effects?.filterGrayscale);
+        const useSepia = Boolean(effects?.filterSepia);
+        const useInvert = Boolean(effects?.filterInvert);
+
+        for (let i = 0; i < px.length; i += 4) {
+          if (px[i + 3] === 0) continue;
+          let r = px[i];
+          let g = px[i + 1];
+          let b = px[i + 2];
+
+          if (useGray) {
+            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            r = lum;
+            g = lum;
+            b = lum;
+          }
+          if (useSepia) {
+            const sr = Math.min(255, r * 0.393 + g * 0.769 + b * 0.189);
+            const sg = Math.min(255, r * 0.349 + g * 0.686 + b * 0.168);
+            const sb = Math.min(255, r * 0.272 + g * 0.534 + b * 0.131);
+            r = sr;
+            g = sg;
+            b = sb;
+          }
+          if (useInvert) {
+            r = 255 - r;
+            g = 255 - g;
+            b = 255 - b;
+          }
+
+          px[i] = Math.round(Math.max(0, Math.min(255, r)));
+          px[i + 1] = Math.round(Math.max(0, Math.min(255, g)));
+          px[i + 2] = Math.round(Math.max(0, Math.min(255, b)));
+        }
+        workCtx.putImageData(imgData, 0, 0);
+      }
+
+      let finalCanvas = workCanvas;
+      let padPt = 0;
+
+      if (hasShadow) {
+        const blurPt = Math.max(0, effects?.shadowBlur ?? 10);
+        const offXPt = effects?.shadowOffsetX ?? 4;
+        const offYPt = effects?.shadowOffsetY ?? 6;
+        const shadowAlpha = Math.max(0, Math.min(1, effects?.shadowOpacity ?? 0.35));
+        const shadowHex = effects?.shadowColor || '#000000';
+        padPt = Math.ceil(blurPt * 2 + Math.max(Math.abs(offXPt), Math.abs(offYPt)) + 4);
+
+        const targetW = Math.max(1, effects?.targetWidth || natW);
+        const targetH = Math.max(1, effects?.targetHeight || natH);
+        const rawScaleX = natW / targetW;
+        const rawScaleY = natH / targetH;
+        const rawPxPerPt = Math.max(1, Math.min(4, (rawScaleX + rawScaleY) / 2));
+
+        let drawW = natW;
+        let drawH = natH;
+        let padPx = Math.ceil(padPt * rawPxPerPt);
+        const maxTotalDim = 2400;
+        const totalW = drawW + padPx * 2;
+        const totalH = drawH + padPx * 2;
+        const downRatio = Math.max(totalW, totalH) > maxTotalDim
+          ? maxTotalDim / Math.max(totalW, totalH)
+          : 1;
+
+        drawW = Math.max(1, Math.round(drawW * downRatio));
+        drawH = Math.max(1, Math.round(drawH * downRatio));
+        padPx = Math.max(1, Math.round(padPx * downRatio));
+        const effPxPerPt = rawPxPerPt * downRatio;
+
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = drawW + padPx * 2;
+        outCanvas.height = drawH + padPx * 2;
+        const outCtx = outCanvas.getContext('2d');
+        if (outCtx) {
+          outCtx.save();
+          outCtx.shadowColor = hexToRgbaString(shadowHex, shadowAlpha);
+          outCtx.shadowBlur = blurPt * effPxPerPt;
+          outCtx.shadowOffsetX = offXPt * effPxPerPt;
+          outCtx.shadowOffsetY = offYPt * effPxPerPt;
+          outCtx.drawImage(workCanvas, padPx, padPx, drawW, drawH);
+          outCtx.restore();
+          finalCanvas = outCanvas;
+        }
+      }
+
+      const pngUrl = finalCanvas.toDataURL('image/png');
       fetch(pngUrl)
         .then((r) => r.arrayBuffer())
-        .then((bytes) => resolve({ bytes, format: 'png' }))
+        .then((bytes) => resolve({ bytes, format: 'png', padPt }))
         .catch(reject);
     };
     img.onerror = () => reject(new Error('Failed to decode image'));
@@ -2228,7 +2367,12 @@ export function isPromotedImageModified(
     normalizeRotation(ann.rotation) !== 0 ||
     Boolean(ann.flipX) ||
     Boolean(ann.flipY) ||
-    Boolean(ann.bgRemoved)
+    Boolean(ann.bgRemoved) ||
+    (ann.opacity !== undefined && ann.opacity < 0.999) ||
+    Boolean(ann.filterGrayscale) ||
+    Boolean(ann.filterSepia) ||
+    Boolean(ann.filterInvert) ||
+    Boolean(ann.shadowEnabled)
   );
 }
 

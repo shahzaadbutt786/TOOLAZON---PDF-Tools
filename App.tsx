@@ -1,77 +1,80 @@
-import React, { useState, useEffect, ReactNode, ErrorInfo, Component } from 'react';
+import React, { useState, useEffect, ReactNode, ErrorInfo, Component, Suspense, lazy } from 'react';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import ToolsGrid from './components/ToolsGrid';
 import Guides from './components/Guides';
 import Footer from './components/Footer';
-import ExtractPages from './components/tools/ExtractPages';
-import CompressPdf from './components/tools/CompressPdf';
-import MergePdf from './components/tools/MergePdf';
-import AlternateMixPdf from './components/tools/AlternateMixPdf';
-import DeletePages from './components/tools/DeletePages';
-import CropPdf from './components/tools/CropPdf';
-import PdfEditor from './components/tools/PdfEditor';
-import PdfToWord from './components/tools/PdfToWord';
-import SplitPdf from './components/tools/SplitPdf';
-import EditMetadata from './components/tools/EditMetadata';
-import OrganizePdf from './components/tools/OrganizePdf';
-import HeaderFooterPdf from './components/tools/HeaderFooterPdf';
-import ExcelToPdf from './components/tools/ExcelToPdf';
-import PdfToJpg from './components/tools/PdfToJpg';
-import PdfToExcel from './components/tools/PdfToExcel';
-import OcrPdf from './components/tools/OcrPdf';
-import CreateForms from './components/tools/CreateForms';
-import UnlockPdf from './components/tools/UnlockPdf';
-import ProtectPdf from './components/tools/ProtectPdf';
-import WatermarkPdf from './components/tools/WatermarkPdf';
-import GrayscalePdf from './components/tools/GrayscalePdf';
-import FlattenPdf from './components/tools/FlattenPdf';
-import ResizePdf from './components/tools/ResizePdf';
-import BatesNumbering from './components/tools/BatesNumbering';
-import BatchRenamePdf from './components/tools/BatchRenamePdf';
-import GenerateQrCode from './components/tools/GenerateQrCode';
-import FlipPdf from './components/tools/FlipPdf';
-import DeskewPdf from './components/tools/DeskewPdf';
-import JpgToPdf from './components/tools/JpgToPdf';
-import HtmlToPdf from './components/tools/HtmlToPdf';
-import RotatePdf from './components/tools/RotatePdf';
-import NUpPdf from './components/tools/NUpPdf';
-import ExtractImages from './components/tools/ExtractImages';
-import ComparePdf from './components/tools/ComparePdf';
-import RedactPdf from './components/tools/RedactPdf';
-import InvertPdf from './components/tools/InvertPdf';
-import InsertBlankPages from './components/tools/InsertBlankPages';
-import SplitHalfPdf from './components/tools/SplitHalfPdf';
-import SplitBySizePdf from './components/tools/SplitBySizePdf';
-import SplitByBookmarksPdf from './components/tools/SplitByBookmarksPdf';
-import PdfToText from './components/tools/PdfToText';
-import RepairPdf from './components/tools/RepairPdf';
-import WordToPdf from './components/tools/WordToPdf';
-import PdfToPpt from './components/tools/PdfToPpt';
-import PptToPdf from './components/tools/PptToPdf';
-import BarcodeGenerator from './components/tools/BarcodeGenerator';
-import MarkdownToPdf from './components/tools/MarkdownToPdf';
-import PdfInspector from './components/tools/PdfInspector';
-import TermsOfUse from './components/TermsOfUse';
-import PrivacyPolicy from './components/PrivacyPolicy';
-import CookiesPolicy from './components/CookiesPolicy';
-import ContactUs from './components/ContactUs';
-import About from './components/About';
-import PdfGuidePage from './components/PdfGuidePage';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { RatingsProvider } from './contexts/RatingsContext';
 import { FavoritesProvider } from './contexts/FavoritesContext';
 import { UnsavedChangesProvider, useUnsavedChanges } from './contexts/UnsavedChangesContext';
-import ToolRatingSection from './components/ToolRatingSection';
-import ToolHowToTour from './components/ToolHowToTour';
+import { CookieConsentProvider } from './contexts/CookieConsentContext';
 import ToolBreadcrumbBar from './components/ToolBreadcrumbBar';
-import ToolazonLoadingScreen from './components/ToolazonLoadingScreen';
-import OwnerBloggerExport from './components/OwnerBloggerExport';
+import CookieConsentBanner from './components/CookieConsentBanner';
 import { View } from './types';
 import { isToolView } from './utils/toolNavigation';
 import { syncDocumentSeo } from './utils/toolSeo';
-import { AlertTriangle, ArrowUp, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowUp, Loader2, RefreshCw } from 'lucide-react';
+
+const ExtractPages = lazy(() => import('./components/tools/ExtractPages'));
+const CompressPdf = lazy(() => import('./components/tools/CompressPdf'));
+const MergePdf = lazy(() => import('./components/tools/MergePdf'));
+const AlternateMixPdf = lazy(() => import('./components/tools/AlternateMixPdf'));
+const DeletePages = lazy(() => import('./components/tools/DeletePages'));
+const CropPdf = lazy(() => import('./components/tools/CropPdf'));
+const PdfEditor = lazy(() => import('./components/tools/PdfEditor'));
+const PdfToWord = lazy(() => import('./components/tools/PdfToWord'));
+const SplitPdf = lazy(() => import('./components/tools/SplitPdf'));
+const EditMetadata = lazy(() => import('./components/tools/EditMetadata'));
+const OrganizePdf = lazy(() => import('./components/tools/OrganizePdf'));
+const HeaderFooterPdf = lazy(() => import('./components/tools/HeaderFooterPdf'));
+const ExcelToPdf = lazy(() => import('./components/tools/ExcelToPdf'));
+const PdfToJpg = lazy(() => import('./components/tools/PdfToJpg'));
+const PdfToExcel = lazy(() => import('./components/tools/PdfToExcel'));
+const OcrPdf = lazy(() => import('./components/tools/OcrPdf'));
+const CreateForms = lazy(() => import('./components/tools/CreateForms'));
+const UnlockPdf = lazy(() => import('./components/tools/UnlockPdf'));
+const ProtectPdf = lazy(() => import('./components/tools/ProtectPdf'));
+const WatermarkPdf = lazy(() => import('./components/tools/WatermarkPdf'));
+const GrayscalePdf = lazy(() => import('./components/tools/GrayscalePdf'));
+const FlattenPdf = lazy(() => import('./components/tools/FlattenPdf'));
+const ResizePdf = lazy(() => import('./components/tools/ResizePdf'));
+const BatesNumbering = lazy(() => import('./components/tools/BatesNumbering'));
+const BatchRenamePdf = lazy(() => import('./components/tools/BatchRenamePdf'));
+const GenerateQrCode = lazy(() => import('./components/tools/GenerateQrCode'));
+const FlipPdf = lazy(() => import('./components/tools/FlipPdf'));
+const DeskewPdf = lazy(() => import('./components/tools/DeskewPdf'));
+const JpgToPdf = lazy(() => import('./components/tools/JpgToPdf'));
+const HtmlToPdf = lazy(() => import('./components/tools/HtmlToPdf'));
+const RotatePdf = lazy(() => import('./components/tools/RotatePdf'));
+const NUpPdf = lazy(() => import('./components/tools/NUpPdf'));
+const ExtractImages = lazy(() => import('./components/tools/ExtractImages'));
+const ComparePdf = lazy(() => import('./components/tools/ComparePdf'));
+const RedactPdf = lazy(() => import('./components/tools/RedactPdf'));
+const InvertPdf = lazy(() => import('./components/tools/InvertPdf'));
+const InsertBlankPages = lazy(() => import('./components/tools/InsertBlankPages'));
+const SplitHalfPdf = lazy(() => import('./components/tools/SplitHalfPdf'));
+const SplitBySizePdf = lazy(() => import('./components/tools/SplitBySizePdf'));
+const SplitByBookmarksPdf = lazy(() => import('./components/tools/SplitByBookmarksPdf'));
+const PdfToText = lazy(() => import('./components/tools/PdfToText'));
+const RepairPdf = lazy(() => import('./components/tools/RepairPdf'));
+const WordToPdf = lazy(() => import('./components/tools/WordToPdf'));
+const PdfToPpt = lazy(() => import('./components/tools/PdfToPpt'));
+const PptToPdf = lazy(() => import('./components/tools/PptToPdf'));
+const BarcodeGenerator = lazy(() => import('./components/tools/BarcodeGenerator'));
+const MarkdownToPdf = lazy(() => import('./components/tools/MarkdownToPdf'));
+const PdfInspector = lazy(() => import('./components/tools/PdfInspector'));
+const TermsOfUse = lazy(() => import('./components/TermsOfUse'));
+const PrivacyPolicy = lazy(() => import('./components/PrivacyPolicy'));
+const CookiesPolicy = lazy(() => import('./components/CookiesPolicy'));
+const ContactUs = lazy(() => import('./components/ContactUs'));
+const About = lazy(() => import('./components/About'));
+const Disclaimer = lazy(() => import('./components/Disclaimer'));
+const PdfGuidePage = lazy(() => import('./components/PdfGuidePage'));
+const ToolRatingSection = lazy(() => import('./components/ToolRatingSection'));
+const ToolHowToTour = lazy(() => import('./components/ToolHowToTour'));
+const OwnerBloggerExport = lazy(() => import('./components/OwnerBloggerExport'));
 
 const RECENT_TOOLS_SESSION_KEY = 'toolazon_recent_tools';
 const MAX_RECENT_TOOLS = 6;
@@ -203,6 +206,7 @@ const TOOL_ROUTE_MAPPING: Record<string, View> = {
   'contact': 'contact',
   'contact-us': 'contact',
   'about': 'about',
+  'disclaimer': 'disclaimer',
   'guides': 'guides',
   'guide': 'guides',
   'pdf-guide': 'guides',
@@ -289,7 +293,6 @@ const AppContent: React.FC = () => {
   });
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [showStartupLoader, setShowStartupLoader] = useState(true);
 
   const recordRecentTool = (view: View) => {
     if (!isToolView(view)) return;
@@ -529,34 +532,39 @@ const AppContent: React.FC = () => {
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (scrollProgress / 100) * circumference;
 
+  const toolSuspenseFallback = (
+    <div className="min-h-[55vh] flex flex-col items-center justify-center px-4 py-16 text-center">
+      <Loader2 className="w-8 h-8 animate-spin mb-3" style={{ color: themeColor }} />
+      <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+        Loading Toolazon workspace...
+      </p>
+    </div>
+  );
+
   if (isOwnerBloggerExport) {
     return (
-      <OwnerBloggerExport
-        onClose={() => {
-          setIsOwnerBloggerExport(false);
-          try {
-            if (
-              window.location.hash === '#owner-blogger-export' ||
-              window.location.hash === '#blogger-export' ||
-              window.location.pathname.toLowerCase() === '/blogger-export' ||
-              window.location.pathname.toLowerCase() === '/owner-blogger-export'
-            ) {
-              history.replaceState(null, '', '/');
-            }
-          } catch {}
-        }}
-      />
+      <Suspense fallback={toolSuspenseFallback}>
+        <OwnerBloggerExport
+          onClose={() => {
+            setIsOwnerBloggerExport(false);
+            try {
+              if (
+                window.location.hash === '#owner-blogger-export' ||
+                window.location.hash === '#blogger-export' ||
+                window.location.pathname.toLowerCase() === '/blogger-export' ||
+                window.location.pathname.toLowerCase() === '/owner-blogger-export'
+              ) {
+                history.replaceState(null, '', '/');
+              }
+            } catch {}
+          }}
+        />
+      </Suspense>
     );
   }
 
   return (
     <div className="min-h-screen bg-white dark:bg-slate-950 text-gray-900 dark:text-gray-100 flex flex-col relative transition-colors duration-200">
-      {showStartupLoader && (
-        <ToolazonLoadingScreen
-          durationMs={5000}
-          onComplete={() => setShowStartupLoader(false)}
-        />
-      )}
       {/* Scroll Progress Line pinned at the very top of the page */}
       {!isEmbedMode && (
         <div className="fixed top-0 left-0 right-0 h-1 z-[100] bg-transparent pointer-events-none">
@@ -601,126 +609,140 @@ const AppContent: React.FC = () => {
               <ToolsGrid onNavigate={handleNavigate} />
               <Guides onNavigate={handleNavigate} />
           </>
-          ) : displayedView === 'guides' ? (
-          <PdfGuidePage onNavigate={handleNavigate} />
-          ) : displayedView === 'extract-pages' ? (
-          <ExtractPages />
-          ) : displayedView === 'compress-pdf' ? (
-          <CompressPdf />
-          ) : displayedView === 'merge-pdf' ? (
-          <MergePdf />
-          ) : displayedView === 'alternate-mix' ? (
-          <AlternateMixPdf />
-          ) : displayedView === 'delete-pages' ? (
-          <DeletePages />
-          ) : displayedView === 'crop-pdf' ? (
-          <CropPdf />
-          ) : displayedView === 'pdf-editor' ? (
-          <PdfEditor />
-          ) : displayedView === 'pdf-to-word' ? (
-          <PdfToWord />
-          ) : displayedView === 'split-pdf' ? (
-          <SplitPdf />
-          ) : displayedView === 'edit-metadata' ? (
-          <EditMetadata />
-          ) : displayedView === 'organize-pdf' ? (
-          <OrganizePdf />
-          ) : displayedView === 'header-footer' ? (
-          <HeaderFooterPdf />
-          ) : displayedView === 'excel-to-pdf' ? (
-          <ExcelToPdf />
-          ) : displayedView === 'pdf-to-jpg' ? (
-          <PdfToJpg />
-          ) : displayedView === 'pdf-to-excel' ? (
-          <PdfToExcel />
-          ) : displayedView === 'ocr-pdf' ? (
-          <OcrPdf />
-          ) : displayedView === 'create-forms' ? (
-          <CreateForms embedded={isEmbedMode} />
-          ) : displayedView === 'unlock-pdf' ? (
-          <UnlockPdf />
-          ) : displayedView === 'protect-pdf' ? (
-          <ProtectPdf />
-          ) : displayedView === 'watermark-pdf' ? (
-          <WatermarkPdf />
-          ) : displayedView === 'grayscale-pdf' ? (
-          <GrayscalePdf />
-          ) : displayedView === 'flatten-pdf' ? (
-          <FlattenPdf />
-          ) : displayedView === 'resize-pdf' ? (
-          <ResizePdf />
-          ) : displayedView === 'bates-numbering' ? (
-          <BatesNumbering />
-          ) : displayedView === 'batch-rename' ? (
-          <BatchRenamePdf />
-          ) : displayedView === 'generate-qr-code' ? (
-          <GenerateQrCode />
-          ) : displayedView === 'flip-pdf' ? (
-          <FlipPdf />
-          ) : displayedView === 'deskew-pdf' ? (
-          <DeskewPdf />
-          ) : displayedView === 'jpg-to-pdf' ? (
-          <JpgToPdf />
-          ) : displayedView === 'html-to-pdf' ? (
-          <HtmlToPdf />
-          ) : displayedView === 'rotate-pdf' ? (
-          <RotatePdf />
-          ) : displayedView === 'nup-pdf' ? (
-          <NUpPdf />
-          ) : displayedView === 'extract-images' ? (
-          <ExtractImages />
-          ) : displayedView === 'compare-pdf' ? (
-          <ComparePdf />
-          ) : displayedView === 'redact-pdf' ? (
-          <RedactPdf />
-          ) : displayedView === 'invert-pdf' ? (
-          <InvertPdf />
-          ) : displayedView === 'insert-pages' ? (
-          <InsertBlankPages />
-          ) : displayedView === 'split-half' ? (
-          <SplitHalfPdf />
-          ) : displayedView === 'split-size' ? (
-          <SplitBySizePdf />
-          ) : displayedView === 'split-bookmarks' ? (
-          <SplitByBookmarksPdf />
-          ) : displayedView === 'pdf-text' ? (
-          <PdfToText />
-          ) : displayedView === 'repair-pdf' ? (
-          <RepairPdf />
-          ) : displayedView === 'word-pdf' ? (
-          <WordToPdf />
-          ) : displayedView === 'pdf-ppt' ? (
-          <PdfToPpt />
-          ) : displayedView === 'ppt-pdf' ? (
-          <PptToPdf />
-          ) : displayedView === 'barcode-generator' ? (
-          <BarcodeGenerator />
-          ) : displayedView === 'markdown-to-pdf' ? (
-          <MarkdownToPdf />
-          ) : displayedView === 'pdf-inspector' ? (
-          <PdfInspector />
-          ) : displayedView === 'terms' ? (
-          <TermsOfUse onNavigate={handleNavigate} />
-          ) : displayedView === 'privacy' ? (
-          <PrivacyPolicy onNavigate={handleNavigate} />
-          ) : displayedView === 'cookies' ? (
-          <CookiesPolicy onNavigate={handleNavigate} />
-          ) : displayedView === 'contact' ? (
-          <ContactUs onNavigate={handleNavigate} />
-          ) : displayedView === 'about' ? (
-          <About onNavigate={handleNavigate} />
-          ) : null}
+          ) : (
+            <Suspense fallback={toolSuspenseFallback}>
+              {displayedView === 'guides' ? (
+              <PdfGuidePage onNavigate={handleNavigate} />
+              ) : displayedView === 'extract-pages' ? (
+              <ExtractPages />
+              ) : displayedView === 'compress-pdf' ? (
+              <CompressPdf />
+              ) : displayedView === 'merge-pdf' ? (
+              <MergePdf />
+              ) : displayedView === 'alternate-mix' ? (
+              <AlternateMixPdf />
+              ) : displayedView === 'delete-pages' ? (
+              <DeletePages />
+              ) : displayedView === 'crop-pdf' ? (
+              <CropPdf />
+              ) : displayedView === 'pdf-editor' ? (
+              <PdfEditor />
+              ) : displayedView === 'pdf-to-word' ? (
+              <PdfToWord />
+              ) : displayedView === 'split-pdf' ? (
+              <SplitPdf />
+              ) : displayedView === 'edit-metadata' ? (
+              <EditMetadata />
+              ) : displayedView === 'organize-pdf' ? (
+              <OrganizePdf />
+              ) : displayedView === 'header-footer' ? (
+              <HeaderFooterPdf />
+              ) : displayedView === 'excel-to-pdf' ? (
+              <ExcelToPdf />
+              ) : displayedView === 'pdf-to-jpg' ? (
+              <PdfToJpg />
+              ) : displayedView === 'pdf-to-excel' ? (
+              <PdfToExcel />
+              ) : displayedView === 'ocr-pdf' ? (
+              <OcrPdf />
+              ) : displayedView === 'create-forms' ? (
+              <CreateForms embedded={isEmbedMode} />
+              ) : displayedView === 'unlock-pdf' ? (
+              <UnlockPdf />
+              ) : displayedView === 'protect-pdf' ? (
+              <ProtectPdf />
+              ) : displayedView === 'watermark-pdf' ? (
+              <WatermarkPdf />
+              ) : displayedView === 'grayscale-pdf' ? (
+              <GrayscalePdf />
+              ) : displayedView === 'flatten-pdf' ? (
+              <FlattenPdf />
+              ) : displayedView === 'resize-pdf' ? (
+              <ResizePdf />
+              ) : displayedView === 'bates-numbering' ? (
+              <BatesNumbering />
+              ) : displayedView === 'batch-rename' ? (
+              <BatchRenamePdf />
+              ) : displayedView === 'generate-qr-code' ? (
+              <GenerateQrCode />
+              ) : displayedView === 'flip-pdf' ? (
+              <FlipPdf />
+              ) : displayedView === 'deskew-pdf' ? (
+              <DeskewPdf />
+              ) : displayedView === 'jpg-to-pdf' ? (
+              <JpgToPdf />
+              ) : displayedView === 'html-to-pdf' ? (
+              <HtmlToPdf />
+              ) : displayedView === 'rotate-pdf' ? (
+              <RotatePdf />
+              ) : displayedView === 'nup-pdf' ? (
+              <NUpPdf />
+              ) : displayedView === 'extract-images' ? (
+              <ExtractImages />
+              ) : displayedView === 'compare-pdf' ? (
+              <ComparePdf />
+              ) : displayedView === 'redact-pdf' ? (
+              <RedactPdf />
+              ) : displayedView === 'invert-pdf' ? (
+              <InvertPdf />
+              ) : displayedView === 'insert-pages' ? (
+              <InsertBlankPages />
+              ) : displayedView === 'split-half' ? (
+              <SplitHalfPdf />
+              ) : displayedView === 'split-size' ? (
+              <SplitBySizePdf />
+              ) : displayedView === 'split-bookmarks' ? (
+              <SplitByBookmarksPdf />
+              ) : displayedView === 'pdf-text' ? (
+              <PdfToText />
+              ) : displayedView === 'repair-pdf' ? (
+              <RepairPdf />
+              ) : displayedView === 'word-pdf' ? (
+              <WordToPdf />
+              ) : displayedView === 'pdf-ppt' ? (
+              <PdfToPpt />
+              ) : displayedView === 'ppt-pdf' ? (
+              <PptToPdf />
+              ) : displayedView === 'barcode-generator' ? (
+              <BarcodeGenerator />
+              ) : displayedView === 'markdown-to-pdf' ? (
+              <MarkdownToPdf />
+              ) : displayedView === 'pdf-inspector' ? (
+              <PdfInspector />
+              ) : displayedView === 'terms' ? (
+              <TermsOfUse onNavigate={handleNavigate} />
+              ) : displayedView === 'privacy' ? (
+              <PrivacyPolicy onNavigate={handleNavigate} />
+              ) : displayedView === 'cookies' ? (
+              <CookiesPolicy onNavigate={handleNavigate} />
+              ) : displayedView === 'contact' ? (
+              <ContactUs onNavigate={handleNavigate} />
+              ) : displayedView === 'about' ? (
+              <About onNavigate={handleNavigate} />
+              ) : displayedView === 'disclaimer' ? (
+              <Disclaimer onNavigate={handleNavigate} />
+              ) : null}
+            </Suspense>
+          )}
 
           {!isEmbedMode && isToolView(displayedView) && (
-            <ToolRatingSection key={displayedView} toolView={displayedView} />
+            <Suspense fallback={null}>
+              <ToolRatingSection key={displayedView} toolView={displayedView} />
+            </Suspense>
           )}
         </div>
       </main>
       
       {!isEmbedMode && <Footer onNavigate={handleNavigate} />}
 
+      {!isEmbedMode && (
+        <CookieConsentBanner onNavigate={handleNavigate} />
+      )}
+
       {!isEmbedMode && isToolView(displayedView) && (
-        <ToolHowToTour toolView={displayedView} />
+        <Suspense fallback={null}>
+          <ToolHowToTour toolView={displayedView} />
+        </Suspense>
       )}
 
       {/* Back to Top Button with Circular Progress Ring around the button */}
@@ -834,13 +856,15 @@ const App: React.FC = () => {
     <ErrorBoundary>
       <ThemeProvider>
         <LanguageProvider>
-          <RatingsProvider>
-            <FavoritesProvider>
-              <UnsavedChangesProvider>
-                <AppContent />
-              </UnsavedChangesProvider>
-            </FavoritesProvider>
-          </RatingsProvider>
+          <CookieConsentProvider>
+            <RatingsProvider>
+              <FavoritesProvider>
+                <UnsavedChangesProvider>
+                  <AppContent />
+                </UnsavedChangesProvider>
+              </FavoritesProvider>
+            </RatingsProvider>
+          </CookieConsentProvider>
         </LanguageProvider>
       </ThemeProvider>
     </ErrorBoundary>
