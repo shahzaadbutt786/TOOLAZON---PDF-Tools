@@ -14,7 +14,7 @@ import { TOOL_CATEGORIES } from '../constants';
 import { TOOL_TOURS } from './ToolHowToTour';
 import { useLanguage } from '../contexts/LanguageContext';
 import { NavProps, ToolItem, View } from '../types';
-import { getViewForToolId } from '../utils/toolNavigation';
+import { getViewForToolId, getIconBgTintClass } from '../utils/toolNavigation';
 
 interface BriefToolGuide {
   summary: string;
@@ -577,7 +577,7 @@ const PdfGuidePage: React.FC<NavProps> = ({ onNavigate }) => {
                         </p>
                       )}
                     </div>
-                    <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 tabular-nums shrink-0">
                       {block.items.length} {block.items.length === 1 ? 'tool' : 'tools'}
                     </span>
                   </div>
@@ -585,16 +585,16 @@ const PdfGuidePage: React.FC<NavProps> = ({ onNavigate }) => {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     {block.items.map(({ item, view, title, guide }) => {
                       const Icon = item.icon;
-                      const iconBg = item.color ? item.color.replace('text-', 'bg-') : 'bg-slate-100';
+                      const iconTintClass = getIconBgTintClass(item.color);
                       return (
                         <article
                           key={`${block.key}-${item.id}`}
-                          className="flex flex-col justify-between rounded-2xl border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 sm:p-6 hover:border-brand-300 dark:hover:border-brand-700 hover:shadow-md transition-all"
+                          className="flex flex-col justify-between rounded-2xl border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 sm:p-6 hover:border-brand-300 dark:hover:border-brand-700 hover:shadow-md transition-[border-color,box-shadow]"
                         >
                           <div>
                             <div className="flex items-start gap-3.5 mb-3">
-                              <div className={`p-2.5 rounded-xl bg-opacity-10 dark:bg-opacity-20 shrink-0 ${iconBg}`}>
-                                <Icon className={`w-5 h-5 ${item.color || 'text-slate-600 dark:text-slate-300'}`} />
+                              <div className={`p-2.5 rounded-xl shrink-0 ${iconTintClass}`}>
+                                <Icon className={`w-5 h-5 ${item.color || 'text-slate-600 dark:text-slate-300'}`} aria-hidden="true" />
                               </div>
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-2">

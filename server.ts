@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response } from 'express';
 import nodemailer from 'nodemailer';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { applySeoToHtmlTemplate, generateXmlSitemap, resolveViewFromSlug } from './utils/toolSeo.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -156,7 +156,7 @@ async function sendViaSmtp(payload: WelcomeEmailPayload): Promise<{
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '20mb' }));
 
   const baseCspDirectives = [
     "default-src 'self'",
@@ -178,11 +178,19 @@ async function startServer() {
   app.use((req: Request, res: Response, next) => {
     const forwardedProto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim().toLowerCase();
     const hostHeader = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host') || '';
-    const isLocalHost = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?$/i.test(hostHeader);
+    const isLocalOrPreviewHost =
+      /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/i.test(hostHeader) ||
+      /\.run\.app$/i.test(hostHeader.split(':')[0]);
 
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
 
-    if (forwardedProto === 'http' && !isLocalHost && hostHeader && (req.method === 'GET' || req.method === 'HEAD')) {
+    if (
+      isProduction &&
+      forwardedProto === 'http' &&
+      !isLocalOrPreviewHost &&
+      hostHeader &&
+      (req.method === 'GET' || req.method === 'HEAD')
+    ) {
       res.redirect(301, `https://${hostHeader}${req.originalUrl}`);
       return;
     }
@@ -574,24 +582,292 @@ async function startServer() {
         return;
       }
 
-      const ai = new GoogleGenAI({ apiKey });
-      const response = await ai.models.generateContent({
-        model: 'gemini-3-flash-preview',
-        contents: message,
-        config: {
-          systemInstruction: `You are a helpful assistant for the Toolazon PDF tools website. 
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+      const systemInstruction = `You are a helpful assistant for the Toolazon PDF tools website.
           Your goal is to help users find the right PDF tool for their needs or explain how to use specific PDF features.
           Be concise, friendly, and guide them to the specific tools mentioned in the context if possible.
           The available tools categories are: Merge, Split, Edit & Sign, Compress, Security, Convert.
-          If a user asks how to do something, explain the steps briefly and mention which tool to use.`,
+          If a user asks how to do something, explain the steps briefly and mention which tool to use.`;
+
+      let response;
+      try {
+        response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: message,
+          config: { systemInstruction },
+        });
+      } catch (primaryErr: any) {
+        const st = Number(primaryErr?.status || primaryErr?.code || 0);
+        const msg = String(primaryErr?.message || primaryErr || '');
+        if (st === 429 || st === 503 || /RESOURCE_EXHAUSTED|UNAVAILABLE/i.test(msg)) {
+          response = await ai.models.generateContent({
+            model: 'gemini-3.1-flash-lite',
+            contents: message,
+            config: { systemInstruction },
+          });
+        } else {
+          throw primaryErr;
+        }
+      }
+
+      res.json({ text: response.text || "I'm sorry, I couldn't generate a response." });
+    } catch (error: any) {
+      const status = Number(error?.status || error?.code || 0);
+      if (status === 429 || status === 503) {
+        console.warn(`Gemini Chat API transient limit (${status})`);
+        res.status(status).json({
+          error:
+            status === 429
+              ? 'Free tier quota limit reached (429). Please check Settings > Secrets to use a billing-enabled key.'
+              : 'Service is experiencing high demand (503). Please try again shortly.',
+        });
+        return;
+      }
+      console.error('Gemini API Error:', error?.message || error);
+      res.status(500).json({
+        error: 'I encountered an error while processing your request. Please try again later.',
+      });
+    }
+  });
+
+  app.post('/api/image-to-text', async (req: Request, res: Response) => {
+    try {
+      const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY || '').trim();
+      if (!apiKey) {
+        res.status(503).json({
+          code: 'MISSING_API_KEY',
+          error: 'Gemini API key is not configured on the server. Please check Settings > Secrets.',
+        });
+        return;
+      }
+
+      const rawBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64.trim() : '';
+      const rawMime = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim().toLowerCase() : 'image/png';
+      const action =
+        req.body?.action === 'detect'
+          ? 'detect'
+          : req.body?.action === 'analyze'
+            ? 'analyze'
+            : 'extract';
+      const languageHint =
+        typeof req.body?.languageHint === 'string' ? req.body.languageHint.trim().slice(0, 64) : 'auto';
+
+      const base64Data = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+      if (!base64Data || base64Data.length > 20 * 1024 * 1024) {
+        res.status(400).json({
+          code: 'INVALID_IMAGE',
+          error: 'Please provide a valid image payload under 15 MB.',
+        });
+        return;
+      }
+
+      const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
+      const normalizedMime = rawMime === 'image/jpg' ? 'image/jpeg' : allowedMimes.has(rawMime) ? rawMime : 'image/png';
+
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
         },
       });
 
-      res.json({ text: response.text || "I'm sorry, I couldn't generate a response." });
-    } catch (error) {
-      console.error('Gemini API Error:', error);
+      const imagePart = {
+        inlineData: {
+          mimeType: normalizedMime,
+          data: base64Data,
+        },
+      };
+
+      const generateWithModelFallback = async (
+        buildParams: (model: 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite') => Parameters<typeof ai.models.generateContent>[0]
+      ) => {
+        const callWithRetry = async (model: 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite') => {
+          let lastErr: unknown;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              return { resp: await ai.models.generateContent(buildParams(model)), model };
+            } catch (err: any) {
+              lastErr = err;
+              const status = Number(err?.status || err?.code || 0);
+              const msg = String(err?.message || err || '');
+              if (status === 400 || status === 401 || status === 403 || status === 404 || status === 429 || /RESOURCE_EXHAUSTED/i.test(msg)) {
+                throw err;
+              }
+              if (attempt < 1) {
+                await new Promise((r) => setTimeout(r, 450));
+              }
+            }
+          }
+          throw lastErr;
+        };
+
+        try {
+          return await callWithRetry('gemini-4-hydrogen');
+        } catch (err: any) {
+          const status = Number(err?.status || err?.code || 0);
+          const msg = String(err?.message || err || '');
+          if (status === 429 || status === 503 || /RESOURCE_EXHAUSTED|UNAVAILABLE|high demand/i.test(msg)) {
+            return await callWithRetry('gemini-3.1-flash-lite');
+          }
+          throw err;
+        }
+      };
+
+      if (action === 'detect') {
+        const { resp: detectResp, model: usedModel } = await generateWithModelFallback((model) => ({
+          model,
+          contents: {
+            parts: [
+              imagePart,
+              {
+                text:
+                  'Inspect this image carefully. Does it contain ANY readable text, characters, numbers, words, printed documents, UI text, signage, labels, or handwriting? Set hasText=true if any readable text is present, or hasText=false if the image contains no text at all.',
+              },
+            ],
+          },
+          config: {
+            systemInstruction:
+              'You are a precision visual text detector. Reply strictly in JSON matching the schema. Only mark hasText=true when actual readable text characters exist in the image.',
+            thinkingConfig: {
+              thinkingLevel: model === 'gemini-4-hydrogen' ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
+            },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                hasText: {
+                  type: Type.BOOLEAN,
+                  description: 'True if the image contains readable text; false if there is no text.',
+                },
+                detectedLanguage: {
+                  type: Type.STRING,
+                  description: 'Primary language/script seen in the image, or "None" if no text.',
+                },
+                summary: {
+                  type: Type.STRING,
+                  description: 'Short 1-sentence note describing whether text is present.',
+                },
+              },
+              required: ['hasText', 'detectedLanguage', 'summary'],
+            },
+          },
+        }));
+
+        const parsed = JSON.parse((detectResp.text ?? '{}').trim() || '{}');
+        res.json({
+          hasText: Boolean(parsed.hasText),
+          detectedLanguage: typeof parsed.detectedLanguage === 'string' ? parsed.detectedLanguage : 'Auto',
+          summary: typeof parsed.summary === 'string' ? parsed.summary : '',
+          engine: usedModel,
+        });
+        return;
+      }
+
+      const langClause =
+        languageHint && languageHint.toLowerCase() !== 'auto'
+          ? ` Expected primary language hint: ${languageHint}.`
+          : '';
+
+      const { resp: extractResp, model: usedExtractModel } = await generateWithModelFallback((model) => ({
+        model,
+        contents: {
+          parts: [
+            imagePart,
+            {
+              text: `Step 1: Inspect the image strictly to verify whether it contains ANY readable printed text, UI labels, signage, numbers, or handwriting. If it contains NO text at all, set hasText=false, text="", detectedLanguage="None". Step 2: Only if readable text exists, set hasText=true and transcribe ALL visible text verbatim.${langClause} Double-check every word, number, symbol, punctuation mark, email, URL, and line break so there are zero spelling mistakes or omitted characters.`,
+            },
+          ],
+        },
+        config: {
+          systemInstruction:
+            'You are a high-precision OCR inspection and transcription engine. First verify whether actual readable text exists—never guess or invent text on pure photos, landscapes, blank frames, or textures without lettering. When readable text exists, transcribe with 100% fidelity—preserve exact spelling, casing, numbers, punctuation, symbols, lists, and paragraph breaks in natural reading order with zero typos.',
+          thinkingConfig: {
+            thinkingLevel: model === 'gemini-4-hydrogen' ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
+          },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              hasText: {
+                type: Type.BOOLEAN,
+                description: 'True if readable text was found in the image, false otherwise.',
+              },
+              text: {
+                type: Type.STRING,
+                description: 'Exact verbatim extracted text preserving original line breaks and spelling, or empty string if hasText=false.',
+              },
+              detectedLanguage: {
+                type: Type.STRING,
+                description: 'Detected language(s) of the extracted text, or "None" if no text.',
+              },
+            },
+            required: ['hasText', 'text', 'detectedLanguage'],
+          },
+        },
+      }));
+
+      const parsedExtract = JSON.parse((extractResp.text ?? '{}').trim() || '{}');
+      const extracted = typeof parsedExtract.text === 'string' ? parsedExtract.text.trim() : '';
+      const hasText = Boolean(parsedExtract.hasText) && extracted.length > 0;
+
+      res.json({
+        hasText,
+        text: hasText ? extracted : '',
+        detectedLanguage: hasText
+          ? typeof parsedExtract.detectedLanguage === 'string'
+            ? parsedExtract.detectedLanguage
+            : 'Auto'
+          : 'None',
+        engine: usedExtractModel,
+      });
+    } catch (error: any) {
+      const rawMsg = String(error?.message || error || 'Failed to analyze image.');
+      const status = Number(error?.status || error?.code || 0);
+      if (status === 403 || status === 400 || /PERMISSION_DENIED|API_KEY_INVALID/i.test(rawMsg)) {
+        console.warn('Image-to-Text API key rejected:', status || rawMsg.slice(0, 120));
+        res.status(status === 400 ? 400 : 403).json({
+          code: 'API_KEY_ERROR',
+          error: 'API key error detected. Please check or select your Gemini API key in the Settings > Secrets panel.',
+        });
+        return;
+      }
+      if (status === 429 || /RESOURCE_EXHAUSTED/i.test(rawMsg)) {
+        console.warn('Image-to-Text quota exhausted (429) on free tier models.');
+        res.status(429).json({
+          code: 'QUOTA_EXCEEDED',
+          error: 'Gemini Free Tier daily quota reached (429). Please select a billing-enabled API key in Settings > Secrets, or run Local Browser OCR below.',
+        });
+        return;
+      }
+      if (status === 404 || /NOT_FOUND/i.test(rawMsg)) {
+        console.warn('Image-to-Text model not found (404):', rawMsg.slice(0, 140));
+        res.status(404).json({
+          code: 'MODEL_NOT_FOUND',
+          error: 'Requested vision model was not found. Please verify model configuration.',
+        });
+        return;
+      }
+      if (status === 503 || /UNAVAILABLE|high demand/i.test(rawMsg)) {
+        console.warn('Image-to-Text temporary high demand (503).');
+        res.status(503).json({
+          code: 'SERVICE_UNAVAILABLE',
+          error: 'Vision service is experiencing temporary high demand (503). Please retry or run Local Browser OCR below.',
+        });
+        return;
+      }
+      console.error('Image-to-Text Gemini API Error:', rawMsg.slice(0, 220));
       res.status(500).json({
-        error: 'I encountered an error while processing your request. Please try again later.',
+        code: 'UPSTREAM_ERROR',
+        error: 'Unable to extract text right now. Please try again.',
       });
     }
   });

@@ -313,6 +313,18 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
     keywords: 'ocr pdf, pdf text recognition, searchable pdf online, image to text pdf',
     categoryKey: 'COMPRESS & SCANS',
   },
+  'image-to-text': {
+    view: 'image-to-text',
+    name: 'Image To Text',
+    title: 'Intelligent Image To Text Converter Free – Exact Text OCR | Toolazon',
+    description:
+      'Verify whether an image contains readable text and extract exact, typo-free text from screenshots, photos, and scans.',
+    ogTitle: 'Intelligent Image To Text Converter Free | Toolazon',
+    ogDescription:
+      'Smart image text detector and high-precision OCR extractor that accurately catches non-text photos and transcribes real text cleanly.',
+    keywords: 'image to text, jpg to text, png to text, extract text from screenshot, intelligent ocr',
+    categoryKey: 'COMPRESS & SCANS',
+  },
   'grayscale-pdf': {
     view: 'grayscale-pdf',
     name: 'Grayscale PDF',
@@ -895,6 +907,18 @@ export const TOOL_FAQS: Partial<Record<View, FaqEntry[]>> = {
         'OCR PDF runs client-side optical character recognition on scanned PDFs and images to extract selectable, searchable text in multiple languages.',
     },
   ],
+  'image-to-text': [
+    {
+      question: 'What happens if I upload an image that does not contain any text?',
+      answer:
+        'Image To Text first scans the image to verify whether readable characters are present. If no text is detected, it stops and clearly notifies you that the image has no text.',
+    },
+    {
+      question: 'How accurate is Image To Text for screenshots and documents?',
+      answer:
+        'It uses high-precision character recognition and spelling-preserving transcription to extract exact lines, numbers, punctuation, and layout cleanly.',
+    },
+  ],
   'protect-pdf': [
     {
       question: 'What protections can I add with Protect PDF?',
@@ -1200,6 +1224,11 @@ export const ROUTE_VIEW_ALIASES: Record<string, View> = {
   'pdf-to-jpg': 'pdf-to-jpg',
   'pdf-to-excel': 'pdf-to-excel',
   'ocr-pdf': 'ocr-pdf',
+  'image-to-text': 'image-to-text',
+  'img-to-text': 'image-to-text',
+  'imagetotext': 'image-to-text',
+  'image-ocr': 'image-to-text',
+  'photo-to-text': 'image-to-text',
   'create-forms': 'create-forms',
   'unlock-pdf': 'unlock-pdf',
   'protect-pdf': 'protect-pdf',

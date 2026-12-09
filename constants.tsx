@@ -5,7 +5,7 @@ import {
   Settings, Camera, Type, Link, RefreshCw, LayoutTemplate, Printer, 
   Move, RotateCw, Wand2, FileSearch, HardDrive, Monitor, ShieldCheck,
   FileCheck, FileCode, Wrench, Hash, FileSpreadsheet, LockOpen, ListOrdered, QrCode, FlipHorizontal2,
-  Grid, Images, GitCompare, EyeOff, Moon, FilePlus2, Barcode, FileCode2, ScanSearch
+  Grid, Images, GitCompare, EyeOff, Moon, FilePlus2, Barcode, FileCode2, ScanSearch, ScanText
 } from 'lucide-react';
 import { ToolCategory, Guide } from './types';
 
@@ -108,6 +108,7 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
       { id: 'compress-2', title: 'Compress', description: 'Reduce the size of your PDF', icon: CompressIcon, color: 'text-sky-500' },
       { id: 'deskew', title: 'Deskew', description: 'Automatically straighten and deskew scanned PDF pages', icon: RotateCw, color: 'text-yellow-600' },
       { id: 'ocr', title: 'OCR', description: 'Convert PDF scans to searchable text and PDFs. Extract text from scans', icon: FileSearch, color: 'text-orange-600' },
+      { id: 'image-to-text', title: 'Image To Text', description: 'Detect and extract exact text from images and screenshots with zero typos', icon: ScanText, color: 'text-emerald-600', isNew: true },
       { id: 'grayscale', title: 'Grayscale', description: 'Make a PDF text and images grayscale', icon: Wand2, color: 'text-gray-400' },
       { id: 'invert-pdf', title: 'Invert Colors', description: 'Dark mode & negative color PDF converter for comfortable reading', icon: Moon, color: 'text-indigo-500', isNew: true },
     ]

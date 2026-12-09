@@ -33,6 +33,7 @@ const ExcelToPdf = lazy(() => import('./components/tools/ExcelToPdf'));
 const PdfToJpg = lazy(() => import('./components/tools/PdfToJpg'));
 const PdfToExcel = lazy(() => import('./components/tools/PdfToExcel'));
 const OcrPdf = lazy(() => import('./components/tools/OcrPdf'));
+const ImageToText = lazy(() => import('./components/tools/ImageToText'));
 const CreateForms = lazy(() => import('./components/tools/CreateForms'));
 const UnlockPdf = lazy(() => import('./components/tools/UnlockPdf'));
 const ProtectPdf = lazy(() => import('./components/tools/ProtectPdf'));
@@ -150,6 +151,11 @@ const TOOL_ROUTE_MAPPING: Record<string, View> = {
   'pdf-to-jpg': 'pdf-to-jpg',
   'pdf-to-excel': 'pdf-to-excel',
   'ocr-pdf': 'ocr-pdf',
+  'image-to-text': 'image-to-text',
+  'img-to-text': 'image-to-text',
+  'imagetotext': 'image-to-text',
+  'image-ocr': 'image-to-text',
+  'photo-to-text': 'image-to-text',
   'create-forms': 'create-forms',
   'unlock-pdf': 'unlock-pdf',
   'protect-pdf': 'protect-pdf',
@@ -515,14 +521,9 @@ const AppContent: React.FC = () => {
         setIsOwnerBloggerExport((prev) => !prev);
       }
     };
-    const handleOwnerEvent = () => {
-      setIsOwnerBloggerExport(true);
-    };
     window.addEventListener('keydown', handleOwnerShortcut);
-    window.addEventListener('toolazon:owner-blogger-export', handleOwnerEvent);
     return () => {
       window.removeEventListener('keydown', handleOwnerShortcut);
-      window.removeEventListener('toolazon:owner-blogger-export', handleOwnerEvent);
     };
   }, []);
 
@@ -645,6 +646,8 @@ const AppContent: React.FC = () => {
               <PdfToExcel />
               ) : displayedView === 'ocr-pdf' ? (
               <OcrPdf />
+              ) : displayedView === 'image-to-text' ? (
+              <ImageToText />
               ) : displayedView === 'create-forms' ? (
               <CreateForms embedded={isEmbedMode} />
               ) : displayedView === 'unlock-pdf' ? (

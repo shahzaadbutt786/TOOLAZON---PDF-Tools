@@ -133,7 +133,7 @@ const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                   </h2>
                   <p
                     id="cookie-consent-modal-desc"
-                    className="text-xs text-slate-500 dark:text-slate-400 mt-0.5"
+                    className="text-xs text-slate-600 dark:text-slate-400 mt-0.5"
                   >
                     Choose how Toolazon and Google AdSense use cookies in this browser.
                   </p>
@@ -171,7 +171,7 @@ const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                     <div className="text-sm font-semibold text-slate-900 dark:text-white">
                       Strictly Necessary Storage
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
                       Stores your theme, accent color, selected language, and this consent choice. Always active for core functionality.
                     </p>
                   </div>
@@ -189,7 +189,7 @@ const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                     >
                       Analytics &amp; Performance
                     </label>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
                       Helps measure aggregated tool usage and reliability via Google Consent Mode (<code className="text-[11px]">analytics_storage</code>).
                     </p>
                   </div>
@@ -220,7 +220,7 @@ const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                     >
                       Advertising &amp; Personalization (Google AdSense)
                     </label>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
                       Controls <code className="text-[11px]">ad_storage</code>, <code className="text-[11px]">ad_user_data</code>, and <code className="text-[11px]">ad_personalization</code> so Google AdSense delivers personalized ads when allowed or non-personalized contextual ads when off.
                     </p>
                   </div>
@@ -243,7 +243,7 @@ const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
                 <button
                   type="button"
                   onClick={() => {

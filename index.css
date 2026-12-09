@@ -1,3 +1,30 @@
+@import "tailwindcss" source(none);
+@source "./App.tsx";
+@source "./index.tsx";
+@source "./index.html";
+@source "./constants.tsx";
+@source "./types.ts";
+@source "./translations.ts";
+@source "./components";
+@source "./contexts";
+@source "./utils";
+@source "./services";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-brand-50: var(--brand-50, #faf5ff);
+  --color-brand-100: var(--brand-100, #f3e8ff);
+  --color-brand-200: var(--brand-200, #e9d5ff);
+  --color-brand-300: var(--brand-300, #d8b4fe);
+  --color-brand-400: var(--brand-400, #c084fc);
+  --color-brand-500: var(--brand-500, #9333ea);
+  --color-brand-600: var(--brand-600, #7e22ce);
+  --color-brand-700: var(--brand-700, #6b21a8);
+  --color-brand-800: var(--brand-800, #581c87);
+  --color-brand-900: var(--brand-900, #3b0764);
+  --color-brand-950: var(--brand-950, #2e1065);
+}
+
 /* Toolazon Base Styles */
 body {
   margin: 0;
@@ -5,7 +32,6 @@ body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background-color: #f7f9fc;
   color: #0f172a;
-  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 html.dark body {
@@ -132,11 +158,11 @@ html.dark input[type="color"]::-webkit-color-swatch {
   display: inline-block;
   transform-origin: center center;
   transform: scale(1) rotate(0deg);
-  will-change: transform;
   transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .group:hover .toolazon-brand-t {
+  will-change: transform;
   transform: scale(1.7) rotate(360deg);
 }
 
@@ -358,7 +384,7 @@ html.dark .toolazon-footer-light-beam {
 }
 
 .tool-card-icon-wrap {
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .group:hover .tool-card-icon-wrap {
@@ -503,31 +529,26 @@ html.dark .toolazon-footer-light-beam {
     /* Stand up upright */
     opacity: 1;
     transform: translate3d(0, -11px, 0) scaleX(0.94) scaleY(1.2) rotate(-4deg);
-    color: #ef4444;
   }
   40% {
     /* Arc clearly above & toward the open bin */
     opacity: 1;
     transform: translate3d(calc(var(--bin-dx, -72px) * 0.52), calc(var(--bin-dy, 0px) - 24px), 0) scale(0.92) rotate(-12deg);
-    color: #ef4444;
   }
   62% {
     /* Remain visible until reaching the top opening of the bin */
     opacity: 1;
     transform: translate3d(var(--bin-dx, -72px), calc(var(--bin-dy, 0px) - 7px), 0) scale(0.68) rotate(-20deg);
-    color: #dc2626;
   }
   68% {
     /* Disappear cleanly as soon as they drop past the top rim inside the bin */
     opacity: 0;
     transform: translate3d(var(--bin-dx, -72px), calc(var(--bin-dy, 0px) + 5px), 0) scale(0.3) rotate(-28deg);
-    color: #dc2626;
   }
   100% {
     /* Stay hidden inside the bin until hover ends */
     opacity: 0;
     transform: translate3d(var(--bin-dx, -72px), calc(var(--bin-dy, 0px) + 5px), 0) scale(0.24) rotate(-28deg);
-    color: #dc2626;
   }
 }
 
@@ -537,6 +558,10 @@ html.dark .toolazon-footer-light-beam {
 
 .delete-char {
   display: inline-block;
+}
+
+.group:hover .delete-char,
+.group:focus-visible .delete-char {
   will-change: transform, opacity;
 }
 

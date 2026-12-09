@@ -6,7 +6,8 @@ import { ToolItem, NavProps } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useRatings } from '../contexts/RatingsContext';
 import { useFavorites } from '../contexts/FavoritesContext';
-import { getViewForToolId } from '../utils/toolNavigation';
+import { getViewForToolId, getIconBgTintClass } from '../utils/toolNavigation';
+import { preloadCdnLibsForView } from '../utils/cdnLibs';
 import { getCategorySlug } from '../utils/toolSeo';
 
 interface ToolCardProps {
@@ -72,7 +73,7 @@ const ToolCard: React.FC<ToolCardProps> = ({ item, onClick }) => {
   const title = t(`tool.${item.id}.title`, item.title);
   const description = t(`tool.${item.id}.desc`, item.description);
 
-  const bgColorClass = item.color ? item.color.replace('text-', 'bg-') : 'bg-gray-100';
+  const iconTintClass = getIconBgTintClass(item.color);
   const targetView = getViewForToolId(item.id);
   const { average, count } = getToolRating(targetView);
   const pinned = isFavorite(item.id);
@@ -109,83 +110,96 @@ const ToolCard: React.FC<ToolCardProps> = ({ item, onClick }) => {
   }, [isDeleteTool, title, updateDeleteTrajectory]);
 
   const handleTogglePin = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
     e.stopPropagation();
     toggleFavorite(item.id);
   };
 
-  const handleCardKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onClick();
-    }
+  const handleWarmup = () => {
+    preloadCdnLibsForView(targetView);
+    if (isDeleteTool) updateDeleteTrajectory();
   };
 
   let runningCharIdx = 0;
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onClick}
-      onMouseEnter={isDeleteTool ? updateDeleteTrajectory : undefined}
-      onFocus={isDeleteTool ? updateDeleteTrajectory : undefined}
-      onKeyDown={handleCardKeyDown}
-      className={`tool-card-surface bg-white dark:bg-slate-900 p-6 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-200 cursor-pointer flex flex-col h-full group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+    <article
+      onMouseEnter={handleWarmup}
+      onFocus={handleWarmup}
+      className={`relative tool-card-surface bg-white dark:bg-slate-900 p-6 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-1 transition-[transform,box-shadow,border-color] duration-200 flex flex-col h-full group focus-within:ring-2 focus-within:ring-brand-500 ${
         pinned
           ? 'border-brand-200 dark:border-brand-800 hover:border-brand-400 dark:hover:border-brand-500'
-          : 'border-gray-100 dark:border-slate-800 hover:border-brand-400 dark:hover:border-brand-500'
+          : 'border-gray-200/80 dark:border-slate-800 hover:border-brand-400 dark:hover:border-brand-500'
       }`}
     >
       <div className="flex items-start justify-between gap-2 mb-4">
         <div className="flex items-start min-w-0">
-          <div className={`tool-card-icon-wrap relative z-10 p-3 rounded-lg bg-opacity-10 dark:bg-opacity-20 mr-4 rtl:mr-0 rtl:ml-4 shrink-0 ${bgColorClass}`}>
+          <div className={`tool-card-icon-wrap relative z-10 p-3 rounded-lg mr-4 rtl:mr-0 rtl:ml-4 shrink-0 ${iconTintClass}`}>
             {isDeleteTool ? (
               <AnimatedDeleteBinIcon ref={binRef} className={item.color || 'text-red-500'} />
             ) : (
-              <Icon className={`w-6 h-6 ${iconAnimClass} ${item.color || 'text-gray-600 dark:text-gray-300'}`} />
+              <Icon className={`w-6 h-6 ${iconAnimClass} ${item.color || 'text-slate-700 dark:text-slate-300'}`} aria-hidden="true" />
             )}
           </div>
           {isDeleteTool ? (
             <h3
               ref={titleRef}
-              aria-label={title}
-              className="relative z-20 text-gray-800 dark:text-white font-bold text-lg group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors mt-1 leading-snug"
+              className="relative z-20 text-slate-900 dark:text-white font-bold text-lg group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors mt-1 leading-snug"
             >
-              <span className="sr-only">{title}</span>
-              <span aria-hidden="true" className="inline">
-                {title.split(' ').map((word, wordIdx, wordsArr) => {
-                  const chars = Array.from(word);
-                  return (
-                    <React.Fragment key={`${word}-${wordIdx}`}>
-                      <span className="inline-block whitespace-nowrap">
-                        {chars.map((ch) => {
-                          const idx = runningCharIdx++;
-                          return (
-                            <span key={idx} className="delete-char-slot">
-                              <span
-                                className="delete-char"
-                                style={{ '--char-idx': idx } as React.CSSProperties}
-                              >
-                                {ch}
+              <a
+                href={`?tool=${encodeURIComponent(targetView)}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onClick();
+                }}
+                aria-label={title}
+                className="focus:outline-none after:content-[''] after:absolute after:inset-0"
+              >
+                <span className="sr-only">{title}</span>
+                <span aria-hidden="true" className="inline">
+                  {title.split(' ').map((word, wordIdx, wordsArr) => {
+                    const chars = Array.from(word);
+                    return (
+                      <React.Fragment key={`${word}-${wordIdx}`}>
+                        <span className="inline-block whitespace-nowrap">
+                          {chars.map((ch) => {
+                            const idx = runningCharIdx++;
+                            return (
+                              <span key={idx} className="delete-char-slot">
+                                <span
+                                  className="delete-char"
+                                  style={{ '--char-idx': idx } as React.CSSProperties}
+                                >
+                                  {ch}
+                                </span>
                               </span>
-                            </span>
-                          );
-                        })}
-                      </span>
-                      {wordIdx < wordsArr.length - 1 ? ' ' : null}
-                    </React.Fragment>
-                  );
-                })}
-              </span>
+                            );
+                          })}
+                        </span>
+                        {wordIdx < wordsArr.length - 1 ? ' ' : null}
+                      </React.Fragment>
+                    );
+                  })}
+                </span>
+              </a>
             </h3>
           ) : (
-            <h3 className="text-gray-800 dark:text-white font-bold text-lg group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors mt-1 leading-snug">
-              {title}
+            <h3 className="text-slate-900 dark:text-white font-bold text-lg group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors mt-1 leading-snug">
+              <a
+                href={`?tool=${encodeURIComponent(targetView)}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onClick();
+                }}
+                className="focus:outline-none after:content-[''] after:absolute after:inset-0"
+              >
+                {title}
+              </a>
             </h3>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="relative z-20 flex items-center gap-1.5 shrink-0">
           {item.isNew && (
             <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
               {t('badge.new', 'New')}
@@ -195,20 +209,20 @@ const ToolCard: React.FC<ToolCardProps> = ({ item, onClick }) => {
             type="button"
             onClick={handleTogglePin}
             aria-pressed={pinned}
-            aria-label={pinned ? t('favorites.unpin', 'Unpin tool') : t('favorites.pin', 'Pin to top')}
+            aria-label={pinned ? `${t('favorites.unpin', 'Unpin tool')}: ${title}` : `${t('favorites.pin', 'Pin to top')}: ${title}`}
             title={pinned ? t('favorites.unpin', 'Unpin tool') : t('favorites.pin', 'Pin to top')}
-            className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+            className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
               pinned
                 ? 'bg-brand-50 dark:bg-brand-950 border-brand-200 dark:border-brand-800 text-brand-600 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-900'
-                : 'bg-transparent border-transparent text-gray-300 dark:text-slate-600 hover:text-brand-500 dark:hover:text-brand-400 hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-gray-200 dark:hover:border-slate-700'
+                : 'bg-transparent border-transparent text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-gray-200 dark:hover:border-slate-700'
             }`}
           >
-            <Pin className={`w-4 h-4 transition-transform ${pinned ? 'fill-current -rotate-45' : ''}`} />
+            <Pin className={`w-4 h-4 transition-transform ${pinned ? 'fill-current -rotate-45' : ''}`} aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <p className="text-gray-500 dark:text-gray-400 text-sm leading-relaxed flex-grow">
+      <p className="text-slate-600 dark:text-slate-300 text-sm leading-relaxed flex-grow">
         {description}
       </p>
 
@@ -222,7 +236,7 @@ const ToolCard: React.FC<ToolCardProps> = ({ item, onClick }) => {
           {[1, 2, 3, 4, 5].map((starIdx) => {
             const fillRatio = Math.min(1, Math.max(0, average - (starIdx - 1)));
             return (
-              <span key={starIdx} className="relative inline-block w-3.5 h-3.5">
+              <span key={starIdx} className="relative inline-block w-3.5 h-3.5" aria-hidden="true">
                 <Star className="w-3.5 h-3.5 text-gray-200 dark:text-slate-700 fill-gray-200 dark:fill-slate-700" />
                 {fillRatio > 0 && (
                   <span
@@ -237,17 +251,17 @@ const ToolCard: React.FC<ToolCardProps> = ({ item, onClick }) => {
           })}
         </div>
         {count > 0 ? (
-          <span className="font-semibold text-gray-600 dark:text-gray-300 tabular-nums" data-no-translate="true">
+          <span className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums" data-no-translate="true">
             {average.toFixed(1)}{' '}
-            <span className="font-normal text-gray-400 dark:text-gray-500">({count})</span>
+            <span className="font-normal text-slate-600 dark:text-slate-400">({count})</span>
           </span>
         ) : (
-          <span className="text-gray-400 dark:text-gray-500">
+          <span className="text-slate-600 dark:text-slate-400">
             {t('rating.no_ratings', 'No ratings')}
           </span>
         )}
       </div>
-    </div>
+    </article>
   );
 };
 
@@ -282,10 +296,10 @@ const ToolsGrid: React.FC<NavProps> = ({ onNavigate }) => {
             <div className="flex items-center justify-between gap-4 mb-6">
               <div className="flex items-center gap-2 border-b border-brand-400 dark:border-brand-600 pb-2">
                 <Pin className="w-4 h-4 text-brand-500 fill-current -rotate-45 shrink-0" />
-                <h2 className="text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-widest">
+                <h2 className="text-sm font-bold text-slate-700 dark:text-slate-200 uppercase tracking-widest">
                   {t('cat.favorites', 'PINNED FAVORITES')}
                 </h2>
-                <span className="text-xs font-semibold text-gray-400 dark:text-gray-500 tabular-nums" aria-hidden="true">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums" aria-hidden="true">
                   ·
                 </span>
                 <span className="text-xs font-semibold text-brand-600 dark:text-brand-400 tabular-nums" data-no-translate="true">
@@ -296,7 +310,7 @@ const ToolsGrid: React.FC<NavProps> = ({ onNavigate }) => {
               <button
                 type="button"
                 onClick={clearFavorites}
-                className="text-xs font-semibold text-gray-400 dark:text-gray-500 hover:text-brand-600 dark:hover:text-brand-400 transition-colors whitespace-nowrap shrink-0 py-1 px-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                className="text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 transition-colors whitespace-nowrap shrink-0 py-1 px-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
               >
                 {t('favorites.clear_all', 'Clear all')}
               </button>
@@ -320,7 +334,7 @@ const ToolsGrid: React.FC<NavProps> = ({ onNavigate }) => {
             id={getCategorySlug(category.title)}
             className="scroll-mt-24"
           >
-            <h2 className="text-sm font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-6 border-b border-gray-200 dark:border-slate-800 pb-2 inline-block">
+            <h2 className="text-sm font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest mb-6 border-b border-gray-200 dark:border-slate-800 pb-2 inline-block">
               {getCatTitle(category.title)}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">

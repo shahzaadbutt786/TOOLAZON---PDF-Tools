@@ -20,10 +20,18 @@
     <script>
       (function () {
         try {
+          if (window.self !== window.top) return;
           var l = window.location;
-          if (l && l.protocol === 'http:' && l.hostname && !/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/i.test(l.hostname)) {
-            l.replace('https://' + l.host + l.pathname + l.search + l.hash);
+          if (!l || l.protocol !== 'http:' || !l.hostname) return;
+          var h = l.hostname.toLowerCase();
+          if (/^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/i.test(h) || /\.local$/i.test(h)) return;
+          var target = 'https://' + l.host + l.pathname + l.search + l.hash;
+          var key = '__tz_https_upgrade_v1';
+          if (window.sessionStorage) {
+            if (window.sessionStorage.getItem(key) === target) return;
+            window.sessionStorage.setItem(key, target);
           }
+          l.replace(target);
         } catch (e) {}
       })();
     </script>

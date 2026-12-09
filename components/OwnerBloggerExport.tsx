@@ -220,7 +220,7 @@ const OwnerBloggerExport: React.FC<OwnerBloggerExportProps> = ({ onClose }) => {
             ) : (
               <Copy className="w-4 h-4" />
             )}
-            Copy HTML
+            Copy to Clipboard
           </button>
 
           <button

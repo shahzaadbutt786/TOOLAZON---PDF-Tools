@@ -36,6 +36,7 @@ export const TOOL_VIEWS: ReadonlySet<View> = new Set<View>([
   'pdf-to-jpg',
   'pdf-to-excel',
   'ocr-pdf',
+  'image-to-text',
   'create-forms',
   'unlock-pdf',
   'protect-pdf',
@@ -78,6 +79,7 @@ export function getViewForToolId(toolId: string): View {
   if (toolId === 'pdf-jpg') return 'pdf-to-jpg';
   if (toolId === 'pdf-excel') return 'pdf-to-excel';
   if (toolId === 'ocr') return 'ocr-pdf';
+  if (toolId === 'image-to-text' || toolId === 'img-to-text' || toolId === 'image-ocr') return 'image-to-text';
   if (toolId === 'create-forms') return 'create-forms';
   if (toolId === 'unlock') return 'unlock-pdf';
   if (toolId === 'protect') return 'protect-pdf';
@@ -149,6 +151,7 @@ const CANONICAL_ID_BY_VIEW: Partial<Record<View, string>> = {
   'pdf-to-jpg': 'pdf-jpg',
   'pdf-to-excel': 'pdf-excel',
   'ocr-pdf': 'ocr',
+  'image-to-text': 'image-to-text',
   'create-forms': 'create-forms',
   'unlock-pdf': 'unlock',
   'protect-pdf': 'protect',
@@ -213,3 +216,41 @@ export function getToolItemById(toolId: string): ToolItem | undefined {
   const canonicalId = getCanonicalToolId(toolId);
   return ALL_ITEMS_BY_ID[canonicalId] || ALL_ITEMS_BY_ID[toolId];
 }
+
+const ICON_BG_TINT_MAP: Record<string, string> = {
+  'text-amber-500': 'bg-amber-500/10 dark:bg-amber-500/20',
+  'text-blue-400': 'bg-blue-400/10 dark:bg-blue-400/20',
+  'text-blue-500': 'bg-blue-500/10 dark:bg-blue-500/20',
+  'text-blue-600': 'bg-blue-600/10 dark:bg-blue-600/20',
+  'text-brand-600': 'bg-brand-600/10 dark:bg-brand-600/20',
+  'text-cyan-500': 'bg-cyan-500/10 dark:bg-cyan-500/20',
+  'text-cyan-600': 'bg-cyan-600/10 dark:bg-cyan-600/20',
+  'text-emerald-500': 'bg-emerald-500/10 dark:bg-emerald-500/20',
+  'text-emerald-600': 'bg-emerald-600/10 dark:bg-emerald-600/20',
+  'text-gray-400': 'bg-gray-400/10 dark:bg-gray-400/20',
+  'text-gray-500': 'bg-gray-500/10 dark:bg-gray-500/20',
+  'text-gray-600': 'bg-gray-600/10 dark:bg-gray-600/20',
+  'text-green-600': 'bg-green-600/10 dark:bg-green-600/20',
+  'text-indigo-500': 'bg-indigo-500/10 dark:bg-indigo-500/20',
+  'text-orange-500': 'bg-orange-500/10 dark:bg-orange-500/20',
+  'text-orange-600': 'bg-orange-600/10 dark:bg-orange-600/20',
+  'text-pink-500': 'bg-pink-500/10 dark:bg-pink-500/20',
+  'text-purple-500': 'bg-purple-500/10 dark:bg-purple-500/20',
+  'text-purple-600': 'bg-purple-600/10 dark:bg-purple-600/20',
+  'text-red-400': 'bg-red-400/10 dark:bg-red-400/20',
+  'text-red-500': 'bg-red-500/10 dark:bg-red-500/20',
+  'text-rose-600': 'bg-rose-600/10 dark:bg-rose-600/20',
+  'text-sky-500': 'bg-sky-500/10 dark:bg-sky-500/20',
+  'text-slate-700': 'bg-slate-700/10 dark:bg-slate-700/20',
+  'text-teal-500': 'bg-teal-500/10 dark:bg-teal-500/20',
+  'text-violet-600': 'bg-violet-600/10 dark:bg-violet-600/20',
+  'text-yellow-500': 'bg-yellow-500/10 dark:bg-yellow-500/20',
+  'text-yellow-600': 'bg-yellow-600/10 dark:bg-yellow-600/20',
+  'text-zinc-500': 'bg-zinc-500/10 dark:bg-zinc-500/20',
+};
+
+export function getIconBgTintClass(colorClass?: string): string {
+  if (!colorClass) return 'bg-gray-100 dark:bg-slate-800';
+  return ICON_BG_TINT_MAP[colorClass] || 'bg-gray-100 dark:bg-slate-800';
+}
+

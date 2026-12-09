@@ -1,110 +1,377 @@
-
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export default defineConfig(({ mode }) => {
-    const env = loadEnv(mode, '.', '');
-    const isBloggerBundle = process.env.BLOGGER_BUNDLE === '1' || env.BLOGGER_BUNDLE === '1';
+const CDN_VIRTUAL_PREFIX = '\0toolazon-cdn:';
+const CDN_PACKAGE_IDS = new Set([
+  'pdf-lib',
+  'pdfjs-dist',
+  'xlsx',
+  'jspdf',
+  'jspdf-autotable',
+  'qrcode',
+  'jszip',
+  'tesseract.js',
+  'html2canvas',
+  '@pdfsmaller/pdf-encrypt',
+  '@pdfsmaller/pdf-decrypt',
+]);
 
-    return {
-      // Base: './' ensures the app works in subfolders or when embedded,
-      // instead of requiring the root domain.
-      base: './',
-      server: {
-        port: 3000,
-        host: '0.0.0.0',
-        allowedHosts: true,
-        hmr: false,
-        ws: false,
-      },
-      plugins: [react()],
-      resolve: {
-        alias: {
-          '@': path.resolve(__dirname, '.'),
-        }
-      },
-      build: {
-        outDir: isBloggerBundle ? '.blogger-build' : 'dist',
-        assetsDir: 'assets',
-        sourcemap: false,
-        target: 'es2020',
-        cssCodeSplit: !isBloggerBundle,
-        rollupOptions: {
-          external: [
-            'pdf-lib',
-            'pdfjs-dist',
-            'xlsx',
-            'jspdf',
-            'jszip',
-            'tesseract.js',
-            'html2canvas',
-            'firebase/app',
-            'firebase/auth',
-            'firebase/firestore'
-          ],
-          output: isBloggerBundle
-            ? {
-                inlineDynamicImports: true,
-                format: 'iife',
-                name: 'ToolazonApp',
-                globals: {
-                  'pdf-lib': 'PDFLib',
-                  'pdfjs-dist': 'pdfjsLib',
-                  'xlsx': 'XLSX',
-                  'jspdf': 'jspdf',
-                  'jszip': 'JSZip',
-                  'tesseract.js': 'Tesseract',
-                  'html2canvas': 'html2canvas',
-                  'firebase/app': 'ToolazonFirebaseApp',
-                  'firebase/auth': 'ToolazonFirebaseAuth',
-                  'firebase/firestore': 'ToolazonFirebaseFirestore'
-                },
-                entryFileNames: `assets/[name].js`,
-                chunkFileNames: `assets/[name].js`,
-                assetFileNames: `assets/[name].[ext]`
-              }
-            : {
-                format: 'es',
-                globals: {
-                  'pdf-lib': 'PDFLib',
-                  'pdfjs-dist': 'pdfjsLib',
-                  'xlsx': 'XLSX',
-                  'jspdf': 'jspdf',
-                  'jszip': 'JSZip',
-                  'tesseract.js': 'Tesseract',
-                  'html2canvas': 'html2canvas',
-                  'firebase/app': 'ToolazonFirebaseApp',
-                  'firebase/auth': 'ToolazonFirebaseAuth',
-                  'firebase/firestore': 'ToolazonFirebaseFirestore'
-                },
-                manualChunks(id) {
-                  if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/')) {
-                    return 'vendor-react';
-                  }
-                  if (id.includes('node_modules/lucide-react')) {
-                    return 'vendor-icons';
-                  }
-                  if (id.includes('node_modules/fabric')) {
-                    return 'vendor-fabric';
-                  }
-                  if (id.includes('node_modules/@pdfsmaller')) {
-                    return 'vendor-pdf-crypto';
-                  }
-                  if (id.includes('node_modules/qrcode') || id.includes('node_modules/jspdf-autotable')) {
-                    return 'vendor-doc-utils';
-                  }
-                  return undefined;
-                },
-                entryFileNames: `assets/[name].js`,
-                chunkFileNames: `assets/chunk-[name]-[hash].js`,
-                assetFileNames: `assets/[name].[ext]`
-              }
-        }
+function toolazonCdnGlobalsPlugin(): Plugin {
+  return {
+    name: 'toolazon-cdn-globals',
+    enforce: 'pre',
+    resolveId(source) {
+      if (CDN_PACKAGE_IDS.has(source)) {
+        return CDN_VIRTUAL_PREFIX + source;
       }
-    };
+      return null;
+    },
+    load(id) {
+      if (!id.startsWith(CDN_VIRTUAL_PREFIX)) return null;
+      const pkg = id.slice(CDN_VIRTUAL_PREFIX.length);
+
+      if (pkg === 'pdf-lib') {
+        return `
+          const getLib = () => globalThis.PDFLib || {};
+          const makeClassProxy = (name) => new Proxy(function () {}, {
+            get(_t, prop) {
+              if (prop === Symbol.hasInstance) {
+                return (inst) => {
+                  const cls = getLib()[name];
+                  return Boolean(cls && inst instanceof cls);
+                };
+              }
+              const cls = getLib()[name];
+              if (!cls) return undefined;
+              const val = cls[prop];
+              return typeof val === 'function' ? val.bind(cls) : val;
+            },
+            construct(_t, args) {
+              const cls = getLib()[name];
+              return Reflect.construct(cls, args);
+            },
+          });
+          const makeNsProxy = (name) => new Proxy({}, {
+            get(_t, prop) { return getLib()[name]?.[prop]; },
+          });
+          const makeFn = (name) => (...args) => getLib()[name](...args);
+          export const PDFDocument = makeClassProxy('PDFDocument');
+          export const PDFName = makeClassProxy('PDFName');
+          export const PDFHexString = makeClassProxy('PDFHexString');
+          export const PDFString = makeClassProxy('PDFString');
+          export const PDFArray = makeClassProxy('PDFArray');
+          export const PDFDict = makeClassProxy('PDFDict');
+          export const PDFNumber = makeClassProxy('PDFNumber');
+          export const PDFRawStream = makeClassProxy('PDFRawStream');
+          export const PDFRef = makeClassProxy('PDFRef');
+          export const PDFStream = makeClassProxy('PDFStream');
+          export const PDFPage = makeClassProxy('PDFPage');
+          export const PDFFont = makeClassProxy('PDFFont');
+          export const PDFBool = makeClassProxy('PDFBool');
+          export const PDFNull = makeClassProxy('PDFNull');
+          export const PDFObject = makeClassProxy('PDFObject');
+          export const StandardFonts = makeNsProxy('StandardFonts');
+          export const rgb = makeFn('rgb');
+          export const cmyk = makeFn('cmyk');
+          export const grayscale = makeFn('grayscale');
+          export const degrees = makeFn('degrees');
+          export const radians = makeFn('radians');
+          export const decodePDFRawStream = makeFn('decodePDFRawStream');
+          export default new Proxy({}, {
+            get(_t, prop) {
+              const lib = getLib();
+              const val = lib[prop];
+              return typeof val === 'function' ? val.bind(lib) : val;
+            },
+          });
+        `;
+      }
+
+      if (pkg === 'pdfjs-dist') {
+        return `
+          const fallbackWorker = { workerSrc: '' };
+          const getLib = () => globalThis.pdfjsLib || globalThis.pdfjs || {};
+          export const GlobalWorkerOptions = new Proxy(fallbackWorker, {
+            get(target, prop) {
+              const opts = getLib().GlobalWorkerOptions;
+              return opts && prop in opts ? opts[prop] : target[prop];
+            },
+            set(target, prop, value) {
+              target[prop] = value;
+              const lib = getLib();
+              if (lib.GlobalWorkerOptions) {
+                lib.GlobalWorkerOptions[prop] = value;
+              }
+              return true;
+            },
+          });
+          export const getDocument = (...args) => getLib().getDocument(...args);
+          export const OPS = new Proxy({}, { get(_t, prop) { return getLib().OPS?.[prop]; } });
+          export const Util = new Proxy({}, { get(_t, prop) { return getLib().Util?.[prop]; } });
+          export const version = '3.11.174';
+          export default new Proxy({}, {
+            get(_t, prop) {
+              if (prop === 'GlobalWorkerOptions') return GlobalWorkerOptions;
+              const lib = getLib();
+              const val = lib[prop];
+              return typeof val === 'function' ? val.bind(lib) : val;
+            },
+          });
+        `;
+      }
+
+      if (pkg === 'xlsx') {
+        return `
+          const getLib = () => globalThis.XLSX || {};
+          export const read = (...args) => getLib().read(...args);
+          export const write = (...args) => getLib().write(...args);
+          export const writeFile = (...args) => getLib().writeFile(...args);
+          export const utils = new Proxy({}, {
+            get(_t, prop) {
+              const u = getLib().utils;
+              const val = u?.[prop];
+              return typeof val === 'function' ? val.bind(u) : val;
+            },
+          });
+          export default new Proxy({}, {
+            get(_t, prop) {
+              const lib = getLib();
+              const val = lib[prop];
+              return typeof val === 'function' ? val.bind(lib) : val;
+            },
+          });
+        `;
+      }
+
+      if (pkg === 'jspdf') {
+        return `
+          const getCtor = () => (globalThis.jspdf && globalThis.jspdf.jsPDF) || globalThis.jsPDF;
+          export const jsPDF = new Proxy(function () {}, {
+            get(_t, prop) {
+              if (prop === Symbol.hasInstance) {
+                return (inst) => {
+                  const ctor = getCtor();
+                  return Boolean(ctor && inst instanceof ctor);
+                };
+              }
+              const ctor = getCtor();
+              if (!ctor) return undefined;
+              const val = ctor[prop];
+              return typeof val === 'function' ? val.bind(ctor) : val;
+            },
+            construct(_t, args) {
+              return Reflect.construct(getCtor(), args);
+            },
+            apply(_t, thisArg, args) {
+              return Reflect.apply(getCtor(), thisArg, args);
+            },
+          });
+          export default jsPDF;
+        `;
+      }
+
+      if (pkg === 'jszip') {
+        return `
+          const JSZipProxy = new Proxy(function () {}, {
+            get(_t, prop) {
+              if (prop === Symbol.hasInstance) {
+                return (inst) => {
+                  const ctor = globalThis.JSZip;
+                  return Boolean(ctor && inst instanceof ctor);
+                };
+              }
+              const ctor = globalThis.JSZip;
+              if (!ctor) return undefined;
+              const val = ctor[prop];
+              return typeof val === 'function' ? val.bind(ctor) : val;
+            },
+            construct(_t, args) {
+              return Reflect.construct(globalThis.JSZip, args);
+            },
+          });
+          export default JSZipProxy;
+        `;
+      }
+
+      if (pkg === 'tesseract.js') {
+        return `
+          export default new Proxy({}, {
+            get(_t, prop) {
+              const lib = globalThis.Tesseract || {};
+              const val = lib[prop];
+              return typeof val === 'function' ? val.bind(lib) : val;
+            },
+          });
+        `;
+      }
+
+      if (pkg === 'jspdf-autotable') {
+        return `
+          export default function autoTableProxy(doc, options) {
+            if (typeof globalThis.default === 'function') {
+              return globalThis.default(doc, options);
+            }
+            if (doc && typeof doc.autoTable === 'function') {
+              return doc.autoTable(options);
+            }
+            if (globalThis.jspdf && typeof globalThis.jspdf.autoTable === 'function') {
+              return globalThis.jspdf.autoTable(doc, options);
+            }
+            throw new Error('jsPDF AutoTable plugin failed to load');
+          }
+        `;
+      }
+
+      if (pkg === 'qrcode') {
+        return `
+          export default new Proxy({}, {
+            get(_t, prop) {
+              const lib = globalThis.QRCode || {};
+              const val = lib[prop];
+              return typeof val === 'function' ? val.bind(lib) : val;
+            },
+          });
+        `;
+      }
+
+      if (pkg === 'html2canvas') {
+        return `
+          export default function html2canvasProxy(...args) {
+            return globalThis.html2canvas(...args);
+          }
+        `;
+      }
+
+      if (pkg === '@pdfsmaller/pdf-encrypt') {
+        return `
+          const getLib = () => globalThis.ToolazonPdfEncrypt || {};
+          export const encryptPDF = (...args) => getLib().encryptPDF(...args);
+          export const AlreadyEncryptedError = class AlreadyEncryptedError extends Error {};
+          export const PasswordEncodingError = class PasswordEncodingError extends Error {};
+          export default new Proxy({}, {
+            get(_t, prop) {
+              const lib = getLib();
+              const val = lib[prop];
+              return typeof val === 'function' ? val.bind(lib) : val;
+            },
+          });
+        `;
+      }
+
+      if (pkg === '@pdfsmaller/pdf-decrypt') {
+        return `
+          const getLib = () => globalThis.ToolazonPdfDecrypt || {};
+          export const decryptPDF = (...args) => getLib().decryptPDF(...args);
+          export const isEncrypted = (...args) => getLib().isEncrypted(...args);
+          export default new Proxy({}, {
+            get(_t, prop) {
+              const lib = getLib();
+              const val = lib[prop];
+              return typeof val === 'function' ? val.bind(lib) : val;
+            },
+          });
+        `;
+      }
+
+      return null;
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, '.', '');
+  const isBloggerBundle = process.env.BLOGGER_BUNDLE === '1' || env.BLOGGER_BUNDLE === '1';
+
+  return {
+    base: './',
+    server: {
+      port: 3000,
+      host: '0.0.0.0',
+      allowedHosts: true,
+      hmr: false,
+      ws: false,
+    },
+    plugins: [tailwindcss(), react(), toolazonCdnGlobalsPlugin()],
+    resolve: {
+      alias: {
+        '@': path.resolve(__dirname, '.'),
+      },
+    },
+    esbuild: {
+      legalComments: 'none',
+    },
+    build: {
+      outDir: isBloggerBundle ? '.blogger-build' : 'dist',
+      assetsDir: 'assets',
+      sourcemap: !isBloggerBundle,
+      minify: isBloggerBundle ? 'terser' : 'esbuild',
+      terserOptions: isBloggerBundle
+        ? {
+            compress: {
+              ecma: 2020,
+              passes: 3,
+              drop_debugger: true,
+              drop_console: ['log', 'info', 'debug', 'warn'],
+              pure_getters: true,
+              unsafe_arrows: true,
+              unsafe_comps: true,
+            },
+            format: {
+              comments: false,
+            },
+          }
+        : undefined,
+      target: 'es2022',
+      cssCodeSplit: !isBloggerBundle,
+      rollupOptions: {
+        external: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+        output: isBloggerBundle
+          ? {
+              inlineDynamicImports: true,
+              format: 'iife',
+              name: 'ToolazonApp',
+              globals: {
+                'firebase/app': 'ToolazonFirebaseApp',
+                'firebase/auth': 'ToolazonFirebaseAuth',
+                'firebase/firestore': 'ToolazonFirebaseFirestore',
+              },
+              entryFileNames: `assets/[name].js`,
+              chunkFileNames: `assets/[name].js`,
+              assetFileNames: `assets/[name].[ext]`,
+            }
+          : {
+              format: 'es',
+              globals: {
+                'firebase/app': 'ToolazonFirebaseApp',
+                'firebase/auth': 'ToolazonFirebaseAuth',
+                'firebase/firestore': 'ToolazonFirebaseFirestore',
+              },
+              manualChunks(id) {
+                if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/')) {
+                  return 'vendor-react';
+                }
+                if (id.includes('node_modules/lucide-react')) {
+                  return 'vendor-icons';
+                }
+                if (id.includes('node_modules/fabric')) {
+                  return 'vendor-fabric';
+                }
+                if (id.includes('node_modules/qrcode') || id.includes('node_modules/jspdf-autotable')) {
+                  return 'vendor-doc-utils';
+                }
+                return undefined;
+              },
+              entryFileNames: `assets/[name].js`,
+              chunkFileNames: `assets/chunk-[name]-[hash].js`,
+              assetFileNames: `assets/[name].[ext]`,
+            },
+      },
+    },
+  };
 });

@@ -82,7 +82,7 @@ const CategoryList = ({ category, onToolClick, t }: { category: ToolCategory | u
 
   return (
     <div className="mb-6 break-inside-avoid">
-      <h3 className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider border-b border-gray-100 dark:border-slate-800 pb-2 mb-3">
+      <h3 className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider border-b border-gray-100 dark:border-slate-800 pb-2 mb-3">
         {getCatTitle(category.title)}
       </h3>
       <ul className="space-y-2">
@@ -152,7 +152,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
           >
             <div className="relative flex-shrink-0">
               {/* Soft ambient brand glow behind icon on hover */}
-              <span className="pointer-events-none absolute -inset-1 rounded-2xl bg-brand-400/50 dark:bg-brand-500/35 blur-md opacity-0 scale-75 transition-all duration-500 ease-out group-hover:opacity-100 group-hover:scale-110" />
+              <span className="pointer-events-none absolute -inset-1 rounded-2xl bg-brand-400/50 dark:bg-brand-500/35 blur-md opacity-0 scale-75 transition-[opacity,transform] duration-500 ease-out group-hover:opacity-100 group-hover:scale-110" />
               {/* Brand icon badge: steady container so only the T letter zooms & swirls */}
               <div className="relative w-9 h-9 rounded-xl bg-gradient-to-br from-brand-400 via-brand-500 to-brand-700 flex items-center justify-center text-white font-bold text-xl shadow-md shadow-brand-200/80 dark:shadow-none ring-1 ring-inset ring-white/25 transition-shadow duration-300 group-hover:shadow-lg group-hover:shadow-brand-400/45 dark:group-hover:shadow-brand-500/35">
                 <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl">
@@ -163,10 +163,10 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
               </div>
             </div>
             <div className="relative flex flex-col">
-              <span className="text-2xl font-bold tracking-tight text-black dark:text-white transition-colors duration-300 group-hover:text-brand-500 dark:group-hover:text-brand-400">
+              <span className="text-2xl font-bold tracking-tight text-black dark:text-white transition-colors duration-300 group-hover:text-brand-600 dark:group-hover:text-brand-400">
                 Toolazon
               </span>
-              <span className="pointer-events-none h-[2px] w-0 group-hover:w-full rounded-full bg-gradient-to-r from-brand-400 via-brand-500 to-brand-600 transition-all duration-300 ease-out" />
+              <span className="pointer-events-none h-[2px] w-full scale-x-0 group-hover:scale-x-100 origin-left rounded-full bg-gradient-to-r from-brand-400 via-brand-500 to-brand-600 transition-transform duration-300 ease-out" />
             </div>
           </div>
           
@@ -188,11 +188,13 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
                     onMouseEnter={() => setIsDropdownOpen(true)}
                     onMouseLeave={() => setIsDropdownOpen(false)}
                   >
-                    <button 
+                    <button
+                      type="button"
+                      aria-expanded={isDropdownOpen}
                       className={`flex items-center px-4 py-2 group-hover:bg-gray-50/80 dark:group-hover:bg-slate-800/80 rounded-lg transition-colors font-bold ${isDropdownOpen ? 'text-brand-600 dark:text-brand-400' : 'text-gray-800 dark:text-gray-200'}`}
                     >
                       {linkLabel}
-                      <ChevronDown className={`w-3 h-3 ml-1 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
+                      <ChevronDown className={`w-3 h-3 ml-1 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
                     </button>
                     
                     {isDropdownOpen && (
@@ -249,23 +251,26 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
           {/* My Other Projects Dropdown Menu */}
           <div className="relative" ref={projectsRef}>
             <button
+              type="button"
               onClick={() => setProjectsDropdownOpen(!projectsDropdownOpen)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs md:text-sm font-semibold transition-all border ${
+              aria-expanded={projectsDropdownOpen}
+              aria-label={t('nav.other_projects', 'My Other Projects')}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs md:text-sm font-semibold transition-colors border ${
                 projectsDropdownOpen 
                   ? 'bg-brand-50 dark:bg-slate-800 text-brand-600 dark:text-brand-400 border-brand-200 dark:border-brand-800 shadow-sm' 
-                  : 'text-gray-700 dark:text-gray-200 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-gray-50 dark:hover:bg-slate-800 border-transparent'
+                  : 'text-slate-700 dark:text-slate-200 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-gray-50 dark:hover:bg-slate-800 border-transparent'
               }`}
               title={t('nav.other_projects', 'My Other Projects')}
             >
-              <Briefcase className="w-4 h-4 text-brand-500" />
+              <Briefcase className="w-4 h-4 text-brand-600 dark:text-brand-400" aria-hidden="true" />
               <span className="hidden sm:inline">{t('nav.other_projects', 'My Other Projects')}</span>
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${projectsDropdownOpen ? 'rotate-180 text-brand-600 dark:text-brand-400' : 'text-gray-400'}`} />
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${projectsDropdownOpen ? 'rotate-180 text-brand-600 dark:text-brand-400' : 'text-slate-500 dark:text-slate-400'}`} aria-hidden="true" />
             </button>
 
             {projectsDropdownOpen && (
               <div className="absolute right-0 top-full mt-2 w-72 sm:w-80 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-slate-800 p-2 z-50">
                 <div className="px-3 py-2 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between">
-                  <p className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">{t('nav.other_projects', 'My Other Projects')}</p>
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">{t('nav.other_projects', 'My Other Projects')}</p>
                   <span className="text-[10px] font-semibold bg-brand-50 dark:bg-brand-950 text-brand-600 dark:text-brand-400 px-2 py-0.5 rounded-full">4 Sites</span>
                 </div>
                 <div className="py-1 space-y-1">
@@ -302,10 +307,13 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
           </div>
 
           <button 
-            className="md:hidden p-2 text-gray-600 dark:text-gray-300 hover:text-brand-600"
+            type="button"
+            className="md:hidden p-2 text-slate-700 dark:text-slate-200 hover:text-brand-600 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileMenuOpen}
           >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            {mobileMenuOpen ? <X className="w-6 h-6" aria-hidden="true" /> : <Menu className="w-6 h-6" aria-hidden="true" />}
           </button>
 
           {/* Right controls divider: Social links above Toggle, Globe & Theme Color */}
@@ -332,27 +340,29 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
             {/* Toggle, Language Globe & Theme Color Picker */}
             <div className="flex items-center justify-end gap-2">
               {/* Global Dark Mode Toggle */}
-              <button 
+              <button
+                type="button"
                 onClick={toggleDarkMode}
-                className="text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-amber-400 p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
+                className="text-slate-600 hover:text-slate-800 dark:text-gray-300 dark:hover:text-amber-400 p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
                 title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
                 aria-label="Toggle dark mode"
               >
                 {isDarkMode ? (
-                  <Sun className="w-4.5 h-4.5 text-amber-400" />
+                  <Sun className="w-4.5 h-4.5 text-amber-400" aria-hidden="true" />
                 ) : (
-                  <Moon className="w-4.5 h-4.5 text-gray-600 dark:text-gray-300" />
+                  <Moon className="w-4.5 h-4.5 text-slate-600 dark:text-gray-300" aria-hidden="true" />
                 )}
               </button>
 
               {/* Language Selector */}
-              <button 
+              <button
+                type="button"
                 onClick={() => setLangModalOpen(true)}
-                className="text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
+                className="text-slate-600 hover:text-slate-800 dark:text-gray-300 dark:hover:text-white p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
                 title="Change Language"
                 aria-label="Change Language"
               >
-                <Globe className="w-4.5 h-4.5" />
+                <Globe className="w-4.5 h-4.5" aria-hidden="true" />
               </button>
               
               {/* Theme Color Picker */}
@@ -381,19 +391,20 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
            {/* Dark Mode toggle & Social links for mobile */}
            <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 dark:bg-slate-800/80 rounded-xl mb-1">
              <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 flex items-center gap-2">
-               {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-gray-500" />}
+               {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" aria-hidden="true" /> : <Moon className="w-4 h-4 text-slate-600" aria-hidden="true" />}
                <span>{isDarkMode ? 'Dark Mode (Active)' : 'Light Mode (Active)'}</span>
              </span>
              <button
+               type="button"
                onClick={toggleDarkMode}
-               className="px-3 py-1 text-xs font-bold rounded-lg bg-brand-500 text-white hover:bg-brand-600 transition-colors"
+               className="px-3 py-1 text-xs font-bold rounded-lg bg-brand-600 text-white hover:bg-brand-700 transition-colors"
              >
                Toggle
              </button>
            </div>
 
            <div className="flex items-center justify-between px-4 py-2 bg-gray-50 dark:bg-slate-800/80 rounded-xl mb-1">
-             <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Follow Toolazon</span>
+             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-gray-300">Follow Toolazon</span>
              <div className="flex items-center gap-1.5">
                {SOCIAL_LINKS.map((social) => (
                  <a
@@ -445,7 +456,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
 
            {/* Mobile My Other Projects section */}
            <div className="border-t border-gray-100 dark:border-slate-800 my-2 pt-3">
-             <p className="px-4 text-xs font-bold text-gray-400 dark:text-gray-500 uppercase mb-2">{t('nav.other_projects', 'My Other Projects')}</p>
+             <p className="px-4 text-xs font-bold text-slate-600 dark:text-gray-400 uppercase mb-2">{t('nav.other_projects', 'My Other Projects')}</p>
              <div className="space-y-1 px-2">
                {OTHER_PROJECTS.map((project) => (
                  <a
@@ -457,10 +468,10 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
                    className="flex items-center justify-between p-2.5 rounded-xl hover:bg-brand-50 dark:hover:bg-slate-800 hover:text-brand-600 dark:hover:text-brand-400 text-gray-700 dark:text-gray-300 text-sm font-medium transition-colors"
                  >
                    <div className="flex items-center gap-2.5">
-                     <ExternalLink className="w-4 h-4 text-brand-500" />
+                     <ExternalLink className="w-4 h-4 text-brand-500" aria-hidden="true" />
                      <span data-no-translate="true">{project.name}</span>
                    </div>
-                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-gray-400">
+                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-gray-100 dark:bg-slate-800 text-slate-600 dark:text-gray-300">
                      {project.badge}
                    </span>
                  </a>
@@ -469,7 +480,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
            </div>
 
            <div className="border-t border-gray-100 dark:border-slate-800 my-2 pt-4">
-             <p className="px-4 text-xs font-bold text-gray-400 dark:text-gray-500 uppercase mb-3">{t('nav.all_tools')}</p>
+             <p className="px-4 text-xs font-bold text-slate-600 dark:text-gray-400 uppercase mb-3">{t('nav.all_tools')}</p>
              {TOOL_CATEGORIES.map(cat => {
                const catMap: Record<string, string> = {
                  'MOST POPULAR': 'cat.popular',

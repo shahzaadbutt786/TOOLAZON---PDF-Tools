@@ -71,10 +71,10 @@ const Guides: React.FC<GuidesProps> = ({ onNavigate }) => {
                 </ul>
                 <a
                   href="#all-tools"
-                  className="text-brand-500 hover:text-brand-600 dark:text-brand-400 font-medium text-sm inline-flex items-center group"
+                  className="text-brand-600 hover:text-brand-700 dark:text-brand-400 font-semibold text-sm inline-flex items-center group"
                 >
                   {linkText}
-                  <ArrowRight className="w-4 h-4 ml-1 group-hover:translate-x-1 transition-transform" />
+                  <ArrowRight className="w-4 h-4 ml-1 group-hover:translate-x-1 transition-transform" aria-hidden="true" />
                 </a>
               </div>
             );
@@ -102,7 +102,7 @@ const Guides: React.FC<GuidesProps> = ({ onNavigate }) => {
                 <h3 className="text-xl font-bold text-slate-900 dark:text-white leading-snug">
                   Client-Side PDF Privacy: Why In-Browser Document Processing Matters
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                   Security, Redaction, Metadata Hygiene &amp; Encryption Standards
                 </p>
               </div>
@@ -248,7 +248,7 @@ const Guides: React.FC<GuidesProps> = ({ onNavigate }) => {
                 <h3 className="text-xl font-bold text-slate-900 dark:text-white leading-snug">
                   How to Reduce PDF File Size Without Sacrificing Sharp Text or Readability
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                   Understanding DPI Targets, Grayscale Ink Savings &amp; Size Splitting
                 </p>
               </div>
@@ -386,7 +386,7 @@ const Guides: React.FC<GuidesProps> = ({ onNavigate }) => {
                 <h3 className="text-xl font-bold text-slate-900 dark:text-white leading-snug">
                   From Paper Stack to Searchable Archive: Duplex Mixing, Deskew &amp; OCR
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                   Organizing Double-Sided Scans &amp; Extracting Editable Word or Excel Data
                 </p>
               </div>

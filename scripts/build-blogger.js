@@ -1,8 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import JavaScriptObfuscator from 'javascript-obfuscator';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,9 +11,17 @@ const bloggerBuildDir = path.join(rootDir, '.blogger-build');
 const jsFile = fs.existsSync(path.join(bloggerBuildDir, 'assets', 'index.js'))
   ? path.join(bloggerBuildDir, 'assets', 'index.js')
   : path.join(distDir, 'assets', 'index.js');
-const cssFile = fs.existsSync(path.join(bloggerBuildDir, 'assets', 'index.css'))
-  ? path.join(bloggerBuildDir, 'assets', 'index.css')
-  : path.join(distDir, 'assets', 'index.css');
+
+const resolveCssFile = () => {
+  const candidates = [
+    path.join(bloggerBuildDir, 'assets', 'style.css'),
+    path.join(bloggerBuildDir, 'assets', 'index.css'),
+    path.join(distDir, 'assets', 'style.css'),
+    path.join(distDir, 'assets', 'index.css'),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || candidates[0];
+};
+const cssFile = resolveCssFile();
 
 if (!fs.existsSync(jsFile)) {
   console.error('Built assets/index.js does not exist in .blogger-build or dist. Please run npm run build first.');
@@ -23,6 +29,10 @@ if (!fs.existsSync(jsFile)) {
 }
 
 let jsContent = fs.readFileSync(jsFile, 'utf8');
+jsContent = jsContent.replace(
+  /https:\/\/unpkg\.com\/pdfjs-dist@3\.11\.174\/build\/pdf\.worker\.min\.js/g,
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
+);
 const cssContent = fs.existsSync(cssFile) ? fs.readFileSync(cssFile, 'utf8') : '';
 
 // 1. In XML 1.0 specifications, raw ASCII control characters 0x00-0x1F (except 0x09 \t, 0x0A \n, 0x0D \r)
@@ -35,10 +45,6 @@ const escapeXmlControlChars = (str) => {
 };
 
 // 2. In XML CDATA sections, literal "]]>" terminates the CDATA block.
-// Transform safely in JS:
-// - string literal "]]>" -> "\x5D\x5D\x3E"
-// - comparisons/indexing "arr[i]]>x" -> "arr[i]] > x"
-// - bitshifts "arr[i]]>>x" -> "arr[i]] >> x"
 const makeJsSafeForXml = (code) => {
   let safe = escapeXmlControlChars(code);
   safe = safe.replace(/"\]\]>"/g, '"\\x5D\\x5D\\x3E"');
@@ -49,6 +55,7 @@ const makeJsSafeForXml = (code) => {
 };
 
 const safeJsContent = makeJsSafeForXml(jsContent);
+const safeHtmlJsContent = jsContent.replace(/<\/script/gi, '<\\/script');
 const safeCssContent = escapeXmlControlChars(cssContent).replace(/\]\]>/g, ']] >');
 
 // Prepend DOM safety polyfills & ensure external globals exist before IIFE executes
@@ -116,17 +123,6 @@ if (typeof document !== 'undefined') {
 }
 if (typeof window !== 'undefined') {
   window.process = window.process || { env: { NODE_ENV: 'production' } };
-  // Ensure external library globals are safely initialized
-  window.pdfjsLib = window.pdfjsLib || window.pdfjs || {};
-  window.PDFLib = window.PDFLib || {};
-  window.JSZip = window.JSZip || {};
-  window.Tesseract = window.Tesseract || {};
-  window.XLSX = window.XLSX || {};
-  window.jspdf = window.jspdf || {};
-  window.html2canvas = window.html2canvas || {};
-  if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions && !window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  }
 }
 `;
 
@@ -143,227 +139,106 @@ if (typeof window !== 'undefined') {
 `
   : '';
 
-// --- Toolazon Copyright, Domain Lock (toolazon.blogspot.*), & Anti-Tamper Protection ---
-const runtimeToken = 'TZ_' + crypto.randomBytes(10).toString('hex');
-
-const innerGateRaw = `
-window.__tz_gate_fn = function() {
-  try {
-    var w = window, d = document;
-    var h = (w.location && w.location.hostname ? String(w.location.hostname) : '').toLowerCase();
-    var okHost = /^([a-z0-9-]+\\.)?toolazon\\.blogspot(\\.[a-z]{2,3}){1,2}$/i.test(h) ||
-      h === 'www.blogger.com' || h === 'draft.blogger.com' || h === 'blogger.com' ||
-      (/\\.googleusercontent\\.com$/i.test(h) && /blogger\\.com|toolazon\\.blogspot/i.test(d.referrer || ''));
-    var mA = d.querySelector('meta[name="author"]');
-    var mC = d.querySelector('meta[name="copyright"]');
-    var okMeta = !!(mA && /toolazon/i.test(mA.content || '') && mC && /toolazon/i.test(mC.content || ''));
-    if (!okHost || !okMeta) return false;
-    var tok = w.__TZ_AUTH__;
-    if (!tok || typeof tok !== 'string' || tok !== '${runtimeToken}') return false;
-    return true;
-  } catch (e) {
-    return false;
-  }
-};
-`;
-
-const obfuscateGuard = (src) => {
-  const result = JavaScriptObfuscator.obfuscate(src, {
-    compact: true,
-    controlFlowFlattening: true,
-    controlFlowFlatteningThreshold: 0.75,
-    deadCodeInjection: false,
-    disableConsoleOutput: false,
-    identifierNamesGenerator: 'hexadecimal',
-    renameGlobals: false,
-    selfDefending: true,
-    splitStrings: true,
-    splitStringsChunkLength: 6,
-    stringArray: true,
-    stringArrayEncoding: ['rc4'],
-    stringArrayIndexShift: true,
-    stringArrayRotate: true,
-    stringArrayShuffle: true,
-    stringArrayWrappersCount: 2,
-    stringArrayWrappersType: 'function',
-    stringArrayThreshold: 1,
-    transformObjectKeys: true,
-    unicodeEscapeSequence: false
-  });
-  return makeJsSafeForXml(result.getObfuscatedCode());
-};
-
-const obfuscatedInnerGate = obfuscateGuard(innerGateRaw);
-
-const guardedCoreJs = makeJsSafeForXml(
-`(function(){${obfuscatedInnerGate}if(!window.__tz_gate_fn||!window.__tz_gate_fn()){var _r=document.getElementById('root');if(_r&&!_r.dataset.tzLocked){_r.dataset.tzLocked='1';_r.innerHTML='<div style="display:flex;justify-content:center;align-items:center;min-height:100vh;padding:24px;background:#f8fafc;font-family:Inter,system-ui,sans-serif;"><div style="max-width:480px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:32px;text-align:center;box-shadow:0 12px 32px rgba(15,23,42,0.08);"><h2 style="margin:0 0 10px;font-size:20px;font-weight:700;color:#0f172a;">Copyright Protected</h2><p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569;">This Toolazon web application is protected by copyright and licensed exclusively for toolazon.blogspot.com.</p><a href="https://toolazon.blogspot.com/" style="display:inline-block;padding:10px 20px;border-radius:10px;background:#9333ea;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;">Visit Official Toolazon Site</a></div></div>';}return;}try{delete window.__tz_gate_fn;delete window.__TZ_AUTH__;}catch(_e){}\n${safeJsContent}\n})();`
-);
-
-const computeCoreDigests = (str) => {
-  const norm = str.replace(/\s+/g, '');
-  let h1 = 0x811c9dc5;
-  let h2 = 0x9e3779b9;
-  for (let i = 0; i < norm.length; i++) {
-    const c = norm.charCodeAt(i);
-    h1 ^= c;
-    h1 = Math.imul(h1, 0x01000193) >>> 0;
-    h2 = (h2 + ((c << 5) ^ (c >>> 3)) + (i & 255)) >>> 0;
-    h2 = Math.imul(h2 ^ (h1 >>> 16), 0x85ebca6b) >>> 0;
-  }
-  return {
-    h1: h1.toString(16).padStart(8, '0'),
-    h2: h2.toString(16).padStart(8, '0')
-  };
-};
-
-const { h1: coreDigest1, h2: coreDigest2 } = computeCoreDigests(guardedCoreJs);
-
-const outerGuardRaw = `
+const buildBootWrappedJs = (coreCode) => {
+  const bootPrefix = `
 (function() {
-  var w = window, d = document;
-  var lockTriggered = false;
-  var lockNoticeHtml = '<div style="display:flex;justify-content:center;align-items:center;min-height:100vh;padding:24px;background:#f8fafc;font-family:Inter,system-ui,sans-serif;"><div style="max-width:480px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:32px;text-align:center;box-shadow:0 12px 32px rgba(15,23,42,0.08);"><div style="width:48px;height:48px;margin:0 auto 14px;border-radius:12px;background:#faf5ff;color:#9333ea;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;">T</div><h2 style="margin:0 0 10px;font-size:20px;font-weight:700;color:#0f172a;">Unauthorized Copy Detected</h2><p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;">This source code is copyright protected by <strong>Toolazon</strong> and authorized exclusively to operate on <strong>toolazon.blogspot.com</strong>. Editing or cloning is not permitted.</p><a href="https://toolazon.blogspot.com/" style="display:inline-block;padding:10px 20px;border-radius:10px;background:#9333ea;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;">Open Official Toolazon</a></div></div>';
-
-  function neutralizeApis() {
-    var libs = ['PDFLib', 'pdfjsLib', 'JSZip', 'XLSX', 'jspdf', 'html2canvas', 'Tesseract'];
-    for (var i = 0; i < libs.length; i++) {
-      try {
-        Object.defineProperty(w, libs[i], {
-          value: Object.freeze({}),
-          writable: false,
-          configurable: false
-        });
-      } catch (e) {
-        try { w[libs[i]] = {}; } catch (err) {}
-      }
+  var _tzBooted = false;
+  function _tzEnsureCdnGlobalsAndBoot() {
+    if (_tzBooted) return;
+    _tzBooted = true;
+    var w = typeof window !== 'undefined' ? window : globalThis;
+    // JSZip 3.10.1 leaks a postMessage-based window.setImmediate shim that breaks React 19 Scheduler on file:///opaque origins
+    if (w && !w.__tzHadSetImmediate && typeof w.setImmediate === 'function') {
+      try { delete w.setImmediate; } catch (e) { try { w.setImmediate = undefined; } catch (err) {} }
+      try { delete w.clearImmediate; } catch (e) { try { w.clearImmediate = undefined; } catch (err) {} }
     }
-  }
-
-  function lockDown() {
-    if (lockTriggered) return;
-    lockTriggered = true;
-    try { w.__TZ_LOCKED__ = true; } catch (e) {}
-    try { delete w.__TZ_AUTH__; } catch (e) {}
-    neutralizeApis();
-    var applyLockUi = function() {
-      var r = d.getElementById('root');
-      if (r) {
-        r.dataset.tzLocked = '1';
-        r.innerHTML = lockNoticeHtml;
+    var libs = [
+      { key: 'pdfjsLib', altKey: 'pdfjs', urls: ['https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js'] },
+      { key: 'PDFLib', urls: ['https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js', 'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js'] },
+      { key: 'JSZip', urls: ['https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'] },
+      { key: 'XLSX', urls: ['https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'] },
+      { key: 'jspdf', urls: ['https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'] },
+      { key: 'html2canvas', urls: ['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'] },
+      { key: 'Tesseract', urls: ['https://unpkg.com/tesseract.js@5.0.5/dist/tesseract.min.js'] }
+    ];
+    function hasLib(item) {
+      if (w[item.key] && typeof w[item.key] === 'object' && Object.keys(w[item.key]).length > 0) return true;
+      if (typeof w[item.key] === 'function') return true;
+      if (item.altKey && w[item.altKey]) {
+        w[item.key] = w[item.altKey];
+        return true;
       }
-    };
-    applyLockUi();
-    if (d.readyState === 'loading') {
-      d.addEventListener('DOMContentLoaded', applyLockUi);
-    }
-    setTimeout(applyLockUi, 120);
-  }
-
-  function isHostAllowed() {
-    try {
-      var h = (w.location && w.location.hostname ? String(w.location.hostname) : '').toLowerCase();
-      if (!h) return false;
-      if (/^([a-z0-9-]+\\.)?toolazon\\.blogspot(\\.[a-z]{2,3}){1,2}$/i.test(h)) return true;
-      if (h === 'www.blogger.com' || h === 'draft.blogger.com' || h === 'blogger.com') return true;
-      if (/\\.googleusercontent\\.com$/i.test(h) && /blogger\\.com|toolazon\\.blogspot/i.test(d.referrer || '')) return true;
-      return false;
-    } catch (e) {
       return false;
     }
-  }
-
-  function isMetaIntact() {
-    try {
-      var mAuthor = d.querySelector('meta[name="author"]');
-      var mCopy = d.querySelector('meta[name="copyright"]');
-      if (!mAuthor || !/toolazon/i.test(mAuthor.content || '')) return false;
-      if (!mCopy || !/toolazon/i.test(mCopy.content || '') || !/toolazon\\.blogspot\\.com/i.test(mCopy.content || '')) return false;
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  function isPayloadIntact() {
-    try {
-      var el = d.getElementById('toolazon-app-script');
-      if (!el) return false;
-      var txt = el.textContent || el.innerHTML || '';
-      var sIdx = txt.indexOf('/*__TZ_P_START__*/');
-      var eIdx = txt.lastIndexOf('/*__TZ_P_END__*/');
-      if (sIdx === -1 || eIdx === -1 || eIdx <= sIdx) return false;
-      var payload = txt.slice(sIdx + 18, eIdx).replace(/\\s+/g, '');
-      var a = 0x811c9dc5, b = 0x9e3779b9;
-      for (var i = 0; i < payload.length; i++) {
-        var c = payload.charCodeAt(i);
-        a ^= c;
-        a = Math.imul(a, 0x01000193) >>> 0;
-        b = (b + ((c << 5) ^ (c >>> 3)) + (i & 255)) >>> 0;
-        b = Math.imul(b ^ (a >>> 16), 0x85ebca6b) >>> 0;
-      }
-      return (a.toString(16).padStart(8, '0') === '${coreDigest1}') &&
-             (b.toString(16).padStart(8, '0') === '${coreDigest2}');
-    } catch (e) {
-      return false;
-    }
-  }
-
-  if (!isHostAllowed() || !isMetaIntact() || !isPayloadIntact()) {
-    lockDown();
-    return;
-  }
-
-  try {
-    w.__TZ_AUTH__ = '${runtimeToken}';
-  } catch (e) {
-    lockDown();
-    return;
-  }
-
-  function checkFooterIntegrity() {
-    if (lockTriggered) return;
-    if (!isHostAllowed() || !isMetaIntact()) {
-      lockDown();
-      return;
-    }
-    var footer = d.querySelector('footer');
-    if (footer) {
-      var fTxt = footer.textContent || '';
-      if (!/toolazon/i.test(fTxt) || fTxt.indexOf('2013') === -1) {
-        lockDown();
-      }
-    }
-  }
-
-  if (typeof MutationObserver !== 'undefined') {
-    var attachObserver = function() {
-      var rootEl = d.getElementById('root');
-      if (!rootEl) return;
-      var obs = new MutationObserver(function() {
-        checkFooterIntegrity();
+    function loadFallbackScript(urls, idx) {
+      return new Promise(function(resolve) {
+        if (!urls || idx >= urls.length || typeof document === 'undefined') return resolve();
+        var s = document.createElement('script');
+        s.src = urls[idx];
+        s.async = true;
+        var done = false;
+        var finish = function(ok) {
+          if (done) return;
+          done = true;
+          resolve(ok);
+        };
+        s.onload = function() { finish(true); };
+        s.onerror = function() {
+          loadFallbackScript(urls, idx + 1).then(function() { finish(false); });
+        };
+        setTimeout(function() { finish(false); }, 3500);
+        (document.head || document.documentElement).appendChild(s);
       });
-      obs.observe(rootEl, { childList: true, subtree: true, characterData: true });
-    };
-    if (d.readyState === 'loading') {
-      d.addEventListener('DOMContentLoaded', attachObserver);
-    } else {
-      attachObserver();
     }
+    var missing = libs.filter(function(item) { return !hasLib(item); });
+    var readyPromise = missing.length > 0
+      ? Promise.all(missing.map(function(item) { return loadFallbackScript(item.urls, 0); }))
+      : Promise.resolve();
+    readyPromise.then(function() {
+      if (w && !w.__tzHadSetImmediate && typeof w.setImmediate === 'function') {
+        try { delete w.setImmediate; } catch (e) { try { w.setImmediate = undefined; } catch (err) {} }
+        try { delete w.clearImmediate; } catch (e) { try { w.clearImmediate = undefined; } catch (err) {} }
+      }
+      if (w) {
+        w.pdfjsLib = w.pdfjsLib || w.pdfjs || {};
+        w.PDFLib = w.PDFLib || {};
+        w.JSZip = w.JSZip || {};
+        w.Tesseract = w.Tesseract || {};
+        w.XLSX = w.XLSX || {};
+        w.jspdf = w.jspdf || {};
+        w.html2canvas = w.html2canvas || {};
+        if (w.pdfjsLib && w.pdfjsLib.GlobalWorkerOptions) {
+          w.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+      }
+      _tzRunCoreApp();
+    });
   }
-  setInterval(checkFooterIntegrity, 3000);
+  function _tzRunCoreApp() {
+`;
+  const bootSuffix = `
+  }
+  if (typeof document !== 'undefined' && document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', _tzEnsureCdnGlobalsAndBoot);
+  } else {
+    _tzEnsureCdnGlobalsAndBoot();
+  }
 })();
 `;
+  return bootPrefix + '\n' + coreCode + '\n' + bootSuffix;
+};
 
-const obfuscatedOuterGuard = obfuscateGuard(outerGuardRaw);
-
-const finalJs =
+const finalXmlJs =
   (firebaseCdnModuleHeader ? firebaseCdnModuleHeader + '\n' : '') +
   domPolyfill +
   '\n' +
-  obfuscatedOuterGuard +
-  '\n/*__TZ_P_START__*/' +
-  guardedCoreJs +
-  '/*__TZ_P_END__*/';
+  buildBootWrappedJs(safeJsContent);
+
+const finalHtmlJs =
+  (firebaseCdnModuleHeader ? firebaseCdnModuleHeader + '\n' : '') +
+  domPolyfill +
+  '\n' +
+  buildBootWrappedJs(safeHtmlJsContent);
 
 // Schema.org Structured Data
 const schemaJsonLd = JSON.stringify([
@@ -399,7 +274,8 @@ const schemaJsonLd = JSON.stringify([
       "N-Up & Booklet imposition, Split In Half, Split By Size, and Split By Bookmarks",
       "Redact PDFs permanently, Compare two PDFs visually, and Repair damaged PDFs",
       "Convert Word (.docx), PowerPoint (.pptx), and Markdown to/from PDF",
-      "Extract embedded PDF images, invert colors for dark mode, generate barcodes, and count words"
+      "Extract embedded PDF images, invert colors for dark mode, generate barcodes, and count words",
+      "Intelligent Image To Text detection and verbatim OCR extraction"
     ]
   },
   {
@@ -464,188 +340,59 @@ const schemaJsonLd = JSON.stringify([
       }
     ]
   }
-], null, 2);
+]);
 
-const staticEditorialHtml = `
-      <div style="max-width:960px; margin:0 auto; padding:24px 20px 64px; font-family:Inter, -apple-system, BlinkMacSystemFont, sans-serif; color:#1e293b; line-height:1.75; background:#f7f9fc;">
-        <header style="padding-bottom:24px; border-bottom:1px solid #e2e8f0; margin-bottom:32px;">
-          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px;">
-            <a href="?tool=home" style="font-size:24px; font-weight:700; color:#0f172a; text-decoration:none;">Toolazon PDF Tools</a>
-            <nav aria-label="Primary Navigation" style="display:flex; flex-wrap:wrap; gap:14px; font-size:14px; font-weight:600;">
-              <a href="?tool=pdf-editor" style="color:#475569; text-decoration:none;">PDF Editor</a>
-              <a href="?tool=merge-pdf" style="color:#475569; text-decoration:none;">Merge PDF</a>
-              <a href="?tool=split-pdf" style="color:#475569; text-decoration:none;">Split PDF</a>
-              <a href="?tool=compress-pdf" style="color:#475569; text-decoration:none;">Compress PDF</a>
-              <a href="?tool=ocr-pdf" style="color:#475569; text-decoration:none;">OCR PDF</a>
-              <a href="?tool=guides" style="color:#7e22ce; text-decoration:none;">PDF Guides</a>
-              <a href="?tool=about" style="color:#475569; text-decoration:none;">About</a>
-              <a href="?tool=disclaimer" style="color:#475569; text-decoration:none;">Disclaimer</a>
-              <a href="?tool=contact" style="color:#475569; text-decoration:none;">Contact</a>
-            </nav>
-          </div>
-          <h1 id="toolazon-static-h1" style="font-size:32px; font-weight:700; color:#0f172a; line-height:1.25; margin:24px 0 12px;">
-            Toolazon – Free Online PDF Tools, Document Editor &amp; File Converters
-          </h1>
-          <p id="toolazon-static-desc" style="font-size:16px; color:#475569; margin:0;">
-            Merge, split, compress, edit, annotate, redact, OCR, and convert PDF documents directly inside your web browser. Built and maintained since 2013 by our document engineering team following <a href="https://pdfa.org/" target="_blank" rel="noopener noreferrer" style="color:#7e22ce; font-weight:600;">ISO 32000 PDF standards</a> and <a href="https://developer.mozilla.org/en-US/docs/WebAssembly" target="_blank" rel="noopener noreferrer" style="color:#7e22ce; font-weight:600;">WebAssembly browser architecture</a>, Toolazon keeps every file strictly private on your device.
-          </p>
-        </header>
-
-        <main>
-          <section style="margin-bottom:40px;">
-            <h2 style="font-size:24px; font-weight:700; color:#0f172a; margin:0 0 12px;">
-              Complete Browser-Based PDF Productivity Suite
-            </h2>
-            <p style="margin:0 0 16px; color:#334155;">
-              Toolazon combines more than 35 focused PDF utilities in one fast workspace accessible across desktop, tablet, and mobile browsers. Whether you need to combine scanned tax receipts, trim blank pages from a thesis, edit existing contract wording, convert financial tables into Excel spreadsheets, or protect confidential forms before distribution, every tool runs natively using client-side JavaScript and WebAssembly workers.
-            </p>
-            <ul style="padding-left:20px; margin:0; color:#334155;">
-              <li><a href="?tool=pdf-editor" style="color:#7e22ce; font-weight:600;">PDF Editor</a> – Edit text, place images with opacity, filters, and drop shadows, add shapes, highlight clauses, and apply handwritten or typed signatures.</li>
-              <li><a href="?tool=merge-pdf" style="color:#7e22ce; font-weight:600;">Merge PDF</a> &amp; <a href="?tool=alternate-mix" style="color:#7e22ce; font-weight:600;">Alternate &amp; Mix PDF</a> – Combine multiple PDFs or interleave front-and-back ADF scan batches into exact page sequence.</li>
-              <li><a href="?tool=split-pdf" style="color:#7e22ce; font-weight:600;">Split PDF</a>, <a href="?tool=extract-pages" style="color:#7e22ce; font-weight:600;">Extract Pages</a>, <a href="?tool=split-half" style="color:#7e22ce; font-weight:600;">Split In Half</a> &amp; <a href="?tool=split-size" style="color:#7e22ce; font-weight:600;">Split By Size</a> – Break large reports into chapters, individual pages, or portal-ready file chunks.</li>
-              <li><a href="?tool=compress-pdf" style="color:#7e22ce; font-weight:600;">Compress PDF</a>, <a href="?tool=grayscale-pdf" style="color:#7e22ce; font-weight:600;">Grayscale PDF</a>, <a href="?tool=deskew-pdf" style="color:#7e22ce; font-weight:600;">Deskew PDF</a> &amp; <a href="?tool=ocr-pdf" style="color:#7e22ce; font-weight:600;">OCR PDF</a> – Shrink file sizes, straighten skewed scans, save ink, and recognize searchable text across languages.</li>
-              <li><a href="?tool=pdf-to-word" style="color:#7e22ce; font-weight:600;">PDF To Word</a>, <a href="?tool=pdf-to-excel" style="color:#7e22ce; font-weight:600;">PDF To Excel</a>, <a href="?tool=pdf-to-jpg" style="color:#7e22ce; font-weight:600;">PDF To JPG</a> &amp; <a href="?tool=jpg-to-pdf" style="color:#7e22ce; font-weight:600;">JPG To PDF</a> – Convert documents effortlessly between PDF, editable Office formats, Markdown, HTML, and high-DPI images.</li>
-              <li><a href="?tool=protect-pdf" style="color:#7e22ce; font-weight:600;">Protect PDF</a>, <a href="?tool=unlock-pdf" style="color:#7e22ce; font-weight:600;">Unlock PDF</a>, <a href="?tool=redact-pdf" style="color:#7e22ce; font-weight:600;">Redact PDF</a> &amp; <a href="?tool=flatten-pdf" style="color:#7e22ce; font-weight:600;">Flatten PDF</a> – Lock files with passwords, scrub sensitive content permanently, and flatten forms for reliable archiving.</li>
-            </ul>
-          </section>
-
-          <article style="background:#ffffff; border:1px solid #e2e8f0; border-radius:16px; padding:28px; margin-bottom:28px;">
-            <h2 style="font-size:22px; font-weight:700; color:#0f172a; margin:0 0 8px;">
-              Client-Side PDF Privacy: Why In-Browser Document Processing Matters
-            </h2>
-            <p style="font-size:13px; color:#64748b; margin:0 0 16px;">Security, Permanent Redaction, Metadata Hygiene &amp; Encryption Best Practices</p>
-            <p style="margin:0 0 14px;">
-              Every day, millions of employment contracts, medical summaries, tax filings, bank statements, visa applications, and academic transcripts are edited online. With conventional cloud PDF converters, the very first step requires uploading your unencrypted document across the public internet to a remote server queue. Even when a cloud provider promises temporary deletion after one or two hours, transmitting sensitive financial or personal identification records across third-party storage introduces unnecessary privacy and compliance exposure for freelancers, legal teams, accountants, healthcare coordinators, and students alike.
-            </p>
-            <p style="margin:0 0 14px;">
-              Toolazon takes a local-first architectural approach built around modern web standards. When you open a document inside <a href="?tool=pdf-editor" style="color:#7e22ce; font-weight:600;">PDF Editor</a>, <a href="?tool=merge-pdf" style="color:#7e22ce; font-weight:600;">Merge PDF</a>, or <a href="?tool=split-pdf" style="color:#7e22ce; font-weight:600;">Split PDF</a>, the binary bytes stay inside your browser&apos;s own JavaScript memory and WebAssembly worker threads. Page rendering, font embedding, image filtering, vector annotations, and byte reassembly execute directly on your device&apos;s CPU without uploading a single page to an external processing server. Once you download the finished PDF and close the browser tab, your temporary working memory is cleared automatically.
-            </p>
-            <h3 style="font-size:17px; font-weight:700; color:#0f172a; margin:18px 0 8px;">
-              Permanent Redaction vs. Visual Whiteout Boxes
-            </h3>
-            <p style="margin:0 0 14px;">
-              One of the most frequent and costly document privacy mistakes happens when someone places a solid black rectangle or whiteout shape over sensitive lines in a basic PDF viewer and assumes the hidden information has been erased. In standard PDF page streams, decorative shapes simply sit in an upper visual drawing layer while the underlying text operators remain intact inside the file. Anyone who opens the document in a text-capable reader can drag a cursor underneath the black box, copy and paste the hidden string, inspect page source streams, or run a keyword search to reveal Social Security numbers, client fees, or home addresses.
-            </p>
-            <p style="margin:0 0 14px;">
-              Whenever you need to censor confidential details before sharing records externally, with opposing counsel, or for public disclosure, always rely on <a href="?tool=redact-pdf" style="color:#7e22ce; font-weight:600;">Redact PDF</a>. Rather than leaving text objects buried behind an annotation, true redaction burns opaque black masks directly into flattened page output and removes selectable character data inside redacted coordinates so obscured text and visual regions cannot be recovered, copied, or indexed later.
-            </p>
-            <h3 style="font-size:17px; font-weight:700; color:#0f172a; margin:18px 0 8px;">
-              Flattening Signatures, Auditing Changes &amp; Stripping Hidden Metadata
-            </h3>
-            <p style="margin:0 0 12px;">
-              Before emailing signed agreements, vendor quotes, or public whitepapers, three final document hygiene checks eliminate common leaks and layout surprises across operating systems:
-            </p>
-            <ul style="padding-left:20px; margin:0;">
-              <li><strong>Lock interactive fields and signatures:</strong> Interactive form fields, checkboxes, dropdown selections, and placed signature stamps often remain editable in recipient viewers or fail to display consistently in lightweight mobile previewers. Running <a href="?tool=flatten-pdf" style="color:#7e22ce; font-weight:600;">Flatten PDF</a> merges form values and markups permanently into static page content so totals, dates, and signatures cannot be altered accidentally.</li>
-              <li><strong>Scrub embedded document properties:</strong> Office suites and desktop scanners routinely write employee usernames, internal folder paths, software build tags, and creation timestamps into hidden header dictionaries. Opening <a href="?tool=edit-metadata" style="color:#7e22ce; font-weight:600;">Edit Metadata</a> lets you inspect, standardize, or clear Title, Author, Subject, Creator, and Keywords cleanly in seconds.</li>
-              <li><strong>Apply access passwords and permission locks:</strong> For sensitive packets distributed over email, using <a href="?tool=protect-pdf" style="color:#7e22ce; font-weight:600;">Protect PDF</a> lets you require an open password and restrict unauthorized printing or text extraction. If you later need to archive an authorized internal copy without password prompts, <a href="?tool=unlock-pdf" style="color:#7e22ce; font-weight:600;">Unlock PDF</a> and <a href="?tool=compare-pdf" style="color:#7e22ce; font-weight:600;">Compare PDFs</a> help you remove restrictions and verify every final revision visually before delivery.</li>
-            </ul>
-            <h3 style="font-size:17px; font-weight:700; color:#0f172a; margin:18px 0 8px;">
-              Safe Collaboration Checklist Before External Distribution
-            </h3>
-            <p style="margin:0;">
-              Even experienced teams overlook subtle leaks when combining attachments from multiple departments. Before publishing a quarterly filing or sharing client deliverables, run a quick four-point inspection: first, check embedded word counts, fonts, and hidden document metadata inside <a href="?tool=pdf-inspector" style="color:#7e22ce; font-weight:600;">PDF Inspector</a>; second, verify whether confidential pricing tables or personal numbers require permanent burning with Redact PDF rather than simple highlight overlays; third, confirm that approved stamps or draft labels applied with <a href="?tool=watermark-pdf" style="color:#7e22ce; font-weight:600;">Watermark PDF</a> appear cleanly on every page; and fourth, export a flattened final packet directly from your own browser so zero remote cloud logs or cached server copies ever exist.
-            </p>
-          </article>
-
-          <article style="background:#ffffff; border:1px solid #e2e8f0; border-radius:16px; padding:28px; margin-bottom:28px;">
-            <h2 style="font-size:22px; font-weight:700; color:#0f172a; margin:0 0 8px;">
-              How to Reduce PDF File Size Without Sacrificing Sharp Text or Readability
-            </h2>
-            <p style="font-size:13px; color:#64748b; margin:0 0 16px;">DPI Resolution Presets, Grayscale Savings &amp; Smart Size Partitioning</p>
-            <p style="margin:0 0 14px;">
-              Government immigration portals, university admission dashboards, municipal permit systems, HR onboarding forms, and corporate mail servers routinely enforce strict attachment limits between 2 MB and 10 MB. Yet modern smartphone scanner apps, multi-function office copiers, and desktop publishing exports frequently generate multi-page PDFs weighing 25 MB to 80 MB. When an important submission bounces or times out minutes before a deadline, shrinking the file safely without turning small numbers, barcodes, or signatures into blurry artifacts becomes essential.
-            </p>
-            <p style="margin:0 0 14px;">
-              Effective file optimization begins with understanding what actually inflates a PDF document. Pure vector text outlines, headings, and solid vector borders occupy only a few kilobytes per page—even inside a 150-page technical handbook. Instead, more than 90 percent of typical PDF bloat comes from uncompressed raster photographs, full-page camera scans saved at 300 to 600 DPI, redundant ICC color profiles, and oversized embedded PNG layers captured from screenshots. Using <a href="?tool=compress-pdf" style="color:#7e22ce; font-weight:600;">Compress PDF</a>, you control both rendering resolution (DPI) and JPEG compression balance locally inside your browser, tailoring output specifically to how your recipient will read or archive the file.
-            </p>
-            <h3 style="font-size:17px; font-weight:700; color:#0f172a; margin:18px 0 8px;">
-              Choosing the Right Resolution Preset for Your Document Type
-            </h3>
-            <p style="margin:0 0 12px;">
-              Blindly applying maximum compression to every document is rarely the best choice. Invoices read on laptops have very different visual requirements than architectural blueprints or medical lab charts. Matching your preset to the final destination delivers dramatic size savings while preserving crisp legibility:
-            </p>
-            <ul style="padding-left:20px; margin:0 0 14px;">
-              <li><strong>Web &amp; Email Attachments (72–110 DPI):</strong> Ideal for everyday business invoices, slide handouts, receipts, and passport or ID copies reviewed on screens. Standard 20 MB phone-scanned packets routinely shrink by 65 percent to 85 percent while keeping body text clearly readable.</li>
-              <li><strong>Balanced Office &amp; Portal Quality (150 DPI):</strong> The sweet spot for legal exhibits, academic essays, financial statements, and technical datasheets containing small 8-point footnotes, spreadsheet borders, and detailed product diagrams.</li>
-              <li><strong>High-Detail Print Preparation (220–300 DPI):</strong> Preserves smooth photographic tonal transitions and crisp halftone graphics when preparing booklets or brochures for physical printing, while still eliminating bloated raw uncompressed streams.</li>
-            </ul>
-            <h3 style="font-size:17px; font-weight:700; color:#0f172a; margin:18px 0 8px;">
-              Combining Grayscale, Page Trimming &amp; Size Splitting for Massive Packets
-            </h3>
-            <p style="margin:0 0 14px;">
-              Sometimes a 200-page due-diligence binder or scanned textbook remains too large for a 5 MB portal even at 110 DPI. Combining four targeted clean-up steps unlocks significant extra savings without degrading readability. First, converting full-color scans to crisp monochrome with <a href="?tool=grayscale-pdf" style="color:#7e22ce; font-weight:600;">Grayscale PDF</a> collapses three RGB color channels into a single luminance channel, shrinking bitmap payloads while preventing faded color toner prints in monochrome office printers.
-            </p>
-            <p style="margin:0 0 14px;">
-              Second, strip unnecessary weight before compressing: remove blank divider sheets or duplicate appendix pages with <a href="?tool=delete-pages" style="color:#7e22ce; font-weight:600;">Delete Pages</a>, and trim wide dark scanner borders or extra white margins using <a href="?tool=crop-pdf" style="color:#7e22ce; font-weight:600;">Crop PDF</a> or <a href="?tool=resize-pdf" style="color:#7e22ce; font-weight:600;">Resize PDF</a> to normalize mixed Letter and A4 sheets. Finally, when an upload form simply forbids single files over a strict megabyte threshold, run <a href="?tool=split-size" style="color:#7e22ce; font-weight:600;">Split By Size</a> to partition your compressed document automatically into cleanly numbered parts under your target limit, or use <a href="?tool=nup-pdf" style="color:#7e22ce; font-weight:600;">N-Up &amp; Booklet</a> to place 2 or 4 compact reference pages onto every printable sheet.
-            </p>
-            <h3 style="font-size:17px; font-weight:700; color:#0f172a; margin:18px 0 8px;">
-              Avoiding Common Compression Pitfalls with Barcodes, Tables &amp; Scans
-            </h3>
-            <p style="margin:0;">
-              Whenever you shrink documents containing QR codes, shipping barcodes, dense financial spreadsheets, or faint handwritten ink signatures, always zoom to 100 percent magnification on the exported preview before deleting your original file. Over-aggressive downsampling below 72 DPI can soften quiet-zone spacing between thin barcode bars generated with <a href="?tool=barcode-generator" style="color:#7e22ce; font-weight:600;">Barcode Generator</a> or blur 6-point tax table digits. If a 10-page document starts at 30 MB because of raw camera photos converted via <a href="?tool=jpg-to-pdf" style="color:#7e22ce; font-weight:600;">JPG To PDF</a>, stepping down selectively to 150 DPI typically reduces file size by 75 percent while preserving sharp edges on every line, QR square, and handwritten signature. And when submitting multi-file applications, organizing clean sequential filenames with <a href="?tool=batch-rename" style="color:#7e22ce; font-weight:600;">Batch Rename</a> ensures reviewers receive compact, clearly labeled packets on the first upload.
-            </p>
-          </article>
-
-          <article style="background:#ffffff; border:1px solid #e2e8f0; border-radius:16px; padding:28px; margin-bottom:32px;">
-            <h2 style="font-size:22px; font-weight:700; color:#0f172a; margin:0 0 8px;">
-              From Paper Stack to Searchable Archive: Duplex Mixing, Deskew &amp; OCR
-            </h2>
-            <p style="font-size:13px; color:#64748b; margin:0 0 16px;">Organizing Double-Sided Scans &amp; Extracting Editable Word or Excel Data</p>
-            <p style="margin:0 0 14px;">
-              Digitizing a double-sided manual, lease agreement, tax binder, or printed research binder on a single-sided automatic document feeder (ADF) almost always leaves you with two fragmented PDF files: one file containing odd-numbered front sides (pages 1, 3, 5, 7) and a second file containing even-numbered back sides (pages 2, 4, 6, 8)—frequently captured in reverse order (8, 6, 4, 2) after flipping the paper stack face-down into the feeder tray. Trying to reassemble 40 or 100 mismatched thumbnails manually by dragging pages one by one is slow and error-prone.
-            </p>
-            <p style="margin:0 0 14px;">
-              With <a href="?tool=alternate-mix" style="color:#7e22ce; font-weight:600;">Alternate &amp; Mix PDF</a>, you can restore exact page order in seconds. Drop the odd-pages PDF on the left and the even-pages PDF on the right, enable Pick pages in Reverse Order for the second file if the back sides were scanned backwards, and run the mix to interleave them cleanly into natural sequence (1, 2, 3, 4...). If a packet has sideways pages or upside-down divider sheets, <a href="?tool=rotate-pdf" style="color:#7e22ce; font-weight:600;">Rotate PDF</a> and <a href="?tool=organize-pdf" style="color:#7e22ce; font-weight:600;">Organize PDF</a> let you orient and reorder visual thumbnails in seconds, while <a href="?tool=header-footer" style="color:#7e22ce; font-weight:600;">Header &amp; Footer</a> or <a href="?tool=bates-numbering" style="color:#7e22ce; font-weight:600;">Bates Numbering</a> adds clean sequential numbering across the finished bundle.
-            </p>
-            <h3 style="font-size:17px; font-weight:700; color:#0f172a; margin:18px 0 8px;">
-              Straightening Skewed Scans &amp; Splitting Two-Page Book Spreads
-            </h3>
-            <p style="margin:0 0 14px;">
-              Mechanical paper feeders and handheld phone scanners rarely feed sheets at an exact zero-degree angle. Even a subtle two- or three-degree tilt forces optical character recognition engines to misread punctuation, merge adjacent lines, and scramble multi-column financial tables. Before extracting text, run <a href="?tool=deskew-pdf" style="color:#7e22ce; font-weight:600;">Deskew PDF</a> to automatically straighten crooked scan baselines and follow up with <a href="?tool=crop-pdf" style="color:#7e22ce; font-weight:600;">Crop PDF</a> to remove dark binder shadows and punch-hole edges around the borders.
-            </p>
-            <p style="margin:0 0 14px;">
-              Flatbed book scans introduce a second structural challenge: two facing pages are often captured side-by-side on a single wide A3 or landscape canvas. Instead of cropping every page twice by hand, open <a href="?tool=split-half" style="color:#7e22ce; font-weight:600;">Split In Half</a> to bisect double-page spreads vertically (or horizontally) with a live gutter guide, turning 30 wide book spreads into 60 upright reading pages ready for mobile screens and e-readers.
-            </p>
-            <h3 style="font-size:17px; font-weight:700; color:#0f172a; margin:18px 0 8px;">
-              Turning Static Scans into Editable Text, Word Docs &amp; Excel Spreadsheets
-            </h3>
-            <p style="margin:0 0 14px;">
-              Once your scanned PDF is straight, cleanly cropped, and in sequence, <a href="?tool=ocr-pdf" style="color:#7e22ce; font-weight:600;">OCR PDF</a> runs client-side optical character recognition across multiple languages directly inside your browser so every scanned page becomes searchable and selectable. Depending on your next task, Toolazon also lets you repurpose content cleanly without retyping: extract structured paragraphs into plain text or Markdown with <a href="?tool=pdf-text" style="color:#7e22ce; font-weight:600;">PDF To Text</a>, export editable drafts with <a href="?tool=pdf-to-word" style="color:#7e22ce; font-weight:600;">PDF To Word</a>, pull tabular invoices and bank statements into spreadsheets via <a href="?tool=pdf-to-excel" style="color:#7e22ce; font-weight:600;">PDF To Excel</a>, or recover full-resolution embedded photos and charts directly with <a href="?tool=extract-images" style="color:#7e22ce; font-weight:600;">Extract Images</a>.
-            </p>
-            <h3 style="font-size:17px; font-weight:700; color:#0f172a; margin:18px 0 8px;">
-              Archival Post-Processing: Invert for Night Reading, Page Numbers &amp; Repair
-            </h3>
-            <p style="margin:0;">
-              Once optical character recognition and conversion are complete, a few finishing touches turn raw paper scans into a durable reference library. For late-night research sessions on OLED laptops or tablets, running <a href="?tool=invert-pdf" style="color:#7e22ce; font-weight:600;">Invert PDF Colors</a> creates a comfortable dark-mode copy with low eye strain without altering your master archive. When sharing large multi-chapter reference manuals generated from <a href="?tool=markdown-to-pdf" style="color:#7e22ce; font-weight:600;">Markdown To PDF</a> or <a href="?tool=html-to-pdf" style="color:#7e22ce; font-weight:600;">HTML To PDF</a>, running <a href="?tool=split-bookmarks" style="color:#7e22ce; font-weight:600;">Split By Bookmarks</a> keeps individual sections lightweight, while <a href="?tool=repair-pdf" style="color:#7e22ce; font-weight:600;">Repair PDF</a> helps recover readable pages whenever an older scanner driver writes broken cross-reference tables. Finally, adding consistent running headers or page counters before exporting ensures colleagues can cite exact page numbers in meetings, audit logs, and contract amendments. Consistent indexing and clean formatting save teams hours during legal discovery, tax preparation, and long-term digital compliance reviews. Combined with client-side browser execution, every archival stage finishes rapidly while keeping sensitive company, legal, and personal records off remote servers.
-            </p>
-          </article>
-
-          <section style="background:#ffffff; border:1px solid #e2e8f0; border-radius:16px; padding:28px; margin-bottom:28px;">
-            <h2 style="font-size:20px; font-weight:700; color:#0f172a; margin:0 0 12px;">
-              Frequently Asked Questions
-            </h2>
-            <p style="margin:0 0 12px;"><strong>Are my PDF files private and safe on Toolazon?</strong> Yes. All PDF editing, merging, splitting, compression, OCR, and conversion tools run 100 percent locally inside your web browser. Your files never leave your device or get uploaded to external servers.</p>
-            <p style="margin:0 0 12px;"><strong>How do I merge multiple PDF files online for free?</strong> Open <a href="?tool=merge-pdf" style="color:#7e22ce; font-weight:600;">Merge PDF</a>, select or drag-and-drop two or more PDFs or images, reorder pages visually, and download one unified PDF document.</p>
-            <p style="margin:0 0 12px;"><strong>How can I edit text, images, and signatures inside a PDF?</strong> Open <a href="?tool=pdf-editor" style="color:#7e22ce; font-weight:600;">PDF Editor</a> to update text, adjust image opacity, filters, and drop shadows, draw shapes, highlight clauses, fill forms, and add digital signatures.</p>
-            <p style="margin:0;"><strong>About Toolazon, Credentials &amp; Policies:</strong> Established in 2013 by our document engineering team, Toolazon builds fast, accessible, privacy-first browser document utilities. Review our <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer" style="color:#7e22ce; font-weight:600;">Google Advertising Disclosures</a>, visit our <a href="?tool=about" style="color:#7e22ce; font-weight:600;">About Us</a> page, reach support via <a href="?tool=contact" style="color:#7e22ce; font-weight:600;">Contact Us</a> (toolazon@gmail.com), or review our <a href="?tool=privacy" style="color:#7e22ce; font-weight:600;">Privacy Policy</a>, <a href="?tool=terms" style="color:#7e22ce; font-weight:600;">Terms &amp; Conditions</a>, <a href="?tool=cookies" style="color:#7e22ce; font-weight:600;">Cookies Policy</a>, and <a href="?tool=disclaimer" style="color:#7e22ce; font-weight:600;">Disclaimer</a>.</p>
-          </section>
-        </main>
-
-        <footer style="padding-top:24px; border-top:1px solid #e2e8f0; display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; font-size:13px; color:#64748b;">
-          <span>© 2013–2026 Toolazon · Fast, private PDF tools processed locally in your browser</span>
-          <nav aria-label="Footer Links" style="display:flex; flex-wrap:wrap; gap:14px;">
-            <a href="?tool=guides" style="color:#475569; text-decoration:none;">PDF Guides</a>
-            <a href="?tool=about" style="color:#475569; text-decoration:none;">About</a>
-            <a href="?tool=contact" style="color:#475569; text-decoration:none;">Contact</a>
-            <a href="?tool=privacy" style="color:#475569; text-decoration:none;">Privacy Policy</a>
-            <a href="?tool=terms" style="color:#475569; text-decoration:none;">Terms of Use</a>
-            <a href="?tool=cookies" style="color:#475569; text-decoration:none;">Cookies Policy</a>
-            <a href="?tool=disclaimer" style="color:#475569; text-decoration:none;">Disclaimer</a>
-          </nav>
-        </footer>
-      </div>
-`;
+const staticEditorialHtml = `<div style="max-width:960px;margin:0 auto;padding:24px 20px 48px;font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;color:#1e293b;line-height:1.65;background:#f7f9fc;">
+<header style="padding-bottom:20px;border-bottom:1px solid #e2e8f0;margin-bottom:24px;">
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+<a href="?tool=home" style="font-size:22px;font-weight:700;color:#0f172a;text-decoration:none;">Toolazon PDF Tools</a>
+<nav aria-label="Primary Navigation" style="display:flex;flex-wrap:wrap;gap:12px;font-size:14px;font-weight:600;">
+<a href="?tool=pdf-editor" style="color:#475569;text-decoration:none;">PDF Editor</a>
+<a href="?tool=merge-pdf" style="color:#475569;text-decoration:none;">Merge PDF</a>
+<a href="?tool=split-pdf" style="color:#475569;text-decoration:none;">Split PDF</a>
+<a href="?tool=compress-pdf" style="color:#475569;text-decoration:none;">Compress PDF</a>
+<a href="?tool=image-to-text" style="color:#475569;text-decoration:none;">Image To Text</a>
+<a href="?tool=ocr-pdf" style="color:#475569;text-decoration:none;">OCR PDF</a>
+<a href="?tool=guides" style="color:#7e22ce;text-decoration:none;">PDF Guides</a>
+<a href="?tool=about" style="color:#475569;text-decoration:none;">About</a>
+<a href="?tool=disclaimer" style="color:#475569;text-decoration:none;">Disclaimer</a>
+<a href="?tool=contact" style="color:#475569;text-decoration:none;">Contact</a>
+</nav>
+</div>
+<h1 id="toolazon-static-h1" style="font-size:30px;font-weight:700;color:#0f172a;line-height:1.25;margin:18px 0 10px;">Toolazon – Free Online PDF Tools, Document Editor &amp; File Converters</h1>
+<p id="toolazon-static-desc" style="font-size:15px;color:#475569;margin:0;">Merge, split, compress, edit, redact, OCR, extract text from images, and convert PDF documents inside your browser. Built since 2013 following <a href="https://pdfa.org/" target="_blank" rel="noopener noreferrer" style="color:#7e22ce;font-weight:600;">ISO 32000 PDF standards</a> and <a href="https://developer.mozilla.org/en-US/docs/WebAssembly" target="_blank" rel="noopener noreferrer" style="color:#7e22ce;font-weight:600;">WebAssembly browser architecture</a>, keeping files private on your device.</p>
+</header>
+<main>
+<section style="margin-bottom:24px;">
+<h2 style="font-size:20px;font-weight:700;color:#0f172a;margin:0 0 10px;">Complete Browser-Based PDF &amp; Document Suite</h2>
+<ul style="padding-left:20px;margin:0;color:#334155;">
+<li><a href="?tool=pdf-editor" style="color:#7e22ce;font-weight:600;">PDF Editor</a> – Edit text, place rotatable images, add shapes, highlights, links, and signatures.</li>
+<li><a href="?tool=merge-pdf" style="color:#7e22ce;font-weight:600;">Merge PDF</a>, <a href="?tool=split-pdf" style="color:#7e22ce;font-weight:600;">Split PDF</a> &amp; <a href="?tool=extract-pages" style="color:#7e22ce;font-weight:600;">Extract Pages</a> – Combine files, reorder sheets, and split by ranges, bookmarks, or file size.</li>
+<li><a href="?tool=compress-pdf" style="color:#7e22ce;font-weight:600;">Compress PDF</a>, <a href="?tool=deskew-pdf" style="color:#7e22ce;font-weight:600;">Deskew PDF</a>, <a href="?tool=ocr-pdf" style="color:#7e22ce;font-weight:600;">OCR PDF</a> &amp; <a href="?tool=image-to-text" style="color:#7e22ce;font-weight:600;">Image To Text</a> – Optimize file sizes, straighten scans, detect whether an image contains text, and extract exact text cleanly.</li>
+<li><a href="?tool=pdf-to-word" style="color:#7e22ce;font-weight:600;">PDF To Word</a>, <a href="?tool=pdf-to-excel" style="color:#7e22ce;font-weight:600;">PDF To Excel</a>, <a href="?tool=pdf-to-jpg" style="color:#7e22ce;font-weight:600;">PDF To JPG</a> &amp; <a href="?tool=jpg-to-pdf" style="color:#7e22ce;font-weight:600;">JPG To PDF</a> – Convert files locally across PDF, Office formats, Markdown, HTML, and images.</li>
+<li><a href="?tool=protect-pdf" style="color:#7e22ce;font-weight:600;">Protect PDF</a>, <a href="?tool=unlock-pdf" style="color:#7e22ce;font-weight:600;">Unlock PDF</a>, <a href="?tool=redact-pdf" style="color:#7e22ce;font-weight:600;">Redact PDF</a> &amp; <a href="?tool=flatten-pdf" style="color:#7e22ce;font-weight:600;">Flatten PDF</a> – Encrypt confidential packets, scrub sensitive text permanently, and flatten forms.</li>
+</ul>
+</section>
+<section style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:20px;margin-bottom:24px;">
+<h2 style="font-size:18px;font-weight:700;color:#0f172a;margin:0 0 10px;">Privacy-First Processing &amp; Frequently Asked Questions</h2>
+<p style="margin:0 0 10px;"><strong>Are my documents private?</strong> Yes. All PDF editing, merging, splitting, compression, redaction, and OCR run locally inside your browser without uploading files.</p>
+<p style="margin:0 0 10px;"><strong>Does Image To Text check for blank or non-text images?</strong> Yes. <a href="?tool=image-to-text" style="color:#7e22ce;font-weight:600;">Image To Text</a> verifies whether readable text exists before extracting exact characters and layout.</p>
+<p style="margin:0;"><strong>Policies &amp; Support:</strong> Review our <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer" style="color:#7e22ce;font-weight:600;">Google Advertising Disclosures</a>, <a href="?tool=about" style="color:#7e22ce;font-weight:600;">About</a>, <a href="?tool=contact" style="color:#7e22ce;font-weight:600;">Contact</a> (toolazon@gmail.com), <a href="?tool=privacy" style="color:#7e22ce;font-weight:600;">Privacy Policy</a>, <a href="?tool=terms" style="color:#7e22ce;font-weight:600;">Terms</a>, <a href="?tool=cookies" style="color:#7e22ce;font-weight:600;">Cookies</a>, and <a href="?tool=disclaimer" style="color:#7e22ce;font-weight:600;">Disclaimer</a>.</p>
+</section>
+</main>
+<footer style="padding-top:16px;border-top:1px solid #e2e8f0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;font-size:13px;color:#64748b;">
+<span>© 2013–2026 Toolazon · Fast, private PDF tools in your browser</span>
+<nav aria-label="Footer Links" style="display:flex;flex-wrap:wrap;gap:12px;">
+<a href="?tool=guides" style="color:#475569;text-decoration:none;">PDF Guides</a>
+<a href="?tool=about" style="color:#475569;text-decoration:none;">About</a>
+<a href="?tool=contact" style="color:#475569;text-decoration:none;">Contact</a>
+<a href="?tool=privacy" style="color:#475569;text-decoration:none;">Privacy Policy</a>
+<a href="?tool=terms" style="color:#475569;text-decoration:none;">Terms</a>
+<a href="?tool=cookies" style="color:#475569;text-decoration:none;">Cookies</a>
+<a href="?tool=disclaimer" style="color:#475569;text-decoration:none;">Disclaimer</a>
+</nav>
+</footer>
+</div>`;
 
 const bloggerXml = `<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE html>
@@ -668,10 +415,19 @@ const bloggerXml = `<?xml version="1.0" encoding="UTF-8" ?>
     //<![CDATA[
       (function () {
         try {
+          window.__tzHadSetImmediate = typeof window.setImmediate === 'function';
+          if (window.self !== window.top) return;
           var l = window.location;
-          if (l && l.protocol === 'http:' && l.hostname && !/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/i.test(l.hostname)) {
-            l.replace('https://' + l.host + l.pathname + l.search + l.hash);
+          if (!l || l.protocol !== 'http:' || !l.hostname) return;
+          var h = l.hostname.toLowerCase();
+          if (/^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/i.test(h) || /\.local$/i.test(h)) return;
+          var target = 'https://' + l.host + l.pathname + l.search + l.hash;
+          var key = '__tz_https_upgrade_v1';
+          if (window.sessionStorage) {
+            if (window.sessionStorage.getItem(key) === target) return;
+            window.sessionStorage.setItem(key, target);
           }
+          l.replace(target);
         } catch (e) {}
       })();
     //]]>
@@ -756,7 +512,7 @@ ${schemaJsonLd}
 
     <!-- Core PDF & Converter Libraries via Fast Global CDNs (Deferred for fast above-the-fold LCP; keeps theme size well under Blogger's 2MB limit) -->
     <script defer='defer' src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script defer='defer' src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script defer='defer' src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
     <script defer='defer' src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script defer='defer' src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script defer='defer' src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -804,237 +560,9 @@ ${schemaJsonLd}
 
     <!-- Blogger Skin & Styles -->
     <b:skin><![CDATA[
-      /* BLOGGER RESET & FULLSCREEN CANVAS */
-      html, body {
-        margin: 0;
-        padding: 0;
-        min-height: 100vh;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        background-color: #f7f9fc;
-        color: #1e293b;
-      }
-      html.dark, html.dark body {
-        background-color: #080d1a;
-        color: #f8fafc;
-      }
-      .app-canvas {
-        background-color: #f7f9fc;
-        background-image:
-          radial-gradient(ellipse 85% 440px at 50% -40px, color-mix(in srgb, var(--brand-100, #f3e8ff) 58%, transparent), transparent 72%),
-          radial-gradient(circle 520px at 10% 24%, rgba(224, 242, 254, 0.45), transparent 70%),
-          radial-gradient(circle 520px at 90% 78%, color-mix(in srgb, var(--brand-50, #faf5ff) 70%, transparent), transparent 70%);
-      }
-      html.dark .app-canvas {
-        background-color: #080d1a;
-        background-image:
-          radial-gradient(ellipse 85% 440px at 50% -40px, color-mix(in srgb, var(--brand-950, #2e1065) 85%, transparent), transparent 72%),
-          radial-gradient(circle 540px at 12% 26%, rgba(30, 58, 138, 0.16), transparent 72%),
-          radial-gradient(circle 540px at 88% 78%, color-mix(in srgb, var(--brand-900, #3b0764) 22%, transparent), transparent 72%);
-      }
-      .hero-warm-bg {
-        background-color: #fffaf0;
-        background-image:
-          radial-gradient(ellipse 80% 380px at 18% 12%, rgba(254, 240, 138, 0.58), transparent 65%),
-          radial-gradient(ellipse 75% 360px at 84% 18%, rgba(254, 215, 170, 0.58), transparent 65%),
-          linear-gradient(180deg, #fffdf5 0%, #fff7e0 55%, #ffedd5 100%);
-      }
-      html.dark .hero-warm-bg {
-        background-color: #111625;
-        background-image:
-          radial-gradient(ellipse 80% 380px at 18% 12%, rgba(245, 158, 11, 0.14), transparent 65%),
-          radial-gradient(ellipse 75% 360px at 84% 18%, rgba(249, 115, 22, 0.12), transparent 65%),
-          linear-gradient(180deg, #0f172a 0%, #161b2e 55%, #1c1927 100%);
-      }
-      .hero-dots {
-        background-image: radial-gradient(circle, rgba(161, 115, 58, 0.36) 1.5px, transparent 1.5px);
-        background-size: 22px 22px;
-        background-position: center top;
-        -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.94) 76%, rgba(0, 0, 0, 0) 100%);
-        mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.94) 76%, rgba(0, 0, 0, 0) 100%);
-      }
-      html.dark .hero-dots {
-        background-image: radial-gradient(circle, rgba(253, 230, 138, 0.3) 1.5px, transparent 1.5px);
-        background-size: 22px 22px;
-        background-position: center top;
-      }
       #navbar-iframe { display: none !important; }
       .section, .widget { margin: 0; padding: 0; }
-      
-      /* Wavy bottom decoration */
-      .wavy-bottom {
-        position: relative;
-        overflow: hidden;
-      }
-      .wavy-bottom::after {
-        content: "";
-        position: absolute;
-        bottom: -20px;
-        left: 0;
-        width: 100%;
-        height: 50px;
-        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320'%3E%3Cpath fill='%23ffffff' fill-opacity='1' d='M0,224L60,213.3C120,203,240,181,360,186.7C480,192,600,224,720,218.7C840,213,960,171,1080,160C1200,149,1320,171,1380,181.3L1440,192L1440,320L1380,320C1320,320,1200,320,1080,320C960,320,840,320,720,320C600,320,480,320,360,320C240,320,120,320,60,320L0,320Z'%3E%3C/path%3E%3C/svg%3E");
-        background-size: cover;
-        background-repeat: no-repeat;
-      }
-
-      /* Custom scrollbars */
-      ::-webkit-scrollbar {
-        width: 8px;
-        height: 8px;
-      }
-      ::-webkit-scrollbar-track {
-        background: #f1f5f9;
-      }
-      ::-webkit-scrollbar-thumb {
-        background: #cbd5e1;
-        border-radius: 4px;
-      }
-      ::-webkit-scrollbar-thumb:hover {
-        background: #94a3b8;
-      }
-
-      /* Native color picker custom styling */
-      input[type="color"] {
-        -webkit-appearance: none;
-        border: none;
-        width: 24px;
-        height: 24px;
-        padding: 0;
-        overflow: hidden;
-        border-radius: 50%;
-        cursor: pointer;
-      }
-      input[type="color"]::-webkit-color-swatch-wrapper {
-        padding: 0;
-      }
-      input[type="color"]::-webkit-color-swatch {
-        border: none;
-        border-radius: 50%;
-        border: 1px solid #e2e8f0;
-      }
-
-      /* AdSense Container Helper */
-      .toolazon-ad-slot {
-        display: block;
-        margin: 20px auto;
-        text-align: center;
-        max-width: 100%;
-        overflow: hidden;
-      }
-
-      /* Brand T swirl zoom-in on hover, swirl zoom-out on hover out */
-      .toolazon-brand-t {
-        display: inline-block;
-        transform-origin: center center;
-        transform: scale(1) rotate(0deg);
-        will-change: transform;
-        transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-      }
-      .group:hover .toolazon-brand-t {
-        transform: scale(1.7) rotate(360deg);
-      }
-      .toolazon-social-link {
-        color: #09090b;
-        background-color: #ffffff;
-        border: 1px solid rgba(15, 23, 42, 0.22);
-        transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
-      }
-      .toolazon-social-link:hover,
-      .toolazon-social-link:focus-visible {
-        color: var(--theme-color, #9333ea);
-        border-color: var(--theme-color, #9333ea);
-        background-color: color-mix(in srgb, var(--theme-color, #9333ea) 12%, #ffffff);
-        transform: translateY(-1px);
-        outline: none;
-      }
-      html.dark .toolazon-social-link {
-        color: #ffffff;
-        background-color: #09090b;
-        border-color: rgba(255, 255, 255, 0.24);
-      }
-      html.dark .toolazon-social-link:hover,
-      html.dark .toolazon-social-link:focus-visible {
-        color: var(--theme-color, #c084fc);
-        border-color: var(--theme-color, #c084fc);
-        background-color: color-mix(in srgb, var(--theme-color, #9333ea) 20%, #09090b);
-      }
-      @keyframes toolazonFooterLightSweep {
-        0% { transform: translate3d(-220%, 0, 0); }
-        85%, 100% { transform: translate3d(380%, 0, 0); }
-      }
-      .toolazon-footer-light-track {
-        position: absolute;
-        top: -15%;
-        bottom: -15%;
-        left: 0;
-        width: 38%;
-        pointer-events: none;
-        will-change: transform;
-        animation: toolazonFooterLightSweep 8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-      }
-      .toolazon-footer-light-beam {
-        width: 100%;
-        height: 100%;
-        transform: skewX(-45deg);
-        background: linear-gradient(
-          90deg,
-          transparent 0%,
-          color-mix(in srgb, var(--brand-400, #a855f7) 10%, rgba(255, 255, 255, 0.22)) 24%,
-          color-mix(in srgb, var(--brand-300, #d8b4fe) 26%, rgba(255, 255, 255, 0.88)) 50%,
-          color-mix(in srgb, var(--brand-400, #a855f7) 10%, rgba(255, 255, 255, 0.22)) 76%,
-          transparent 100%
-        );
-      }
-      html.dark .toolazon-footer-light-beam {
-        background: linear-gradient(
-          90deg,
-          transparent 0%,
-          color-mix(in srgb, var(--brand-500, #9333ea) 12%, rgba(255, 255, 255, 0.03)) 24%,
-          color-mix(in srgb, var(--brand-400, #c084fc) 24%, rgba(255, 255, 255, 0.16)) 50%,
-          color-mix(in srgb, var(--brand-500, #9333ea) 12%, rgba(255, 255, 255, 0.03)) 76%,
-          transparent 100%
-        );
-      }
-      @keyframes toolazonLoaderSheetLeft {
-        0%, 100% { transform: translate3d(-54px, 6px, 0) rotate(-12deg) scale(0.92); opacity: 0.72; }
-        50% { transform: translate3d(-34px, -2px, 0) rotate(-6deg) scale(0.97); opacity: 0.96; }
-      }
-      @keyframes toolazonLoaderSheetRight {
-        0%, 100% { transform: translate3d(54px, 8px, 0) rotate(12deg) scale(0.92); opacity: 0.72; }
-        50% { transform: translate3d(34px, -2px, 0) rotate(6deg) scale(0.97); opacity: 0.96; }
-      }
-      @keyframes toolazonLoaderSheetCenter {
-        0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-        50% { transform: translate3d(0, -4px, 0) scale(1.02); }
-      }
-      @keyframes toolazonLoaderScan {
-        0% { transform: translate3d(0, -40px, 0); opacity: 0; }
-        15%, 85% { opacity: 0.95; }
-        100% { transform: translate3d(0, 160px, 0); opacity: 0; }
-      }
-      @keyframes toolazonLoaderSignatureDraw {
-        0%, 10% { stroke-dasharray: 120; stroke-dashoffset: 120; }
-        55%, 85% { stroke-dasharray: 120; stroke-dashoffset: 0; }
-        100% { stroke-dasharray: 120; stroke-dashoffset: 120; }
-      }
-      .toolazon-loader-sheet-left { will-change: transform, opacity; animation: toolazonLoaderSheetLeft 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
-      .toolazon-loader-sheet-right { will-change: transform, opacity; animation: toolazonLoaderSheetRight 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
-      .toolazon-loader-sheet-center { will-change: transform; animation: toolazonLoaderSheetCenter 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
-      .toolazon-loader-scan-beam { top: 0; will-change: transform, opacity; animation: toolazonLoaderScan 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
-      .toolazon-loader-signature-path { stroke-dasharray: 120; animation: toolazonLoaderSignatureDraw 2.5s ease-in-out infinite; }
-      @media (prefers-reduced-motion: reduce) {
-        .toolazon-footer-light-track {
-          animation: none;
-          opacity: 0.35;
-          transform: translate3d(70%, 0, 0);
-        }
-        .toolazon-loader-sheet-left { animation: none; transform: translate3d(-44px, 4px, 0) rotate(-9deg) scale(0.95); opacity: 0.9; }
-        .toolazon-loader-sheet-right { animation: none; transform: translate3d(44px, 4px, 0) rotate(9deg) scale(0.95); opacity: 0.9; }
-        .toolazon-loader-sheet-center, .toolazon-loader-scan-beam, .toolazon-loader-signature-path { animation: none; }
-        .toolazon-loader-scan-beam { opacity: 0.35; transform: translate3d(0, 65px, 0); }
-        .toolazon-loader-signature-path { stroke-dashoffset: 0; }
-      }
-
+      .toolazon-ad-slot { display: block; margin: 20px auto; text-align: center; max-width: 100%; overflow: hidden; }
       ${safeCssContent}
     ]]></b:skin>
   </head>
@@ -1073,9 +601,9 @@ ${staticEditorialHtml}
     </noscript>
 
     <!-- COMPLETE SELF-CONTAINED APPLICATION SCRIPT -->
-    <script id="toolazon-app-script" type="module">
+    <script id="toolazon-app-script"${needsFirebaseCdn ? ' type="module"' : ''}>
     //<![CDATA[
-${finalJs}
+${finalXmlJs}
     //]]>
     </script>
   </body>
@@ -1084,7 +612,7 @@ ${finalJs}
 
 // Also generate standalone HTML with complete SEO, AdSense, and Google Search Console tags
 const standaloneHtml = `<!DOCTYPE html>
-<!-- Toolazon PDF Tools - Copyright (c) 2013-2026 Toolazon (https://toolazon.blogspot.com/). All Rights Reserved. Unauthorized copying, editing, or redistribution is prohibited. -->
+<!-- Toolazon PDF Tools - All-in-one privacy-first browser PDF suite -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -1103,10 +631,19 @@ const standaloneHtml = `<!DOCTYPE html>
     <script>
       (function () {
         try {
+          window.__tzHadSetImmediate = typeof window.setImmediate === 'function';
+          if (window.self !== window.top) return;
           var l = window.location;
-          if (l && l.protocol === 'http:' && l.hostname && !/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/i.test(l.hostname)) {
-            l.replace('https://' + l.host + l.pathname + l.search + l.hash);
+          if (!l || l.protocol !== 'http:' || !l.hostname) return;
+          var h = l.hostname.toLowerCase();
+          if (/^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/i.test(h) || /\.local$/i.test(h)) return;
+          var target = 'https://' + l.host + l.pathname + l.search + l.hash;
+          var key = '__tz_https_upgrade_v1';
+          if (window.sessionStorage) {
+            if (window.sessionStorage.getItem(key) === target) return;
+            window.sessionStorage.setItem(key, target);
           }
+          l.replace(target);
         } catch (e) {}
       })();
     </script>
@@ -1194,7 +731,7 @@ ${schemaJsonLd}
     
     <!-- Core PDF & Converter Libraries via Fast Global CDNs (Deferred for fast LCP) -->
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script defer src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -1238,176 +775,7 @@ ${schemaJsonLd}
       })();
     </script>
     <style>
-      body { margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f7f9fc; color: #1e293b; }
-      html.dark body { background: #080d1a; color: #f8fafc; }
-      .app-canvas {
-        background-color: #f7f9fc;
-        background-image:
-          radial-gradient(ellipse 85% 440px at 50% -40px, color-mix(in srgb, var(--brand-100, #f3e8ff) 58%, transparent), transparent 72%),
-          radial-gradient(circle 520px at 10% 24%, rgba(224, 242, 254, 0.45), transparent 70%),
-          radial-gradient(circle 520px at 90% 78%, color-mix(in srgb, var(--brand-50, #faf5ff) 70%, transparent), transparent 70%);
-      }
-      html.dark .app-canvas {
-        background-color: #080d1a;
-        background-image:
-          radial-gradient(ellipse 85% 440px at 50% -40px, color-mix(in srgb, var(--brand-950, #2e1065) 85%, transparent), transparent 72%),
-          radial-gradient(circle 540px at 12% 26%, rgba(30, 58, 138, 0.16), transparent 72%),
-          radial-gradient(circle 540px at 88% 78%, color-mix(in srgb, var(--brand-900, #3b0764) 22%, transparent), transparent 72%);
-      }
-      .hero-warm-bg {
-        background-color: #fffaf0;
-        background-image:
-          radial-gradient(ellipse 80% 380px at 18% 12%, rgba(254, 240, 138, 0.58), transparent 65%),
-          radial-gradient(ellipse 75% 360px at 84% 18%, rgba(254, 215, 170, 0.58), transparent 65%),
-          linear-gradient(180deg, #fffdf5 0%, #fff7e0 55%, #ffedd5 100%);
-      }
-      html.dark .hero-warm-bg {
-        background-color: #111625;
-        background-image:
-          radial-gradient(ellipse 80% 380px at 18% 12%, rgba(245, 158, 11, 0.14), transparent 65%),
-          radial-gradient(ellipse 75% 360px at 84% 18%, rgba(249, 115, 22, 0.12), transparent 65%),
-          linear-gradient(180deg, #0f172a 0%, #161b2e 55%, #1c1927 100%);
-      }
-      .hero-dots {
-        background-image: radial-gradient(circle, rgba(161, 115, 58, 0.36) 1.5px, transparent 1.5px);
-        background-size: 22px 22px;
-        background-position: center top;
-        -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.94) 76%, rgba(0, 0, 0, 0) 100%);
-        mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.94) 76%, rgba(0, 0, 0, 0) 100%);
-      }
-      html.dark .hero-dots {
-        background-image: radial-gradient(circle, rgba(253, 230, 138, 0.3) 1.5px, transparent 1.5px);
-        background-size: 22px 22px;
-        background-position: center top;
-      }
-      .wavy-bottom { position: relative; overflow: hidden; }
-      .wavy-bottom::after {
-        content: ""; position: absolute; bottom: -20px; left: 0; width: 100%; height: 50px;
-        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320'%3E%3Cpath fill='%23ffffff' fill-opacity='1' d='M0,224L60,213.3C120,203,240,181,360,186.7C480,192,600,224,720,218.7C840,213,960,171,1080,160C1200,149,1320,171,1380,181.3L1440,192L1440,320L1380,320C1320,320,1200,320,1080,320C960,320,840,320,720,320C600,320,480,320,360,320C240,320,120,320,60,320L0,320Z'%3E%3C/path%3E%3C/svg%3E");
-        background-size: cover; background-repeat: no-repeat;
-      }
-      ::-webkit-scrollbar { width: 8px; height: 8px; }
-      ::-webkit-scrollbar-track { background: #f1f5f9; }
-      ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
-      .toolazon-ad-slot {
-        display: block;
-        margin: 20px auto;
-        text-align: center;
-        max-width: 100%;
-        overflow: hidden;
-      }
-      /* Brand T swirl zoom-in on hover, swirl zoom-out on hover out */
-      .toolazon-brand-t {
-        display: inline-block;
-        transform-origin: center center;
-        transform: scale(1) rotate(0deg);
-        will-change: transform;
-        transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-      }
-      .group:hover .toolazon-brand-t {
-        transform: scale(1.7) rotate(360deg);
-      }
-      .toolazon-social-link {
-        color: #09090b;
-        background-color: #ffffff;
-        border: 1px solid rgba(15, 23, 42, 0.22);
-        transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
-      }
-      .toolazon-social-link:hover,
-      .toolazon-social-link:focus-visible {
-        color: var(--theme-color, #9333ea);
-        border-color: var(--theme-color, #9333ea);
-        background-color: color-mix(in srgb, var(--theme-color, #9333ea) 12%, #ffffff);
-        transform: translateY(-1px);
-        outline: none;
-      }
-      html.dark .toolazon-social-link {
-        color: #ffffff;
-        background-color: #09090b;
-        border-color: rgba(255, 255, 255, 0.24);
-      }
-      html.dark .toolazon-social-link:hover,
-      html.dark .toolazon-social-link:focus-visible {
-        color: var(--theme-color, #c084fc);
-        border-color: var(--theme-color, #c084fc);
-        background-color: color-mix(in srgb, var(--theme-color, #9333ea) 20%, #09090b);
-      }
-      @keyframes toolazonFooterLightSweep {
-        0% { transform: translate3d(-220%, 0, 0); }
-        85%, 100% { transform: translate3d(380%, 0, 0); }
-      }
-      .toolazon-footer-light-track {
-        position: absolute;
-        top: -15%;
-        bottom: -15%;
-        left: 0;
-        width: 38%;
-        pointer-events: none;
-        will-change: transform;
-        animation: toolazonFooterLightSweep 8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-      }
-      .toolazon-footer-light-beam {
-        width: 100%;
-        height: 100%;
-        transform: skewX(-45deg);
-        background: linear-gradient(
-          90deg,
-          transparent 0%,
-          color-mix(in srgb, var(--brand-400, #a855f7) 10%, rgba(255, 255, 255, 0.22)) 24%,
-          color-mix(in srgb, var(--brand-300, #d8b4fe) 26%, rgba(255, 255, 255, 0.88)) 50%,
-          color-mix(in srgb, var(--brand-400, #a855f7) 10%, rgba(255, 255, 255, 0.22)) 76%,
-          transparent 100%
-        );
-      }
-      html.dark .toolazon-footer-light-beam {
-        background: linear-gradient(
-          90deg,
-          transparent 0%,
-          color-mix(in srgb, var(--brand-500, #9333ea) 12%, rgba(255, 255, 255, 0.03)) 24%,
-          color-mix(in srgb, var(--brand-400, #c084fc) 24%, rgba(255, 255, 255, 0.16)) 50%,
-          color-mix(in srgb, var(--brand-500, #9333ea) 12%, rgba(255, 255, 255, 0.03)) 76%,
-          transparent 100%
-        );
-      }
-      @keyframes toolazonLoaderSheetLeft {
-        0%, 100% { transform: translate3d(-54px, 6px, 0) rotate(-12deg) scale(0.92); opacity: 0.72; }
-        50% { transform: translate3d(-34px, -2px, 0) rotate(-6deg) scale(0.97); opacity: 0.96; }
-      }
-      @keyframes toolazonLoaderSheetRight {
-        0%, 100% { transform: translate3d(54px, 8px, 0) rotate(12deg) scale(0.92); opacity: 0.72; }
-        50% { transform: translate3d(34px, -2px, 0) rotate(6deg) scale(0.97); opacity: 0.96; }
-      }
-      @keyframes toolazonLoaderSheetCenter {
-        0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-        50% { transform: translate3d(0, -4px, 0) scale(1.02); }
-      }
-      @keyframes toolazonLoaderScan {
-        0% { transform: translate3d(0, -40px, 0); opacity: 0; }
-        15%, 85% { opacity: 0.95; }
-        100% { transform: translate3d(0, 160px, 0); opacity: 0; }
-      }
-      @keyframes toolazonLoaderSignatureDraw {
-        0%, 10% { stroke-dasharray: 120; stroke-dashoffset: 120; }
-        55%, 85% { stroke-dasharray: 120; stroke-dashoffset: 0; }
-        100% { stroke-dasharray: 120; stroke-dashoffset: 120; }
-      }
-      .toolazon-loader-sheet-left { will-change: transform, opacity; animation: toolazonLoaderSheetLeft 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
-      .toolazon-loader-sheet-right { will-change: transform, opacity; animation: toolazonLoaderSheetRight 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
-      .toolazon-loader-sheet-center { will-change: transform; animation: toolazonLoaderSheetCenter 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
-      .toolazon-loader-scan-beam { top: 0; will-change: transform, opacity; animation: toolazonLoaderScan 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
-      .toolazon-loader-signature-path { stroke-dasharray: 120; animation: toolazonLoaderSignatureDraw 2.5s ease-in-out infinite; }
-      @media (prefers-reduced-motion: reduce) {
-        .toolazon-footer-light-track {
-          animation: none;
-          opacity: 0.35;
-          transform: translate3d(70%, 0, 0);
-        }
-        .toolazon-loader-sheet-left { animation: none; transform: translate3d(-44px, 4px, 0) rotate(-9deg) scale(0.95); opacity: 0.9; }
-        .toolazon-loader-sheet-right { animation: none; transform: translate3d(44px, 4px, 0) rotate(9deg) scale(0.95); opacity: 0.9; }
-        .toolazon-loader-sheet-center, .toolazon-loader-scan-beam, .toolazon-loader-signature-path { animation: none; }
-        .toolazon-loader-scan-beam { opacity: 0.35; transform: translate3d(0, 65px, 0); }
-        .toolazon-loader-signature-path { stroke-dashoffset: 0; }
-      }
+      .toolazon-ad-slot { display: block; margin: 20px auto; text-align: center; max-width: 100%; overflow: hidden; }
       ${safeCssContent}
     </style>
   </head>
@@ -1438,8 +806,8 @@ ${staticEditorialHtml}
       </div>
     </noscript>
 
-    <script id="toolazon-app-script" type="module">
-${finalJs}
+    <script id="toolazon-app-script"${needsFirebaseCdn ? ' type="module"' : ''}>
+${finalHtmlJs}
     </script>
   </body>
 </html>
@@ -1504,22 +872,29 @@ const distHtmlPath = path.join(distDir, 'index.html');
 if (fs.existsSync(distHtmlPath)) {
   let distHtml = fs.readFileSync(distHtmlPath, 'utf8');
   const cdnScriptBlock = `
+    <script>
+      window.__tzHadSetImmediate = typeof window.setImmediate === 'function';
+      window.process = window.process || { env: { NODE_ENV: 'production' } };
+    </script>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script defer src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.5/dist/tesseract.min.js"></script>
     <script>
-      window.process = window.process || { env: { NODE_ENV: 'production' } };
       document.addEventListener('DOMContentLoaded', function () {
-        if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions && !window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+        if (!window.__tzHadSetImmediate && typeof window.setImmediate === 'function') {
+          try { delete window.setImmediate; } catch (e) { window.setImmediate = undefined; }
+          try { delete window.clearImmediate; } catch (e) { window.clearImmediate = undefined; }
+        }
+        if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
           window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
         }
       });
     </script>`;
-  if (!distHtml.includes('pdf-lib@1.17.1')) {
+  if (!distHtml.includes('pdf-lib')) {
     const entryScriptRegex = /<script[^>]*src="\.\/assets\/index\.js"[^>]*><\/script>/i;
     if (entryScriptRegex.test(distHtml)) {
       distHtml = distHtml.replace(entryScriptRegex, (match) => `${cdnScriptBlock}\n    ${match}`);

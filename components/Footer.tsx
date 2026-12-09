@@ -49,6 +49,7 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
     { view: 'flip-pdf', labelKey: 'tool.flip-pdf.title', fallback: 'Flip PDF' },
     { view: 'batch-rename', labelKey: 'tool.batch-rename.title', fallback: 'Batch Rename' },
     { view: 'generate-qr-code', labelKey: 'tool.generate-qr-code.title', fallback: 'QR Code Generator' },
+    { view: 'image-to-text', labelKey: 'tool.image-to-text.title', fallback: 'Image To Text' },
   ];
 
   const companyLinks: { view: Parameters<NavProps['onNavigate']>[0]; labelKey: string; fallback: string }[] = [
@@ -292,20 +293,7 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
           {/* Bottom Legal & Utility Bar */}
           <div className="mt-12 pt-6 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2.5 gap-y-1">
-              <span
-                onClick={() => {
-                  const now = Date.now();
-                  const w = window as unknown as { __tzOwnerTap?: { count: number; ts: number } };
-                  const prev = w.__tzOwnerTap;
-                  const count = prev && now - prev.ts < 3500 ? prev.count + 1 : 1;
-                  w.__tzOwnerTap = { count, ts: now };
-                  if (count >= 5) {
-                    w.__tzOwnerTap = { count: 0, ts: 0 };
-                    window.dispatchEvent(new CustomEvent('toolazon:owner-blogger-export'));
-                  }
-                }}
-                className="font-semibold text-slate-700 dark:text-slate-300 tabular-nums select-none"
-              >
+              <span className="font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
                 © 2013–{currentYear} Toolazon
               </span>
               <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>

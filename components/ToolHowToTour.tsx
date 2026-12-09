@@ -1239,6 +1239,37 @@ export const TOOL_TOURS: Partial<Record<View, ToolTourConfig>> = {
       },
     ],
   },
+
+  'image-to-text': {
+    toolName: 'Image To Text',
+    tagline: 'Intelligently check whether an image contains text and extract every word without typos.',
+    autoNudgeOnWorkspace: true,
+    steps: [
+      {
+        id: 'upload',
+        title: 'Upload, Drop, or Paste an Image',
+        description: 'Choose JPG, PNG, WEBP, or BMP files, or press Ctrl+V to paste a screenshot.',
+        selector: '[data-tour="img-text-upload"]',
+        stageHint: 'Upload step',
+      },
+      {
+        id: 'workspace',
+        title: 'Verify Detection & Review Exact Text',
+        description: 'Non-text photos stop cleanly with a clear notice; text images are transcribed verbatim.',
+        selector: '[data-tour="img-text-workspace"]',
+        stageHint: 'Split workspace',
+        isWorkspaceStep: true,
+      },
+      {
+        id: 'export',
+        title: 'Copy or Export .TXT / .DOC',
+        description: 'Copy clean text to clipboard or download formatted .txt and .doc files.',
+        selector: '[data-tour="img-text-export"]',
+        stageHint: 'Export bar',
+        isWorkspaceStep: true,
+      },
+    ],
+  },
 };
 
 const COMPLETED_STORAGE_KEY = 'toolazon_tour_completed_v1';

@@ -454,7 +454,7 @@ const ItemActionToolbar: React.FC<{
 
   return (
     <div
-      className={`absolute ${isNearTop ? 'top-[100%] mt-2' : 'bottom-[100%] mb-2'} left-0 z-[110] flex items-center gap-1.5 bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 p-1.5 min-w-max pointer-events-auto ring-1 ring-black/5`}
+      className={`absolute ${isNearTop ? 'top-[100%] mt-2' : isImage ? 'bottom-[100%] mb-11' : 'bottom-[100%] mb-2'} left-0 z-[110] flex items-center gap-1.5 bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 p-1.5 min-w-max pointer-events-auto ring-1 ring-black/5`}
       onMouseDown={(e) => {
         const tag = (e.target as HTMLElement).tagName;
         if (tag !== 'INPUT') e.preventDefault();
@@ -1020,6 +1020,17 @@ const ItemActionToolbar: React.FC<{
           >
             <FlipVertical2 className="w-4 h-4" />
           </button>
+          {normalizeRotation(ann.rotation || 0) !== 0 && (
+            <button
+              type="button"
+              onClick={() => onUpdate({ rotation: 0 }, true)}
+              className="px-1.5 py-1 rounded-lg text-[11px] font-semibold bg-brand-50 text-brand-700 hover:bg-brand-100 dark:bg-brand-950/60 dark:text-brand-200 dark:hover:bg-brand-900/60 transition-colors flex items-center gap-1 tabular-nums"
+              title="Reset image rotation to 0°"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>{Math.round(normalizeRotation(ann.rotation || 0))}°</span>
+            </button>
+          )}
         </>
       )}
 
@@ -1742,6 +1753,7 @@ const AnnotationItem: React.FC<{
   onSnapBoxDragEnd,
 }) => {
   const [isEditing, setIsEditing] = useState(Boolean(ann.isNew));
+  const [isRotating, setIsRotating] = useState(false);
   const [val, setVal] = useState(ann.content || '');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -2080,9 +2092,80 @@ const AnnotationItem: React.FC<{
       window.removeEventListener('mouseup', onUp);
       onSnapBoxDragEndRef.current?.();
       if (moved && finalRect) {
+        justDraggedRef.current = true;
         onDragCompleteRef.current?.();
         onUpdateRef.current(finalRect, true);
+        setTimeout(() => {
+          justDraggedRef.current = false;
+        }, 80);
       }
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const startRotate = (e: React.MouseEvent) => {
+    if (e.button !== 0 || disablePointerEvents) return;
+    e.stopPropagation();
+    e.preventDefault();
+    onSelect(e, 'down');
+
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const startAngleRad = Math.atan2(e.clientY - centerY, e.clientX - centerX);
+    const origRot = normalizeRotation(ann.rotation || 0);
+    let moved = false;
+
+    const prevBodyCursor = document.body.style.cursor;
+    const prevBodyUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'grabbing';
+    document.body.style.userSelect = 'none';
+    setIsRotating(true);
+
+    const computeRotation = (ev: MouseEvent) => {
+      const curAngleRad = Math.atan2(ev.clientY - centerY, ev.clientX - centerX);
+      const deltaDeg = ((curAngleRad - startAngleRad) * 180) / Math.PI;
+      let nextRot = normalizeRotation(origRot + deltaDeg);
+      if (ev.shiftKey) {
+        nextRot = normalizeRotation(Math.round(nextRot / 15) * 15);
+      } else {
+        const cardinals = [0, 90, 180, 270, 360];
+        for (const c of cardinals) {
+          if (Math.abs(nextRot - c) <= 2.5) {
+            nextRot = c === 360 ? 0 : c;
+            break;
+          }
+        }
+      }
+      return Math.round(nextRot * 10) / 10;
+    };
+
+    const onMove = (ev: MouseEvent) => {
+      if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 1) {
+        moved = true;
+      }
+      if (!moved) return;
+      onUpdateRef.current({ rotation: computeRotation(ev) }, false);
+    };
+
+    const onUp = (ev: MouseEvent) => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      document.body.style.cursor = prevBodyCursor;
+      document.body.style.userSelect = prevBodyUserSelect;
+      setIsRotating(false);
+      justDraggedRef.current = true;
+      onDragCompleteRef.current?.();
+      if (moved) {
+        onUpdateRef.current({ rotation: computeRotation(ev) }, true);
+      }
+      setTimeout(() => {
+        justDraggedRef.current = false;
+      }, 80);
     };
 
     window.addEventListener('mousemove', onMove);
@@ -2450,7 +2533,7 @@ const AnnotationItem: React.FC<{
   const h = (ann.height || 24) * scale;
   const itemRotation = normalizeRotation(ann.rotation || 0);
   const visualAABB = getRotatedAABB(ann.x * scale, ann.y * scale, w, h, itemRotation);
-  const isNearTop = visualAABB.y < 70;
+  const isNearTop = ann.type === 'image' ? visualAABB.y < 110 : visualAABB.y < 70;
   const boxShapeTypes: BoxShapeType[] = [
     'rounded-rect',
     'triangle',
@@ -2501,6 +2584,39 @@ const AnnotationItem: React.FC<{
               zIndex: 1100,
             }}
           >
+            {ann.type === 'image' && (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 w-0.5 h-6 bg-brand-500"
+                />
+                <div
+                  onMouseDown={startRotate}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    onUpdate({ rotation: 0 }, true);
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  title="Drag to rotate image (Hold Shift for 15° snap, double-click to reset)"
+                  style={{ cursor: isRotating ? 'grabbing' : 'grab' }}
+                  className="pointer-events-auto absolute -top-10 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-white dark:bg-slate-900 border-2 border-brand-600 text-brand-600 dark:text-brand-400 shadow-md flex items-center justify-center hover:scale-110 transition-transform z-[70]"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  {isRotating && (
+                    <span
+                      style={{
+                        transform: itemRotation
+                          ? `translateX(-50%) rotate(${-itemRotation}deg)`
+                          : 'translateX(-50%)',
+                      }}
+                      className="pointer-events-none absolute -top-7 left-1/2 px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-semibold tabular-nums whitespace-nowrap shadow-md"
+                    >
+                      {Math.round(itemRotation)}°
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
             {renderResizeHandles()}
           </div>
         </>
