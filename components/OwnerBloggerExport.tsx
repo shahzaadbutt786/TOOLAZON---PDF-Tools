@@ -96,6 +96,10 @@ const OwnerBloggerExport: React.FC<OwnerBloggerExportProps> = ({ onClose }) => {
     return blob.size;
   };
 
+  const [showCode, setShowCode] = useState(false);
+  const codeTextareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const inIframe = typeof window !== 'undefined' && window.self !== window.top;
+
   const handleDownload = async () => {
     setBusy('download');
     try {
@@ -103,7 +107,9 @@ const OwnerBloggerExport: React.FC<OwnerBloggerExportProps> = ({ onClose }) => {
       const size = triggerBlobSave(html, 'toolazon-blogger.html', 'text/html;charset=utf-8');
       setStatus({
         kind: 'ok',
-        text: `Downloaded toolazon-blogger.html (${(size / 1024).toFixed(1)} KB). If browser blocked .html download, use "Download .txt" or "Copy HTML".`,
+        text: inIframe
+          ? `Triggered download for toolazon-blogger.html (${(size / 1024).toFixed(1)} KB). If the preview frame blocked saving the file, click "Copy to Clipboard", "Open in New Tab", or "View HTML Code" below.`
+          : `Downloaded toolazon-blogger.html (${(size / 1024).toFixed(1)} KB). If your browser blocked .html download, use "Download .txt" or "Copy to Clipboard".`,
       });
     } catch (err) {
       setStatus({
@@ -122,7 +128,9 @@ const OwnerBloggerExport: React.FC<OwnerBloggerExportProps> = ({ onClose }) => {
       const size = triggerBlobSave(html, 'toolazon-blogger-html.txt', 'text/plain;charset=utf-8');
       setStatus({
         kind: 'ok',
-        text: `Downloaded toolazon-blogger-html.txt (${(size / 1024).toFixed(1)} KB).`,
+        text: inIframe
+          ? `Triggered download for toolazon-blogger-html.txt (${(size / 1024).toFixed(1)} KB). If the preview frame blocked the download, use "Copy to Clipboard" or "View HTML Code".`
+          : `Downloaded toolazon-blogger-html.txt (${(size / 1024).toFixed(1)} KB).`,
       });
     } catch (err) {
       setStatus({
@@ -138,22 +146,48 @@ const OwnerBloggerExport: React.FC<OwnerBloggerExportProps> = ({ onClose }) => {
     setBusy('copy');
     try {
       const html = await loadHtml();
+      let copied = false;
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(html);
-      } else {
+        try {
+          await navigator.clipboard.writeText(html);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+      if (!copied) {
         const ta = document.createElement('textarea');
         ta.value = html;
+        ta.setAttribute('readonly', '');
         ta.style.position = 'fixed';
-        ta.style.opacity = '0';
+        ta.style.top = '0';
+        ta.style.left = '0';
+        ta.style.width = '1px';
+        ta.style.height = '1px';
+        ta.style.opacity = '0.01';
         document.body.appendChild(ta);
+        ta.focus();
         ta.select();
-        document.execCommand('copy');
+        ta.setSelectionRange(0, html.length);
+        try {
+          copied = document.execCommand('copy');
+        } catch {
+          copied = false;
+        }
         ta.remove();
       }
-      setStatus({
-        kind: 'ok',
-        text: `Copied full HTML (${(html.length / 1024).toFixed(1)} KB) to clipboard.`,
-      });
+      if (copied) {
+        setStatus({
+          kind: 'ok',
+          text: `Copied full HTML (${(html.length / 1024).toFixed(1)} KB) to clipboard! Paste directly into Blogger.`,
+        });
+      } else {
+        setShowCode(true);
+        setStatus({
+          kind: 'err',
+          text: 'Clipboard access was blocked by the preview frame. Use "Select All" in the code box below and press Ctrl+C / Cmd+C.',
+        });
+      }
     } catch (err) {
       setStatus({
         kind: 'err',
@@ -165,8 +199,8 @@ const OwnerBloggerExport: React.FC<OwnerBloggerExportProps> = ({ onClose }) => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <div className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl p-7">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-2xl rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl p-5 sm:p-7">
         {onClose && (
           <button
             type="button"
@@ -179,7 +213,7 @@ const OwnerBloggerExport: React.FC<OwnerBloggerExportProps> = ({ onClose }) => {
         )}
 
         <div className="flex items-center gap-3 mb-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-600/20 border border-purple-500/30 text-purple-400 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-purple-600/20 border border-purple-500/30 text-purple-400 flex items-center justify-center shrink-0">
             <FileCode2 className="w-5 h-5" />
           </div>
           <div>
@@ -192,7 +226,7 @@ const OwnerBloggerExport: React.FC<OwnerBloggerExportProps> = ({ onClose }) => {
           Download the compiled standalone <code className="text-purple-300">toolazon-blogger.html</code> bundle or copy the full HTML directly for Blogger.
         </p>
 
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2.5 sm:gap-3">
           <button
             type="button"
             disabled={busy !== null}
@@ -234,13 +268,24 @@ const OwnerBloggerExport: React.FC<OwnerBloggerExportProps> = ({ onClose }) => {
           </button>
 
           <a
-            href="./api/download-blogger-html"
-            download="toolazon-blogger.html"
+            href="./blogger-download"
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-sm transition-colors"
           >
             <Download className="w-4 h-4" />
-            Direct Link
+            Open in New Tab
           </a>
+
+          <button
+            type="button"
+            disabled={busy === 'preload'}
+            onClick={() => setShowCode((v) => !v)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-60 border border-slate-700 text-slate-200 font-semibold text-sm transition-colors"
+          >
+            <FileCode2 className="w-4 h-4" />
+            {showCode ? 'Hide HTML Code' : 'View HTML Code'}
+          </button>
         </div>
 
         {cachedHtml && (
@@ -263,6 +308,40 @@ const OwnerBloggerExport: React.FC<OwnerBloggerExportProps> = ({ onClose }) => {
         >
           {status.text}
         </p>
+
+        {showCode && cachedHtml && (
+          <div className="mt-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-300">
+                Full Blogger HTML ({(cachedHtml.length / 1024).toFixed(1)} KB)
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const ta = codeTextareaRef.current;
+                  if (ta) {
+                    ta.focus();
+                    ta.select();
+                    ta.setSelectionRange(0, cachedHtml.length);
+                  }
+                }}
+                className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold"
+              >
+                Select All
+              </button>
+            </div>
+            <textarea
+              ref={codeTextareaRef}
+              readOnly
+              value={cachedHtml}
+              onClick={(e) => {
+                const ta = e.currentTarget;
+                ta.select();
+              }}
+              className="w-full h-56 rounded-xl bg-slate-950 border border-slate-700 p-3 text-[11px] font-mono text-slate-300 focus:outline-none focus:border-purple-500"
+            />
+          </div>
+        )}
       </div>
     </div>
   );

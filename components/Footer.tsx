@@ -338,19 +338,6 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
               >
                 Cookie Settings
               </button>
-              {typeof window !== 'undefined' &&
-                !document.getElementById('toolazon-app-script') &&
-                (/\.run\.app$/i.test(window.location.hostname) ||
-                  window.location.hostname === 'localhost' ||
-                  window.location.hostname === '127.0.0.1') && (
-                  <button
-                    type="button"
-                    onClick={() => window.dispatchEvent(new CustomEvent('toolazon:open-blogger-export'))}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-brand-200 dark:border-brand-800 bg-brand-50/80 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 hover:bg-brand-100 dark:hover:bg-brand-900/60 font-semibold transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Download Blogger HTML
-                  </button>
-                )}
               <button
                 type="button"
                 onClick={scrollToTop}

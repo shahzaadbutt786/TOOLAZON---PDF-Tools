@@ -316,7 +316,7 @@ const ToolsGrid: React.FC<NavProps> = ({ onNavigate }) => {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {favoriteTools.map((item) => (
                 <ToolCard
                   key={`fav-${item.id}`}
@@ -337,7 +337,7 @@ const ToolsGrid: React.FC<NavProps> = ({ onNavigate }) => {
             <h2 className="text-sm font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest mb-6 border-b border-gray-200 dark:border-slate-800 pb-2 inline-block">
               {getCatTitle(category.title)}
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {category.items.map((item) => (
                 <ToolCard
                   key={item.id}

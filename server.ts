@@ -355,39 +355,105 @@ async function startServer() {
       <a class="btn primary" id="directBtn" href="/api/download-blogger-html" download="toolazon-blogger.html">Download toolazon-blogger.html</a>
       <button type="button" class="secondary" id="copyBtn">Copy HTML</button>
       <button type="button" class="secondary" id="txtBtn">Download .txt</button>
+      <button type="button" class="secondary" id="viewBtn">View HTML Code</button>
     </div>
     <div id="status">Click "Download toolazon-blogger.html" to save the file.</div>
+    <div id="codeWrap" style="display:none;margin-top:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span style="font-size:12px;color:#cbd5e1;font-weight:600;">Select &amp; copy full HTML:</span>
+        <button type="button" class="secondary" id="selectAllBtn" style="padding:6px 12px;font-size:12px;">Select All</button>
+      </div>
+      <textarea id="codeBox" readonly style="width:100%;height:220px;box-sizing:border-box;background:#0f172a;color:#cbd5e1;border:1px solid #334155;border-radius:10px;padding:10px;font-family:monospace;font-size:11px;"></textarea>
+    </div>
   </div>
   <script>
     const statusEl = document.getElementById('status');
+    const codeWrap = document.getElementById('codeWrap');
+    const codeBox = document.getElementById('codeBox');
     let cachedHtml = null;
     async function loadHtml() {
       if (cachedHtml) return cachedHtml;
       const res = await fetch('/api/download-blogger-html?t=' + Date.now(), { credentials: 'include', cache: 'no-store' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const text = await res.text();
+      if (text.includes('__SECURE-aistudio_auth_flow')) {
+        throw new Error('Preview session expired. Open this page from inside the app preview footer ("Download Blogger HTML").');
+      }
       cachedHtml = text;
       return text;
     }
+    async function showCodeBox() {
+      const text = await loadHtml();
+      codeBox.value = text;
+      codeWrap.style.display = 'block';
+      codeBox.focus();
+      codeBox.select();
+      return text;
+    }
+    document.getElementById('viewBtn').addEventListener('click', async () => {
+      if (codeWrap.style.display === 'block') {
+        codeWrap.style.display = 'none';
+        return;
+      }
+      statusEl.style.color = '#cbd5e1';
+      statusEl.textContent = 'Loading HTML code...';
+      try {
+        const text = await showCodeBox();
+        statusEl.style.color = '#34d399';
+        statusEl.textContent = 'Loaded ' + (text.length / 1024).toFixed(1) + ' KB. Press Ctrl+C / Cmd+C to copy.';
+      } catch (err) {
+        statusEl.style.color = '#f87171';
+        statusEl.textContent = err && err.message ? err.message : String(err);
+      }
+    });
+    document.getElementById('selectAllBtn').addEventListener('click', () => {
+      codeBox.focus();
+      codeBox.select();
+      codeBox.setSelectionRange(0, codeBox.value.length);
+    });
     document.getElementById('copyBtn').addEventListener('click', async () => {
       statusEl.style.color = '#cbd5e1';
       statusEl.textContent = 'Copying HTML...';
       try {
         const text = await loadHtml();
+        let copied = false;
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(text);
-        } else {
+          try {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+          } catch (e) {
+            copied = false;
+          }
+        }
+        if (!copied) {
           const ta = document.createElement('textarea');
           ta.value = text;
+          ta.setAttribute('readonly', '');
           ta.style.position = 'fixed';
-          ta.style.opacity = '0';
+          ta.style.top = '0';
+          ta.style.left = '0';
+          ta.style.width = '1px';
+          ta.style.height = '1px';
+          ta.style.opacity = '0.01';
           document.body.appendChild(ta);
+          ta.focus();
           ta.select();
-          document.execCommand('copy');
+          ta.setSelectionRange(0, text.length);
+          try {
+            copied = document.execCommand('copy');
+          } catch (e) {
+            copied = false;
+          }
           ta.remove();
         }
-        statusEl.style.color = '#34d399';
-        statusEl.textContent = 'Copied full HTML (' + (text.length / 1024).toFixed(1) + ' KB) to clipboard!';
+        if (copied) {
+          statusEl.style.color = '#34d399';
+          statusEl.textContent = 'Copied full HTML (' + (text.length / 1024).toFixed(1) + ' KB) to clipboard!';
+        } else {
+          await showCodeBox();
+          statusEl.style.color = '#fbbf24';
+          statusEl.textContent = 'Clipboard blocked — click "Select All" below and press Ctrl+C / Cmd+C.';
+        }
       } catch (err) {
         statusEl.style.color = '#f87171';
         statusEl.textContent = 'Copy failed: ' + (err && err.message ? err.message : err);

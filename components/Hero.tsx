@@ -147,14 +147,14 @@ const Hero: React.FC<HeroProps> = ({
   const showDropdown = isSearchOpen && searchQuery.trim().length > 0;
 
   return (
-    <section className="hero-warm-bg pt-14 sm:pt-20 pb-20 sm:pb-24 md:pb-28 text-center px-4 relative transition-colors">
+    <section className="hero-warm-bg pt-20 pb-28 text-center px-4 relative transition-colors">
       <div
         aria-hidden="true"
         className="absolute inset-0 overflow-hidden pointer-events-none z-0"
       >
         <div className="hero-dots absolute inset-0" />
         <svg
-          className="absolute bottom-0 left-0 right-0 w-full h-14 sm:h-20 md:h-24 text-white dark:text-slate-950 transition-colors duration-200"
+          className="absolute bottom-0 left-0 right-0 w-full h-24 text-white dark:text-slate-950 transition-colors duration-200"
           viewBox="0 0 1440 120"
           preserveAspectRatio="none"
           fill="currentColor"
@@ -164,7 +164,7 @@ const Hero: React.FC<HeroProps> = ({
       </div>
 
       <div className="relative z-20 max-w-4xl mx-auto">
-        <h1 className="text-3xl sm:text-4xl md:text-[3.5rem] font-black text-slate-900 dark:text-white mb-5 sm:mb-6 leading-tight tracking-tight drop-shadow-sm">
+        <h1 className="text-4xl md:text-[3.5rem] font-black text-slate-900 dark:text-white mb-6 leading-tight tracking-tight drop-shadow-sm">
           {t('hero.title')}
         </h1>
         <p className="text-lg md:text-2xl text-slate-700 dark:text-slate-200 font-medium mb-10 max-w-2xl mx-auto leading-relaxed">
@@ -318,7 +318,7 @@ const Hero: React.FC<HeroProps> = ({
             type="button"
             onMouseEnter={() => preloadCdnLibsForView('pdf-editor')}
             onClick={() => onNavigate('pdf-editor')}
-            className="w-full max-w-[340px] sm:w-auto sm:min-w-[280px] bg-brand-600 hover:bg-brand-700 text-white font-bold py-4 sm:py-5 px-6 sm:px-12 rounded-2xl text-lg sm:text-xl shadow-xl shadow-brand-200 dark:shadow-none transition-[transform,box-shadow,background-color] hover:-translate-y-1 hover:shadow-2xl flex items-center justify-center group ring-offset-2 focus:ring-4 ring-brand-200 z-10 relative overflow-hidden"
+            className="w-full sm:w-auto min-w-[280px] bg-brand-600 hover:bg-brand-700 text-white font-bold py-5 px-12 rounded-2xl text-xl shadow-xl shadow-brand-200 dark:shadow-none transition-[transform,box-shadow,background-color] hover:-translate-y-1 hover:shadow-2xl flex items-center justify-center group ring-offset-2 focus:ring-4 ring-brand-200 z-10 relative overflow-hidden"
           >
             <span className="relative z-10">{t('hero.cta_main')}</span>
             <span className="opacity-75 mx-2 font-light relative z-10">|</span>
