@@ -1,4 +1,4 @@
-import { View } from '../types';
+import type { View } from '../types';
 
 export interface CategoryMeta {
   key: string;

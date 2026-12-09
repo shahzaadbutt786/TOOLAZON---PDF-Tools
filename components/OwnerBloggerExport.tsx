@@ -232,7 +232,25 @@ const OwnerBloggerExport: React.FC<OwnerBloggerExportProps> = ({ onClose }) => {
             {busy === 'txt' ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
             Download .txt
           </button>
+
+          <a
+            href="./api/download-blogger-html"
+            download="toolazon-blogger.html"
+            className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-sm transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            Direct Link
+          </a>
         </div>
+
+        {cachedHtml && (
+          <p className="mt-3 text-xs text-slate-400">
+            AdSense ID:{' '}
+            <span className={cachedHtml.includes('ca-pub-1735499213598296') ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>
+              {cachedHtml.includes('ca-pub-1735499213598296') ? 'ca-pub-1735499213598296 included' : 'Missing AdSense ID — rebuild required'}
+            </span>
+          </p>
+        )}
 
         <p
           className={`mt-4 text-xs leading-relaxed ${

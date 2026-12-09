@@ -165,7 +165,7 @@ const FloatingToolbar: React.FC<{
 
   return (
     <div
-      className={`absolute ${isNearTop ? 'top-[100%] mt-2' : 'bottom-[100%] mb-2'} left-0 z-[110] flex items-center gap-1 bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 p-1.5 min-w-max pointer-events-auto ring-1 ring-black/5`}
+      className={`absolute ${isNearTop ? 'top-[100%] mt-2' : 'bottom-[100%] mb-2'} left-0 z-[110] flex items-center gap-1 bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 p-1.5 min-w-max max-w-[calc(100vw-1.5rem)] overflow-x-auto pointer-events-auto ring-1 ring-black/5`}
       onMouseDown={handleMouseDown}
       onClick={(e) => e.stopPropagation()}
     >
@@ -454,7 +454,7 @@ const ItemActionToolbar: React.FC<{
 
   return (
     <div
-      className={`absolute ${isNearTop ? 'top-[100%] mt-2' : isImage ? 'bottom-[100%] mb-11' : 'bottom-[100%] mb-2'} left-0 z-[110] flex items-center gap-1.5 bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 p-1.5 min-w-max pointer-events-auto ring-1 ring-black/5`}
+      className={`absolute ${isNearTop ? 'top-[100%] mt-2' : isImage ? 'bottom-[100%] mb-11' : 'bottom-[100%] mb-2'} left-0 z-[110] flex items-center gap-1.5 bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 p-1.5 min-w-max max-w-[calc(100vw-1.5rem)] overflow-x-auto pointer-events-auto ring-1 ring-black/5`}
       onMouseDown={(e) => {
         const tag = (e.target as HTMLElement).tagName;
         if (tag !== 'INPUT') e.preventDefault();
@@ -5994,6 +5994,17 @@ const PdfEditor: React.FC = () => {
     }
   };
 
+  const computeAutoFitScale = useCallback((pageWidth: number) => {
+    const containerW =
+      scrollContainerRef.current?.clientWidth ||
+      (typeof document !== 'undefined' ? document.documentElement.clientWidth : 0) ||
+      (typeof window !== 'undefined' ? window.innerWidth : 1024);
+    const horizontalPad = containerW < 640 ? 20 : containerW < 1024 ? 48 : 80;
+    const availableW = Math.max(260, containerW - horizontalPad);
+    const raw = availableW / Math.max(100, pageWidth);
+    return Math.max(0.45, Math.min(2.2, Math.round(raw * 100) / 100));
+  }, []);
+
   const loadPdf = async (pdfFile: File) => {
     setLoading(true);
     setErrorBanner(null);
@@ -6005,11 +6016,24 @@ const PdfEditor: React.FC = () => {
       const newPages: PageState[] = [];
       const limit = Math.min(pdf.numPages, 50);
 
+      let initialScale = computeAutoFitScale(612);
+      if (limit >= 1) {
+        try {
+          const firstPage = await pdf.getPage(1);
+          const vp = firstPage.getViewport({ scale: 1 });
+          if (vp?.width) {
+            initialScale = computeAutoFitScale(vp.width);
+          }
+        } catch {
+          // Fallback to default width calculation
+        }
+      }
+
       for (let i = 1; i <= limit; i++) {
         newPages.push({
           index: i - 1,
           rotation: 0,
-          scale: 1.4,
+          scale: initialScale,
           annotations: [],
           textChanges: {},
         });
@@ -6037,7 +6061,7 @@ const PdfEditor: React.FC = () => {
     newPages.splice(index, 0, {
       index: -1,
       rotation: 0,
-      scale: 1.4,
+      scale: pages[0]?.scale || computeAutoFitScale(612),
       annotations: [],
       textChanges: {},
       isInserted: true,
@@ -6057,6 +6081,24 @@ const PdfEditor: React.FC = () => {
     const newScale = Math.max(0.3, Math.min(4.0, Math.round((newPages[index].scale + delta) * 100) / 100));
     newPages[index] = { ...newPages[index], scale: newScale };
     setPages(newPages);
+  };
+
+  const zoomAllPages = (delta: number) => {
+    setPages((prev) =>
+      prev.map((p) => ({
+        ...p,
+        scale: Math.max(0.3, Math.min(4.0, Math.round((p.scale + delta) * 100) / 100)),
+      }))
+    );
+  };
+
+  const fitPagesToWidth = () => {
+    setPages((prev) =>
+      prev.map((p, idx) => {
+        const pageW = pageDimsRef.current[idx]?.width || pageDimsRef.current[0]?.width || 612;
+        return { ...p, scale: computeAutoFitScale(pageW) };
+      })
+    );
   };
 
   const deletePage = (index: number) => {
@@ -6315,12 +6357,9 @@ const PdfEditor: React.FC = () => {
         );
         const tool = activeToolRef.current;
         const isDrawingTool =
-          tool === 'pen' ||
-          tool === 'highlight' ||
-          tool === 'rect' ||
-          tool === 'circle' ||
-          tool === 'line' ||
-          tool === 'arrow' ||
+          tool === 'annotate-pen' ||
+          tool === 'annotate-highlight' ||
+          tool.startsWith('shape-') ||
           tool === 'whiteout' ||
           tool === 'link' ||
           tool === 'lasso';
@@ -7428,7 +7467,7 @@ const PdfEditor: React.FC = () => {
         onClick(e);
       }}
       title={tooltip}
-      className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold transition-all border whitespace-nowrap ${
+      className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all border whitespace-nowrap ${
         active
           ? 'bg-brand-100 text-brand-700 border-brand-300 dark:bg-brand-900 dark:text-brand-200 dark:border-brand-700 shadow-xs'
           : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-brand-600 dark:hover:text-brand-400'
@@ -7442,7 +7481,7 @@ const PdfEditor: React.FC = () => {
 
   const renderSejdaToolbar = () => (
     <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-xs py-2">
-      <div className="max-w-[1440px] mx-auto px-4 flex items-center gap-1.5 flex-wrap min-h-[44px]">
+      <div className="max-w-[1440px] mx-auto px-2 sm:px-4 flex items-center gap-1 sm:gap-1.5 flex-wrap min-h-[44px]">
         <div className="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 items-center gap-0.5">
           <ToolbarButton
             icon={MousePointer2}
@@ -7690,7 +7729,7 @@ const PdfEditor: React.FC = () => {
           {openDropdown === 'shapes' && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 rounded-xl p-2 min-w-[300px] z-[70] grid grid-cols-2 gap-1"
+              className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 rounded-xl p-2 min-w-[260px] sm:min-w-[300px] max-w-[calc(100vw-1rem)] z-[70] grid grid-cols-2 gap-1"
             >
               <button
                 type="button"
@@ -7865,7 +7904,7 @@ const PdfEditor: React.FC = () => {
               <div
                 onClick={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
-                className="absolute top-full right-0 mt-1.5 w-72 bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 rounded-2xl p-4 z-[80] space-y-4"
+                className="absolute top-full right-0 mt-1.5 w-[min(18rem,calc(100vw-1rem))] bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 rounded-2xl p-4 z-[80] space-y-4"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -8008,20 +8047,46 @@ const PdfEditor: React.FC = () => {
               </div>
             )}
           </div>
+          <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden bg-white dark:bg-slate-900">
+            <button
+              type="button"
+              onClick={() => zoomAllPages(-0.15)}
+              className="p-1.5 sm:p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border-r border-slate-200 dark:border-slate-700 transition-colors"
+              title="Zoom Out All Pages"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={fitPagesToWidth}
+              className="px-2 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap tabular-nums"
+              title="Fit PDF Width to Screen"
+            >
+              {Math.round((pages[0]?.scale || 1) * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => zoomAllPages(0.15)}
+              className="p-1.5 sm:p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border-l border-slate-200 dark:border-slate-700 transition-colors"
+              title="Zoom In All Pages"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+          </div>
           <button
             type="button"
             onClick={undo}
             disabled={historyIndex <= 0}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-slate-800 disabled:opacity-35 border border-slate-200 dark:border-slate-700 transition-colors"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-slate-800 disabled:opacity-35 border border-slate-200 dark:border-slate-700 transition-colors"
             title="Undo (Ctrl+Z)"
           >
-            <Undo className="w-4 h-4" /> Undo
+            <Undo className="w-4 h-4" /> <span className="hidden sm:inline">Undo</span>
           </button>
           <button
             type="button"
             onClick={redo}
             disabled={historyIndex >= history.length - 1}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-slate-800 disabled:opacity-35 border border-slate-200 dark:border-slate-700 transition-colors"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-slate-800 disabled:opacity-35 border border-slate-200 dark:border-slate-700 transition-colors"
             title="Redo (Ctrl+Y)"
           >
             <Redo className="w-4 h-4" />
@@ -8981,11 +9046,11 @@ const PdfEditor: React.FC = () => {
 
   if (step === 'upload') {
     return (
-      <div className="min-h-[80vh] flex flex-col items-center justify-center bg-transparent py-16 px-4 font-sans">
-        <h1 className="text-4xl font-black text-slate-900 dark:text-white mb-3 text-center tracking-tight">
+      <div className="min-h-[80vh] flex flex-col items-center justify-center bg-transparent py-10 sm:py-16 px-4 font-sans">
+        <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white mb-3 text-center tracking-tight">
           Online PDF Editor
         </h1>
-        <p className="text-slate-500 dark:text-slate-400 text-lg mb-8 text-center font-medium">
+        <p className="text-slate-500 dark:text-slate-400 text-base sm:text-lg mb-8 text-center font-medium max-w-xl">
           Edit PDF text preserving fonts and colors, add signatures, links, images, and forms.
         </p>
         {errorBanner && (
@@ -8998,15 +9063,15 @@ const PdfEditor: React.FC = () => {
           <button
             data-tour="pdf-editor-upload"
             onClick={() => fileInputRef.current?.click()}
-            className="w-full bg-brand-500 hover:bg-brand-600 text-white font-black py-7 rounded-2xl shadow-xl flex items-center justify-center gap-4 text-2xl transition-all hover:-translate-y-0.5"
+            className="w-full bg-brand-500 hover:bg-brand-600 text-white font-black py-5 sm:py-7 px-4 rounded-2xl shadow-xl flex items-center justify-center gap-3 sm:gap-4 text-xl sm:text-2xl transition-all hover:-translate-y-0.5"
           >
-            <FileUp className="w-8 h-8" />
+            <FileUp className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
             Upload PDF file
           </button>
           <input type="file" ref={fileInputRef} onChange={handleFileChange} accept=".pdf" className="hidden" />
         </div>
-        <div className="mt-16 max-w-3xl grid md:grid-cols-2 gap-6">
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="mt-12 sm:mt-16 max-w-3xl w-full grid md:grid-cols-2 gap-4 sm:gap-6">
+          <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
             <h3 className="font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2">
               <Type className="w-5 h-5 text-brand-500" /> Edit Text Inline
             </h3>
@@ -9014,7 +9079,7 @@ const PdfEditor: React.FC = () => {
               Click any existing text in your PDF to edit words inline while preserving bold, italic, font family, and exact color.
             </p>
           </div>
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+          <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
             <h3 className="font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2">
               <PenTool className="w-5 h-5 text-brand-500" /> Fill, Sign & Annotate
             </h3>
@@ -9029,23 +9094,23 @@ const PdfEditor: React.FC = () => {
 
   if (step === 'success' && resultUrl) {
     return (
-      <div className="min-h-[80vh] bg-transparent flex flex-col items-center pt-12 px-4 font-sans">
-        <h2 className="text-3xl font-black text-slate-900 dark:text-white mb-8 tracking-tight">Your document is ready</h2>
-        <div className="bg-white dark:bg-slate-900 p-10 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 max-w-xl w-full text-center">
-          <div className="w-20 h-20 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-6">
-            <Check className="w-10 h-10" />
+      <div className="min-h-[80vh] bg-transparent flex flex-col items-center pt-8 sm:pt-12 px-4 font-sans">
+        <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mb-6 sm:mb-8 tracking-tight text-center">Your document is ready</h2>
+        <div className="bg-white dark:bg-slate-900 p-6 sm:p-10 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 max-w-xl w-full text-center">
+          <div className="w-16 h-16 sm:w-20 sm:h-20 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-6">
+            <Check className="w-8 h-8 sm:w-10 sm:h-10" />
           </div>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+          <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center">
             <a
               href={resultUrl}
               download={`edited_${file?.name || 'document.pdf'}`}
-              className="bg-brand-500 hover:bg-brand-600 text-white font-bold py-4 px-9 rounded-2xl shadow-lg flex items-center justify-center gap-2.5 text-lg transition-all"
+              className="bg-brand-500 hover:bg-brand-600 text-white font-bold py-3.5 sm:py-4 px-7 sm:px-9 rounded-2xl shadow-lg flex items-center justify-center gap-2.5 text-base sm:text-lg transition-all"
             >
               <Download className="w-5 h-5" /> Download PDF
             </a>
             <button
               onClick={reset}
-              className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold py-4 px-7 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center gap-2"
+              className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold py-3.5 sm:py-4 px-6 sm:px-7 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center gap-2"
             >
               <RefreshCw className="w-5 h-5" /> Start Over
             </button>
@@ -9057,7 +9122,7 @@ const PdfEditor: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-transparent flex flex-col font-sans relative">
-      <div className="sticky top-[60px] z-40">
+      <div className="sticky top-[68px] sm:top-[76px] z-40">
         {renderSejdaToolbar()}
         {renderToolProperties()}
       </div>
@@ -9081,7 +9146,7 @@ const PdfEditor: React.FC = () => {
       <div
         ref={scrollContainerRef}
         data-pdf-preview-container="true"
-        className={`flex-1 flex py-10 px-4 overflow-auto touch-none ${activeTool === 'hand' ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        className={`flex-1 flex py-4 sm:py-8 px-2 sm:px-4 overflow-auto touch-pan-y ${activeTool === 'hand' ? 'cursor-grab active:cursor-grabbing' : ''}`}
         onClick={() => {
           if (Date.now() - lastDragEndTimeRef.current < 150) return;
           cleanupUnmodifiedPromotedImages([]);
@@ -9100,11 +9165,11 @@ const PdfEditor: React.FC = () => {
               <p className="text-slate-700 dark:text-slate-300 font-bold text-xl">Preparing your document...</p>
             </div>
           ) : (
-            <div className="flex flex-col items-center gap-10 pb-24">
+            <div className="flex flex-col items-center gap-8 sm:gap-10 pb-24">
               {pages.map((page, idx) => (
                 <div key={`${page.index}-${idx}`} id={`page-${idx}`} className="flex flex-col items-center group/page">
-                  <div className="flex items-center gap-3 mb-3 transition-opacity opacity-60 group-hover/page:opacity-100">
-                    <span className="text-2xl text-slate-400 font-black">{idx + 1}</span>
+                  <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mb-3 transition-opacity opacity-95 sm:opacity-60 sm:group-hover/page:opacity-100 px-1">
+                    <span className="text-xl sm:text-2xl text-slate-400 font-black">{idx + 1}</span>
                     <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 shadow-xs">
                       <button onClick={() => deletePage(idx)} className="p-2 hover:bg-red-50 hover:text-red-500 border-r border-slate-100 dark:border-slate-800" title="Delete Page">
                         <Trash2 className="w-4 h-4" />
@@ -9124,7 +9189,7 @@ const PdfEditor: React.FC = () => {
                     </div>
                     <button
                       onClick={() => insertPage(idx)}
-                      className="flex items-center gap-1.5 text-xs font-bold text-brand-600 dark:text-brand-400 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 bg-white dark:bg-slate-900 hover:bg-brand-50 dark:hover:bg-slate-800 shadow-xs"
+                      className="flex items-center gap-1.5 text-xs font-bold text-brand-600 dark:text-brand-400 border border-slate-200 dark:border-slate-700 rounded-xl px-3 sm:px-3.5 py-2 bg-white dark:bg-slate-900 hover:bg-brand-50 dark:hover:bg-slate-800 shadow-xs"
                     >
                       <PlusCircle className="w-4 h-4" /> Insert Page
                     </button>

@@ -474,9 +474,9 @@ const bloggerXml = `<?xml version="1.0" encoding="UTF-8" ?>
     //]]>
     </script>
 
-    <!-- Google AdSense Auto Ads &amp; Verification (Replace ca-pub-XXXXXXXXXXXXXXXX with your AdSense Publisher ID) -->
-    <meta content='ca-pub-XXXXXXXXXXXXXXXX' name='google-adsense-account'/>
-    <script async='async' crossorigin='anonymous' src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX'></script>
+    <!-- Google AdSense Auto Ads &amp; Verification -->
+    <meta content='ca-pub-1735499213598296' name='google-adsense-account'/>
+    <script async='async' crossorigin='anonymous' src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1735499213598296'></script>
 
     <!-- Search Engine Indexing Directives -->
     <meta content='index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1' name='robots'/>
@@ -687,9 +687,10 @@ const standaloneHtml = `<!DOCTYPE html>
       })();
     </script>
 
-    <!-- Google AdSense Auto Ads & Verification (Replace ca-pub-XXXXXXXXXXXXXXXX with your AdSense Publisher ID) -->
-    <meta name="google-adsense-account" content="ca-pub-XXXXXXXXXXXXXXXX" />
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" crossorigin="anonymous"></script>
+    <!-- Google AdSense Auto Ads & Verification -->
+    <meta name="google-adsense-account" content="ca-pub-1735499213598296" />
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1735499213598296"
+     crossorigin="anonymous"></script>
 
     <!-- Search Engine Indexing & Robots Directives -->
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />

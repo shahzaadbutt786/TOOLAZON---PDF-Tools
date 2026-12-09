@@ -521,9 +521,14 @@ const AppContent: React.FC = () => {
         setIsOwnerBloggerExport((prev) => !prev);
       }
     };
+    const handleOpenBloggerExport = () => {
+      setIsOwnerBloggerExport(true);
+    };
     window.addEventListener('keydown', handleOwnerShortcut);
+    window.addEventListener('toolazon:open-blogger-export', handleOpenBloggerExport);
     return () => {
       window.removeEventListener('keydown', handleOwnerShortcut);
+      window.removeEventListener('toolazon:open-blogger-export', handleOpenBloggerExport);
     };
   }, []);
 
@@ -565,7 +570,7 @@ const AppContent: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-white dark:bg-slate-950 text-gray-900 dark:text-gray-100 flex flex-col relative transition-colors duration-200">
+    <div className="min-h-screen overflow-x-clip bg-white dark:bg-slate-950 text-gray-900 dark:text-gray-100 flex flex-col relative transition-colors duration-200">
       {/* Scroll Progress Line pinned at the very top of the page */}
       {!isEmbedMode && (
         <div className="fixed top-0 left-0 right-0 h-1 z-[100] bg-transparent pointer-events-none">

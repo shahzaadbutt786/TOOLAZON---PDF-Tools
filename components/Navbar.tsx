@@ -143,8 +143,8 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
   return (
     <>
     <nav className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md sticky top-0 z-50 shadow-md rounded-b-2xl border-b border-gray-100 dark:border-slate-800 transition-colors font-sans">
-      <div className="max-w-[1400px] mx-auto flex items-center justify-between px-4 md:px-8 min-h-[76px] py-1.5">
-        <div className="flex items-center gap-8 self-stretch">
+      <div className="max-w-[1400px] mx-auto flex items-center justify-between px-3 sm:px-4 md:px-6 lg:px-8 min-h-[68px] sm:min-h-[76px] py-1.5 gap-2">
+        <div className="flex items-center gap-4 lg:gap-6 xl:gap-8 self-stretch min-w-0">
           <div 
             className="group relative flex items-center gap-2.5 cursor-pointer flex-shrink-0 select-none rounded-2xl px-2.5 py-1.5 -mx-2.5 transition-all duration-300 ease-out hover:bg-brand-50/80 dark:hover:bg-brand-950/50 hover:ring-1 hover:ring-brand-200/80 dark:hover:ring-brand-800/60 active:scale-[0.98]"
             onClick={() => onNavigate('home')}
@@ -170,7 +170,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
             </div>
           </div>
           
-          <div className="hidden md:flex items-center h-full space-x-2 text-sm font-medium text-gray-600 dark:text-gray-300">
+          <div className="hidden lg:flex items-center h-full space-x-1 xl:space-x-2 text-sm font-medium text-gray-600 dark:text-gray-300">
             {NAV_LINKS.map((link) => {
               const linkLabel = link.name === 'All Tools' ? t('nav.all_tools') :
                                 link.name === 'Compress' ? t('nav.compress') :
@@ -198,8 +198,8 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
                     </button>
                     
                     {isDropdownOpen && (
-                      <div className="absolute top-[60px] left-0 pt-2 w-[750px] lg:w-[960px] block z-50">
-                        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-slate-800 p-8 grid grid-cols-4 gap-8 max-h-[85vh] overflow-y-auto">
+                      <div className="absolute top-[60px] left-0 pt-2 w-[min(92vw,960px)] block z-50">
+                        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-slate-800 p-6 xl:p-8 grid grid-cols-2 lg:grid-cols-4 gap-6 xl:gap-8 max-h-[85vh] overflow-y-auto">
                           <div className="col-span-1"><CategoryList category={getCategory('MOST POPULAR')} onToolClick={handleToolClick} t={t} /></div>
                           <div className="col-span-1">
                             <CategoryList category={getCategory('MERGE')} onToolClick={handleToolClick} t={t} />
@@ -308,7 +308,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
 
           <button 
             type="button"
-            className="md:hidden p-2 text-slate-700 dark:text-slate-200 hover:text-brand-600 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            className="lg:hidden p-2 text-slate-700 dark:text-slate-200 hover:text-brand-600 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileMenuOpen}
@@ -317,9 +317,9 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
           </button>
 
           {/* Right controls divider: Social links above Toggle, Globe & Theme Color */}
-          <div className="flex flex-col items-end justify-center gap-1.5 pl-3 border-l border-gray-200 dark:border-slate-700">
+          <div className="flex flex-col items-end justify-center gap-1.5 pl-2 sm:pl-3 border-l border-gray-200 dark:border-slate-700">
             {/* Monochrome Social Links (match theme color on hover) */}
-            <div className="flex items-center justify-end gap-1" aria-label="Social media links">
+            <div className="hidden sm:flex items-center justify-end gap-1" aria-label="Social media links">
               {SOCIAL_LINKS.map((social) => (
                 <a
                   key={social.name}
@@ -386,7 +386,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
 
       {/* Mobile Menu Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden absolute top-full left-0 w-full bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 shadow-xl py-4 px-4 flex flex-col space-y-2 z-40 max-h-[85vh] overflow-y-auto rounded-b-2xl">
+        <div className="lg:hidden absolute top-full left-0 w-full bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 shadow-xl py-4 px-4 flex flex-col space-y-2 z-40 max-h-[85vh] overflow-y-auto rounded-b-2xl">
 
            {/* Dark Mode toggle & Social links for mobile */}
            <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 dark:bg-slate-800/80 rounded-xl mb-1">

@@ -296,15 +296,19 @@ async function startServer() {
       res.status(404).json({ error: 'Blogger HTML file not found. Run build first.' });
       return;
     }
-    const stat = fs.statSync(target);
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Length', String(stat.size));
-    res.setHeader('Content-Type', asAttachment ? 'application/octet-stream' : 'text/html; charset=utf-8');
     if (asAttachment) {
-      res.setHeader('Content-Disposition', 'attachment; filename="toolazon-blogger.html"');
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.download(target, 'toolazon-blogger.html', (err) => {
+        if (err && !res.headersSent) {
+          res.status(500).json({ error: 'Failed to stream toolazon-blogger.html' });
+        }
+      });
+      return;
     }
-    fs.createReadStream(target).pipe(res);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.sendFile(target);
   };
 
   app.get('/blogger-download', (_req: Request, res: Response) => {
@@ -313,11 +317,9 @@ async function startServer() {
       res.status(404).send('Blogger HTML file not found. Please run build first.');
       return;
     }
-    const fileBuffer = fs.readFileSync(target);
     const stat = fs.statSync(target);
     const sizeKb = (stat.size / 1024).toFixed(1);
     const updatedAt = stat.mtime.toUTCString();
-    const base64Payload = fileBuffer.toString('base64');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(`<!doctype html>
@@ -328,14 +330,14 @@ async function startServer() {
   <title>Toolazon Blogger HTML Export</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
-    .card { max-width: 520px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
+    .card { max-width: 540px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
     h1 { font-size: 20px; margin: 0 0 8px; }
     p { font-size: 14px; color: #cbd5e1; line-height: 1.5; margin: 0 0 18px; }
     .meta { font-size: 12px; color: #94a3b8; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px; margin-bottom: 18px; line-height: 1.6; }
     .btns { display: flex; gap: 10px; flex-wrap: wrap; }
     button, a.btn { cursor: pointer; border: 0; border-radius: 10px; padding: 12px 18px; font-size: 14px; font-weight: 600; transition: opacity .15s; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
     button:hover, a.btn:hover { opacity: .92; }
-    .primary { background: #7c3aed; color: #fff; flex: 1; min-width: 200px; }
+    .primary { background: #7c3aed; color: #fff; flex: 1; min-width: 210px; }
     .secondary { background: #334155; color: #f8fafc; }
     #status { margin-top: 14px; font-size: 13px; color: #cbd5e1; min-height: 18px; }
   </style>
@@ -343,61 +345,35 @@ async function startServer() {
 <body>
   <div class="card">
     <h1>Toolazon Blogger Standalone HTML</h1>
-    <p>Your standalone <code>toolazon-blogger.html</code> bundle is embedded and ready for instant download.</p>
+    <p>Your standalone <code>toolazon-blogger.html</code> bundle (with AdSense <code>ca-pub-1735499213598296</code>) is ready.</p>
     <div class="meta">
       <div><strong>File:</strong> toolazon-blogger.html</div>
       <div><strong>Size:</strong> ${sizeKb} KB</div>
       <div><strong>Built:</strong> ${escapeHtml(updatedAt)}</div>
     </div>
     <div class="btns">
-      <button type="button" class="primary" id="dlBtn">Download toolazon-blogger.html</button>
+      <a class="btn primary" id="directBtn" href="/api/download-blogger-html" download="toolazon-blogger.html">Download toolazon-blogger.html</a>
       <button type="button" class="secondary" id="copyBtn">Copy HTML</button>
-      <a class="btn secondary" href="/api/download-blogger-html" download="toolazon-blogger.html">Direct File</a>
+      <button type="button" class="secondary" id="txtBtn">Download .txt</button>
     </div>
-    <div id="status">Click "Download toolazon-blogger.html" if your browser did not save it automatically.</div>
+    <div id="status">Click "Download toolazon-blogger.html" to save the file.</div>
   </div>
-  <script id="blogger-b64" type="text/plain">${base64Payload}</script>
   <script>
     const statusEl = document.getElementById('status');
-    let cachedBytes = null;
-    function getBytes() {
-      if (cachedBytes) return cachedBytes;
-      const b64 = document.getElementById('blogger-b64').textContent.trim();
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) {
-        bytes[i] = bin.charCodeAt(i);
-      }
-      cachedBytes = bytes;
-      return bytes;
+    let cachedHtml = null;
+    async function loadHtml() {
+      if (cachedHtml) return cachedHtml;
+      const res = await fetch('/api/download-blogger-html?t=' + Date.now(), { credentials: 'include', cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const text = await res.text();
+      cachedHtml = text;
+      return text;
     }
-    function triggerDownload(isAuto) {
-      try {
-        const bytes = getBytes();
-        const blob = new Blob([bytes], { type: 'text/html;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'toolazon-blogger.html';
-        a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => a.remove(), 1000);
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-        statusEl.style.color = '#34d399';
-        statusEl.textContent = isAuto
-          ? 'Download started! If your browser blocked auto-download, click the button above.'
-          : 'Downloaded toolazon-blogger.html (' + (bytes.length / 1024).toFixed(1) + ' KB)!';
-      } catch (err) {
-        statusEl.style.color = '#fbbf24';
-        statusEl.textContent = 'Click "Download toolazon-blogger.html" or "Direct File" above.';
-      }
-    }
-    document.getElementById('dlBtn').addEventListener('click', () => triggerDownload(false));
     document.getElementById('copyBtn').addEventListener('click', async () => {
+      statusEl.style.color = '#cbd5e1';
+      statusEl.textContent = 'Copying HTML...';
       try {
-        const bytes = getBytes();
-        const text = new TextDecoder('utf-8').decode(bytes);
+        const text = await loadHtml();
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(text);
         } else {
@@ -411,19 +387,32 @@ async function startServer() {
           ta.remove();
         }
         statusEl.style.color = '#34d399';
-        statusEl.textContent = 'Copied full HTML (' + (bytes.length / 1024).toFixed(1) + ' KB) to clipboard!';
+        statusEl.textContent = 'Copied full HTML (' + (text.length / 1024).toFixed(1) + ' KB) to clipboard!';
       } catch (err) {
         statusEl.style.color = '#f87171';
         statusEl.textContent = 'Copy failed: ' + (err && err.message ? err.message : err);
       }
     });
-    if (document.readyState === 'loading') {
-      window.addEventListener('DOMContentLoaded', () => {
-        setTimeout(() => triggerDownload(true), 150);
-      });
-    } else {
-      setTimeout(() => triggerDownload(true), 150);
-    }
+    document.getElementById('txtBtn').addEventListener('click', async () => {
+      statusEl.style.color = '#cbd5e1';
+      statusEl.textContent = 'Preparing .txt download...';
+      try {
+        const text = await loadHtml();
+        const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'toolazon-blogger-html.txt';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1000);
+        statusEl.style.color = '#34d399';
+        statusEl.textContent = 'Downloaded toolazon-blogger-html.txt!';
+      } catch (err) {
+        statusEl.style.color = '#f87171';
+        statusEl.textContent = 'Download failed: ' + (err && err.message ? err.message : err);
+      }
+    });
   </script>
 </body>
 </html>`);

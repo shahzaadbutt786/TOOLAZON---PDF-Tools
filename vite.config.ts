@@ -87,7 +87,7 @@ function toolazonCdnGlobalsPlugin(): Plugin {
             get(_t, prop) {
               const lib = getLib();
               const val = lib[prop];
-              return typeof val === 'function' ? val.bind(lib) : val;
+              return typeof val === 'function' && !/^[A-Z]/.test(String(prop)) ? val.bind(lib) : val;
             },
           });
         `;
@@ -113,14 +113,22 @@ function toolazonCdnGlobalsPlugin(): Plugin {
           });
           export const getDocument = (...args) => getLib().getDocument(...args);
           export const OPS = new Proxy({}, { get(_t, prop) { return getLib().OPS?.[prop]; } });
-          export const Util = new Proxy({}, { get(_t, prop) { return getLib().Util?.[prop]; } });
+          export const Util = new Proxy({}, {
+            get(_t, prop) {
+              const u = getLib().Util;
+              const val = u?.[prop];
+              return typeof val === 'function' && !/^[A-Z]/.test(String(prop)) ? val.bind(u) : val;
+            },
+          });
           export const version = '3.11.174';
           export default new Proxy({}, {
             get(_t, prop) {
               if (prop === 'GlobalWorkerOptions') return GlobalWorkerOptions;
+              if (prop === 'OPS') return OPS;
+              if (prop === 'Util') return Util;
               const lib = getLib();
               const val = lib[prop];
-              return typeof val === 'function' ? val.bind(lib) : val;
+              return typeof val === 'function' && !/^[A-Z]/.test(String(prop)) ? val.bind(lib) : val;
             },
           });
         `;
@@ -330,7 +338,7 @@ export default defineConfig(({ mode }) => {
       target: 'es2022',
       cssCodeSplit: !isBloggerBundle,
       rollupOptions: {
-        external: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+        external: isBloggerBundle ? ['firebase/app', 'firebase/auth', 'firebase/firestore'] : [],
         output: isBloggerBundle
           ? {
               inlineDynamicImports: true,
