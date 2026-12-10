@@ -22,7 +22,7 @@ const CDN_PACKAGE_IDS = new Set([
   '@pdfsmaller/pdf-decrypt',
 ]);
 
-function toolazonCdnGlobalsPlugin(): Plugin {
+function toolazonCdnGlobalsPlugin(isBloggerBundle = false): Plugin {
   return {
     name: 'toolazon-cdn-globals',
     enforce: 'pre',
@@ -30,9 +30,21 @@ function toolazonCdnGlobalsPlugin(): Plugin {
       if (CDN_PACKAGE_IDS.has(source)) {
         return CDN_VIRTUAL_PREFIX + source;
       }
+      if (isBloggerBundle && /(?:^|\/)OwnerBloggerExport(?:\.tsx?)?$/.test(source)) {
+        return '\0toolazon-stub:OwnerBloggerExport';
+      }
+      if (isBloggerBundle && /(?:^|\/)ToolHowToTour(?:\.tsx?)?$/.test(source)) {
+        return '\0toolazon-stub:ToolHowToTour';
+      }
       return null;
     },
     load(id) {
+      if (id === '\0toolazon-stub:OwnerBloggerExport') {
+        return 'export default function OwnerBloggerExport(){return null;}';
+      }
+      if (id === '\0toolazon-stub:ToolHowToTour') {
+        return 'export const TOOL_TOURS = {}; export default function ToolHowToTour(){return null;}';
+      }
       if (!id.startsWith(CDN_VIRTUAL_PREFIX)) return null;
       const pkg = id.slice(CDN_VIRTUAL_PREFIX.length);
 
@@ -111,7 +123,13 @@ function toolazonCdnGlobalsPlugin(): Plugin {
               return true;
             },
           });
-          export const getDocument = (...args) => getLib().getDocument(...args);
+          export const getDocument = (...args) => {
+            const lib = getLib();
+            if (lib.GlobalWorkerOptions && fallbackWorker.workerSrc) {
+              lib.GlobalWorkerOptions.workerSrc = fallbackWorker.workerSrc;
+            }
+            return lib.getDocument(...args);
+          };
           export const OPS = new Proxy({}, { get(_t, prop) { return getLib().OPS?.[prop]; } });
           export const Util = new Proxy({}, {
             get(_t, prop) {
@@ -222,14 +240,14 @@ function toolazonCdnGlobalsPlugin(): Plugin {
       if (pkg === 'jspdf-autotable') {
         return `
           export default function autoTableProxy(doc, options) {
-            if (typeof globalThis.default === 'function') {
-              return globalThis.default(doc, options);
-            }
             if (doc && typeof doc.autoTable === 'function') {
               return doc.autoTable(options);
             }
             if (globalThis.jspdf && typeof globalThis.jspdf.autoTable === 'function') {
               return globalThis.jspdf.autoTable(doc, options);
+            }
+            if (typeof globalThis.autoTable === 'function') {
+              return globalThis.autoTable(doc, options);
             }
             throw new Error('jsPDF AutoTable plugin failed to load');
           }
@@ -305,7 +323,7 @@ export default defineConfig(({ mode }) => {
       hmr: false,
       ws: false,
     },
-    plugins: [tailwindcss(), react(), toolazonCdnGlobalsPlugin()],
+    plugins: [tailwindcss(), react(), toolazonCdnGlobalsPlugin(isBloggerBundle)],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
@@ -323,15 +341,23 @@ export default defineConfig(({ mode }) => {
         ? {
             compress: {
               ecma: 2020,
-              passes: 3,
+              passes: 4,
+              toplevel: true,
               drop_debugger: true,
               drop_console: ['log', 'info', 'debug', 'warn'],
               pure_getters: true,
               unsafe_arrows: true,
               unsafe_comps: true,
+              unsafe_math: true,
+              unsafe_methods: true,
+              unsafe_proto: true,
+            },
+            mangle: {
+              toplevel: true,
             },
             format: {
               comments: false,
+              max_line_len: 1080,
             },
           }
         : undefined,

@@ -1270,6 +1270,44 @@ export const TOOL_TOURS: Partial<Record<View, ToolTourConfig>> = {
       },
     ],
   },
+
+  'certificate-sign': {
+    toolName: 'Sign PDF (Certificate)',
+    tagline: 'Cryptographically sign PDFs with X.509 certificates and verify document signatures for tampering.',
+    autoNudgeOnWorkspace: true,
+    steps: [
+      {
+        id: 'modes',
+        title: 'Switch Between Sign & Verify Modes',
+        description: 'Choose Sign PDF to embed a PKCS#7 certificate signature, or Verify Signatures to audit signed files.',
+        selector: '[data-tour="cert-sign-modes"]',
+        stageHint: 'Mode selector',
+      },
+      {
+        id: 'upload',
+        title: 'Upload Your PDF Document',
+        description: 'Select or drop a PDF from your device. Everything stays strictly local in your browser.',
+        selector: '[data-tour="cert-sign-upload"]',
+        stageHint: 'Upload step',
+      },
+      {
+        id: 'vault',
+        title: 'Generate or Import X.509 Keypair',
+        description: 'Generate an instant RSA-2048 self-signed certificate in memory or import your existing .crt and .key PEM files.',
+        selector: '[data-tour="cert-sign-vault"]',
+        stageHint: 'Signing certificate',
+        isWorkspaceStep: true,
+      },
+      {
+        id: 'export',
+        title: 'Sign & Download Verified PDF',
+        description: 'Configure reason, location, and optional visual stamp, then sign and verify the output PDF.',
+        selector: '[data-tour="cert-sign-export"]',
+        stageHint: 'Signature & download',
+        isWorkspaceStep: true,
+      },
+    ],
+  },
 };
 
 const COMPLETED_STORAGE_KEY = 'toolazon_tour_completed_v1';

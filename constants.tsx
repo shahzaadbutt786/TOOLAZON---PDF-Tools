@@ -118,6 +118,7 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
     items: [
       { id: 'protect', title: 'Protect', description: 'Protect file with password and permissions', icon: Lock, color: 'text-blue-600' },
       { id: 'unlock', title: 'Unlock', description: 'Remove restrictions and password from PDF files', icon: LockOpen, color: 'text-sky-500' },
+      { id: 'certificate-sign', title: 'Sign PDF (Certificate)', description: 'Cryptographically sign PDFs with X.509 digital certificates and verify signatures', icon: ShieldCheck, color: 'text-emerald-600', isNew: true },
       { id: 'watermark', title: 'Watermark', description: 'Add image or text watermark to PDF documents', icon: Stamp, color: 'text-purple-600' },
       { id: 'flatten', title: 'Flatten', description: 'Makes fillable PDFs read-only. Print & scan in one step', icon: Printer, color: 'text-gray-600' },
       { id: 'redact-pdf', title: 'Redact PDF', description: 'Permanently black out and burn sensitive areas & patterns out of PDFs', icon: EyeOff, color: 'text-rose-600', isNew: true },

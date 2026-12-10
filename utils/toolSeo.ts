@@ -373,6 +373,18 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
     keywords: 'unlock pdf, remove pdf password, unprotect pdf online free',
     categoryKey: 'SECURITY',
   },
+  'certificate-sign': {
+    view: 'certificate-sign',
+    name: 'Sign PDF (Certificate)',
+    title: 'Sign PDF with X.509 Digital Certificate & Verify Free | Toolazon',
+    description:
+      'Cryptographically sign PDF files with PKCS#7 / CMS RSA-2048 X.509 certificates and verify signature integrity for tampering directly in your browser.',
+    ogTitle: 'Sign PDF with X.509 Digital Certificate & Verify Free | Toolazon',
+    ogDescription:
+      'Generate or import X.509 certificates to apply verifiable cryptographic PDF signatures locally with zero server uploads.',
+    keywords: 'sign pdf with certificate, digital signature pdf, x509 pdf signer, verify pdf signature, pkcs7 pdf',
+    categoryKey: 'SECURITY',
+  },
   'watermark-pdf': {
     view: 'watermark-pdf',
     name: 'Watermark PDF',
@@ -933,6 +945,18 @@ export const TOOL_FAQS: Partial<Record<View, FaqEntry[]>> = {
         'Yes. Authorized users can clear owner restrictions and remove passwords you supply from PDF documents locally in your browser.',
     },
   ],
+  'certificate-sign': [
+    {
+      question: 'How does Toolazon Sign PDF (Certificate) work?',
+      answer:
+        'It uses your browser WebCrypto engine to sign the exact PDF byte range with an X.509 RSA-2048 certificate (generated on the fly or imported from your .crt and .key PEM files) in standard PKCS#7 / CMS format and lets you verify documents for tampering.',
+    },
+    {
+      question: 'Are my private signing keys uploaded or saved anywhere?',
+      answer:
+        'No. Private keys stay strictly in browser memory during your signing session, never touch our servers or browser storage, and are cleared when you close the page.',
+    },
+  ],
   'redact-pdf': [
     {
       question: 'Is redacted content permanently removed from the PDF?',
@@ -1232,6 +1256,10 @@ export const ROUTE_VIEW_ALIASES: Record<string, View> = {
   'create-forms': 'create-forms',
   'unlock-pdf': 'unlock-pdf',
   'protect-pdf': 'protect-pdf',
+  'certificate-sign': 'certificate-sign',
+  'sign-pdf': 'certificate-sign',
+  'digital-signature': 'certificate-sign',
+  'verify-signature': 'certificate-sign',
   'watermark-pdf': 'watermark-pdf',
   'grayscale-pdf': 'grayscale-pdf',
   'flatten-pdf': 'flatten-pdf',

@@ -9,6 +9,7 @@ import BatchTaskQueue, {
   downloadBatchAsZip,
   revokeBatchTaskUrls,
 } from '../BatchTaskQueue';
+import { ensureCdnLibsForView } from '../../utils/cdnLibs';
 
 interface Permissions {
   print: boolean;
@@ -96,6 +97,14 @@ const ProtectPdf: React.FC = () => {
 
     setStep('processing');
     setError(null);
+
+    try {
+      await ensureCdnLibsForView('protect-pdf');
+    } catch (err: any) {
+      setStep('options');
+      setError(err?.message || 'Failed to load PDF encryption library. Please retry.');
+      return;
+    }
 
     for (let i = 0; i < queue.length; i++) {
       const current = queue[i];

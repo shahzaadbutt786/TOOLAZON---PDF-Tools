@@ -1,14 +1,10 @@
 @import "tailwindcss" source(none);
 @source "./App.tsx";
 @source "./index.tsx";
-@source "./index.html";
 @source "./constants.tsx";
-@source "./types.ts";
-@source "./translations.ts";
 @source "./components";
 @source "./contexts";
-@source "./utils";
-@source "./services";
+@source "./utils/toolNavigation.ts";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {

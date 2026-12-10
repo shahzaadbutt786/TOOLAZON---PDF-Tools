@@ -15,6 +15,7 @@ import {
   emitDocumentDirty,
   emitDocumentDownloaded,
 } from '../../contexts/UnsavedChangesContext';
+import { ensureCdnLibsForView } from '../../utils/cdnLibs';
 
 type ErrorCorrectionLevel = 'L' | 'M' | 'Q' | 'H';
 type ExportFormat = 'png' | 'jpg' | 'svg';
@@ -52,10 +53,27 @@ const GenerateQrCode: React.FC = () => {
   const [ecLevel, setEcLevel] = useState<ErrorCorrectionLevel>('M');
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
+  const [libReady, setLibReady] = useState<boolean>(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const matrixRef = useRef<{ size: number; data: Uint8Array | boolean[] } | null>(null);
   const isFirstRenderRef = useRef(true);
+
+  useEffect(() => {
+    let active = true;
+    ensureCdnLibsForView('generate-qr-code')
+      .then(() => {
+        if (active) setLibReady(true);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err?.message || 'Failed to load QR Code generator library.');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (isFirstRenderRef.current) {
@@ -85,6 +103,8 @@ const GenerateQrCode: React.FC = () => {
       }
       return;
     }
+
+    if (!libReady) return;
 
     try {
       const qr = QRCode.create(trimmed, { errorCorrectionLevel: ecLevel });
@@ -147,7 +167,7 @@ const GenerateQrCode: React.FC = () => {
       matrixRef.current = null;
       setError(err?.message || 'Input text is too long for the selected error correction level.');
     }
-  }, [content, fgColor, bgColor, borderColor, borderWidth, cornerRadius, sizePx, ecLevel]);
+  }, [content, fgColor, bgColor, borderColor, borderWidth, cornerRadius, sizePx, ecLevel, libReady]);
 
   const buildSvgString = (): string | null => {
     const mat = matrixRef.current;

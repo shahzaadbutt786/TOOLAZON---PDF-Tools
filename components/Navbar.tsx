@@ -5,6 +5,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { ToolCategory, NavProps } from '../types';
 import { getViewForToolId } from '../utils/toolNavigation';
+import { preloadCdnLibsForView } from '../utils/cdnLibs';
 import LanguageModal from './LanguageModal';
 
 const OTHER_PROJECTS = [
@@ -90,6 +91,8 @@ const CategoryList = ({ category, onToolClick, t }: { category: ToolCategory | u
           <li key={item.id}>
             <a 
               href={`?tool=${encodeURIComponent(getViewForToolId(item.id))}`}
+              onMouseEnter={() => preloadCdnLibsForView(getViewForToolId(item.id))}
+              onFocus={() => preloadCdnLibsForView(getViewForToolId(item.id))}
               onClick={(e) => onToolClick(item.id, e)}
               className="flex items-center text-gray-800 dark:text-gray-200 hover:text-brand-600 dark:hover:text-brand-400 group/item transition-colors"
             >
@@ -222,21 +225,25 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
                 );
               }
 
+              const targetNavView =
+                link.name === 'Extract Pages' ? 'extract-pages' :
+                link.name === 'Compress' ? 'compress-pdf' :
+                link.name === 'Merge' ? 'merge-pdf' :
+                link.name === 'Delete Pages' ? 'delete-pages' :
+                link.name === 'Crop' ? 'crop-pdf' :
+                link.name === 'Edit' ? 'pdf-editor' :
+                link.name === 'PDF Guide' ? 'guides' : 'home';
+
               return (
                 <a 
                   key={link.name} 
                   href={link.href}
+                  onMouseEnter={() => preloadCdnLibsForView(targetNavView)}
+                  onFocus={() => preloadCdnLibsForView(targetNavView)}
                   onClick={(e) => {
                       e.preventDefault();
                       setIsDropdownOpen(false);
-                      if (link.name === 'Extract Pages') onNavigate('extract-pages');
-                      else if (link.name === 'Compress') onNavigate('compress-pdf');
-                      else if (link.name === 'Merge') onNavigate('merge-pdf');
-                      else if (link.name === 'Delete Pages') onNavigate('delete-pages');
-                      else if (link.name === 'Crop') onNavigate('crop-pdf');
-                      else if (link.name === 'Edit') onNavigate('pdf-editor');
-                      else if (link.name === 'PDF Guide') onNavigate('guides');
-                      else onNavigate('home');
+                      onNavigate(targetNavView);
                   }}
                   className="px-4 py-2 text-gray-800 dark:text-gray-200 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-gray-50/80 dark:hover:bg-slate-800/80 rounded-lg transition-colors font-medium whitespace-nowrap"
                 >

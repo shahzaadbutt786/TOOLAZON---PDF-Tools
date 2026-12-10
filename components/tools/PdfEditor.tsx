@@ -80,11 +80,12 @@ import {
   hexToRgbaString,
 } from './pdfEditorHelpers';
 import { SignatureModal } from './SignatureModal';
+import { ensureCdnLibsForView, openPdfWithFallback, PDFJS_WORKER_URL } from '../../utils/cdnLibs';
 
 const pdfjs = (pdfjsLib as any).default || pdfjsLib;
 
 if (pdfjs && pdfjs.GlobalWorkerOptions) {
-  pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js`;
+  pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
 }
 
 const COLOR_PRESETS = [
@@ -2890,6 +2891,8 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
   } | null>(null);
   const [hoveredTextHitbox, setHoveredTextHitbox] = useState(false);
   const [unstrippedMaskIds, setUnstrippedMaskIds] = useState<Set<string>>(() => new Set());
+  const [pageRenderError, setPageRenderError] = useState<string | null>(null);
+  const [renderRetryNonce, setRenderRetryNonce] = useState(0);
   const baseCanvasCacheRef = useRef<{
     file: File;
     key: string;
@@ -2919,7 +2922,9 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
     const baseKey = `${page.index}|${page.rotation}|${page.scale}|${page.isInserted ? 1 : 0}`;
 
     const renderPage = async () => {
+      let pdf: any = null;
       try {
+        if (isMounted) setPageRenderError(null);
         if (page.isInserted) {
           const insDims = { width: 612, height: 792 };
           setOriginalDims(insDims);
@@ -2943,8 +2948,9 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
           return;
         }
 
+        await ensureCdnLibsForView('pdf-editor');
         const arrayBuffer = await getCachedFileArrayBuffer(file);
-        const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+        pdf = await openPdfWithFallback(pdfjs, arrayBuffer);
         const pdfPage = await pdf.getPage(page.index + 1);
         const unscaledViewport = pdfPage.getViewport({ scale: 1, rotation: page.rotation });
         if (!isMounted) return;
@@ -2959,25 +2965,56 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
         const ctx = offscreen.getContext('2d', { willReadFrequently: true });
         if (!ctx) return;
 
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, offscreen.width, offscreen.height);
+
         // Render page first so fonts & XObject images populate objs/commonObjs and pixels can be color-sampled
         await pdfPage.render({ canvasContext: ctx, viewport }).promise;
         if (!isMounted) return;
 
-        const extractedImages = await extractPageImagesWithPositions({
-          pdfPage,
-          unscaledViewport,
-          renderCtx: ctx,
-          canvasWidth: offscreen.width,
-          canvasHeight: offscreen.height,
-          pdfPageIndex: page.index,
-          pageScale: page.scale,
-          OPS: pdfjs.OPS || {},
-        });
-        if (!isMounted) return;
-        setPdfImages(extractedImages);
-        onPageImagesRef.current?.(index, extractedImages);
+        // Paint visible canvas immediately so inspection/text extraction errors never leave a blank page
+        baseCanvasCacheRef.current = { file, key: baseKey, canvas: offscreen };
+        if (activeMasksKeyRef.current === '') {
+          const canvas = canvasRef.current;
+          if (canvas) {
+            canvas.width = offscreen.width;
+            canvas.height = offscreen.height;
+            const destCtx = canvas.getContext('2d');
+            destCtx?.drawImage(offscreen, 0, 0);
+            lastDrawnCanvasKeyRef.current = `${baseKey}::`;
+          }
+        }
 
-        const textContent = await pdfPage.getTextContent();
+        try {
+          const extractedImages = await extractPageImagesWithPositions({
+            pdfPage,
+            unscaledViewport,
+            renderCtx: ctx,
+            canvasWidth: offscreen.width,
+            canvasHeight: offscreen.height,
+            pdfPageIndex: page.index,
+            pageScale: page.scale,
+            OPS: pdfjs.OPS || {},
+          });
+          if (!isMounted) return;
+          setPdfImages(extractedImages);
+          onPageImagesRef.current?.(index, extractedImages);
+        } catch (imgErr) {
+          console.warn('Non-fatal image extraction error on page', index + 1, imgErr);
+          if (isMounted) {
+            setPdfImages([]);
+            onPageImagesRef.current?.(index, []);
+          }
+        }
+
+        let textContent: any = { items: [], styles: {} };
+        try {
+          textContent = await pdfPage.getTextContent();
+        } catch (txtErr) {
+          console.warn('Non-fatal text extraction error on page', index + 1, txtErr);
+          if (isMounted) setTextItems([]);
+          return;
+        }
         const rawItems: PdfTextItem[] = [];
 
         (textContent.items as any[]).forEach((item, i) => {
@@ -3155,20 +3192,13 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
 
         if (!isMounted) return;
         setTextItems(grouped);
-        baseCanvasCacheRef.current = { file, key: baseKey, canvas: offscreen };
-
-        if (activeMasksKeyRef.current === '') {
-          const canvas = canvasRef.current;
-          if (canvas) {
-            canvas.width = offscreen.width;
-            canvas.height = offscreen.height;
-            const destCtx = canvas.getContext('2d');
-            destCtx?.drawImage(offscreen, 0, 0);
-            lastDrawnCanvasKeyRef.current = `${baseKey}::`;
-          }
-        }
-      } catch (err) {
+      } catch (err: any) {
         console.error('Error rendering page', err);
+        if (isMounted) {
+          setPageRenderError(err?.message || 'Unable to render this PDF page.');
+        }
+      } finally {
+        await pdf?.destroy?.().catch(() => {});
       }
     };
 
@@ -3176,7 +3206,7 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [file, page.index, page.rotation, page.scale, page.isInserted]);
+  }, [file, page.index, page.rotation, page.scale, page.isInserted, renderRetryNonce]);
 
   // Re-render page canvas cleanly with moved/edited/deleted PDF images stripped (preserving true underlying backgrounds)
   useEffect(() => {
@@ -3203,7 +3233,9 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
 
     let isMounted = true;
     const renderCleanCanvas = async () => {
+      let cleanPdf: any = null;
       try {
+        await ensureCdnLibsForView('pdf-editor');
         const masksToStrip = activeMasksRef.current;
         if (masksToStrip.length === 0) return;
         const arrayBuffer = await getCachedFileArrayBuffer(file);
@@ -3214,7 +3246,7 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
         );
         if (!isMounted) return;
 
-        const cleanPdf = await pdfjs.getDocument({ data: pdfBytes }).promise;
+        cleanPdf = await openPdfWithFallback(pdfjs, pdfBytes);
         const cleanPage = await cleanPdf.getPage(1);
         const viewport = cleanPage.getViewport({ scale: page.scale, rotation: page.rotation });
         const offscreen = document.createElement('canvas');
@@ -3243,6 +3275,8 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
         if (isMounted) {
           setUnstrippedMaskIds(new Set(activeMasksRef.current.map((m) => m.id)));
         }
+      } finally {
+        await cleanPdf?.destroy?.().catch(() => {});
       }
     };
 
@@ -3833,6 +3867,25 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
         className="block pointer-events-none origin-top-left"
         style={{ width: '100%', height: '100%' }}
       />
+
+      {pageRenderError && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-white/95 dark:bg-slate-900/95 p-6 text-center"
+        >
+          <AlertCircle className="w-8 h-8 text-red-500" />
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 max-w-xs">
+            {pageRenderError}
+          </p>
+          <button
+            type="button"
+            onClick={() => setRenderRetryNonce((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-xs transition-colors"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Retry Rendering Page {index + 1}
+          </button>
+        </div>
+      )}
 
       {/* Visual Alignment Grid Overlay for placing & lining up new text */}
       {isGridVisible && (() => {
@@ -5688,9 +5741,11 @@ const PdfEditor: React.FC = () => {
       setHighlightAllNotice(null);
       setErrorBanner(null);
 
+      let pdf: any = null;
       try {
-        const arrayBuffer = await file.arrayBuffer();
-        const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+        await ensureCdnLibsForView('pdf-editor');
+        const arrayBuffer = await getCachedFileArrayBuffer(file);
+        pdf = await openPdfWithFallback(pdfjs, arrayBuffer);
         const matches: SearchMatch[] = [];
 
         const pattern = wholeWord ? `\\b${escapeRegExp(findText)}\\b` : escapeRegExp(findText);
@@ -5842,6 +5897,7 @@ const PdfEditor: React.FC = () => {
         console.error(e);
         setErrorBanner('Search failed on this document.');
       } finally {
+        await pdf?.destroy?.().catch(() => {});
         setSearchLoading(false);
       }
     },
@@ -5987,8 +6043,9 @@ const PdfEditor: React.FC = () => {
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const selectedFile = e.target.files[0];
+    const selectedFile = e.target.files?.[0];
+    e.target.value = '';
+    if (selectedFile) {
       setFile(selectedFile);
       await loadPdf(selectedFile);
     }
@@ -6010,9 +6067,11 @@ const PdfEditor: React.FC = () => {
     setErrorBanner(null);
     clearSearch();
     setStep('editor');
+    let pdf: any = null;
     try {
-      const arrayBuffer = await pdfFile.arrayBuffer();
-      const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+      await ensureCdnLibsForView('pdf-editor');
+      const arrayBuffer = await getCachedFileArrayBuffer(pdfFile);
+      pdf = await openPdfWithFallback(pdfjs, arrayBuffer);
       const newPages: PageState[] = [];
       const limit = Math.min(pdf.numPages, 50);
 
@@ -6048,10 +6107,11 @@ const PdfEditor: React.FC = () => {
       setErrorBanner(
         err?.name === 'PasswordException'
           ? 'This file is password protected. Please unlock it first.'
-          : 'Failed to load PDF file.'
+          : err?.message || 'Failed to load PDF file.'
       );
       setStep('upload');
     } finally {
+      await pdf?.destroy?.().catch(() => {});
       setLoading(false);
     }
   };
@@ -6926,6 +6986,7 @@ const PdfEditor: React.FC = () => {
     setErrorBanner(null);
 
     try {
+      await ensureCdnLibsForView('pdf-editor');
       const arrayBuffer = await file.arrayBuffer();
       const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
       const newPdf = await PDFDocument.create();

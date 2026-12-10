@@ -8,6 +8,7 @@ import { jsPDF } from 'jspdf';
 import autoTable, { UserOptions } from 'jspdf-autotable';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { emitDocumentCleared, emitDocumentDirty } from '../../contexts/UnsavedChangesContext';
+import { ensureCdnLibsForView } from '../../utils/cdnLibs';
 import ProcessingOverlay from '../ProcessingOverlay';
 
 interface SheetInfo {
@@ -62,6 +63,7 @@ const ExcelToPdf: React.FC = () => {
     setProgress(20);
 
     try {
+      await ensureCdnLibsForView('excel-to-pdf');
       const arrayBuffer = await selectedFile.arrayBuffer();
       const lib = (XLSX as any).default || XLSX;
       const workbook = lib.read(arrayBuffer, { 
@@ -210,6 +212,7 @@ const ExcelToPdf: React.FC = () => {
     setProgress(10);
 
     try {
+      await ensureCdnLibsForView('excel-to-pdf');
       const palette = getThemePalette(theme);
 
       // Determine initial orientation

@@ -8,6 +8,7 @@ import BatchTaskQueue, {
   downloadBatchAsZip,
   revokeBatchTaskUrls,
 } from '../BatchTaskQueue';
+import { ensureCdnLibsForView } from '../../utils/cdnLibs';
 
 const UnlockPdf: React.FC = () => {
   const { t } = useLanguage();
@@ -55,6 +56,14 @@ const UnlockPdf: React.FC = () => {
 
     setStep('processing');
     setError(null);
+
+    try {
+      await ensureCdnLibsForView('unlock-pdf');
+    } catch (err: any) {
+      setStep('password');
+      setError(err?.message || 'Failed to load PDF decryption library. Please retry.');
+      return;
+    }
 
     let successCount = 0;
 

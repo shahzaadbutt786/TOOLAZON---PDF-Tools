@@ -40,6 +40,7 @@ export const TOOL_VIEWS: ReadonlySet<View> = new Set<View>([
   'create-forms',
   'unlock-pdf',
   'protect-pdf',
+  'certificate-sign',
   'watermark-pdf',
   'grayscale-pdf',
   'flatten-pdf',
@@ -83,6 +84,7 @@ export function getViewForToolId(toolId: string): View {
   if (toolId === 'create-forms') return 'create-forms';
   if (toolId === 'unlock') return 'unlock-pdf';
   if (toolId === 'protect') return 'protect-pdf';
+  if (toolId === 'certificate-sign' || toolId === 'sign-pdf' || toolId === 'digital-signature' || toolId === 'verify-signature') return 'certificate-sign';
   if (toolId === 'watermark') return 'watermark-pdf';
   if (toolId === 'grayscale') return 'grayscale-pdf';
   if (toolId === 'flatten') return 'flatten-pdf';
@@ -155,6 +157,7 @@ const CANONICAL_ID_BY_VIEW: Partial<Record<View, string>> = {
   'create-forms': 'create-forms',
   'unlock-pdf': 'unlock',
   'protect-pdf': 'protect',
+  'certificate-sign': 'certificate-sign',
   'watermark-pdf': 'watermark',
   'grayscale-pdf': 'grayscale',
   'flatten-pdf': 'flatten',

@@ -15,6 +15,7 @@ import CookieConsentBanner from './components/CookieConsentBanner';
 import { View } from './types';
 import { isToolView } from './utils/toolNavigation';
 import { syncDocumentSeo } from './utils/toolSeo';
+import { ensureCdnLibsForView, preloadCdnLibsForView } from './utils/cdnLibs';
 import { AlertTriangle, ArrowUp, Loader2, RefreshCw } from 'lucide-react';
 
 const ExtractPages = lazy(() => import('./components/tools/ExtractPages'));
@@ -37,6 +38,7 @@ const ImageToText = lazy(() => import('./components/tools/ImageToText'));
 const CreateForms = lazy(() => import('./components/tools/CreateForms'));
 const UnlockPdf = lazy(() => import('./components/tools/UnlockPdf'));
 const ProtectPdf = lazy(() => import('./components/tools/ProtectPdf'));
+const SignCertificatePdf = lazy(() => import('./components/tools/SignCertificatePdf'));
 const WatermarkPdf = lazy(() => import('./components/tools/WatermarkPdf'));
 const GrayscalePdf = lazy(() => import('./components/tools/GrayscalePdf'));
 const FlattenPdf = lazy(() => import('./components/tools/FlattenPdf'));
@@ -159,6 +161,10 @@ const TOOL_ROUTE_MAPPING: Record<string, View> = {
   'create-forms': 'create-forms',
   'unlock-pdf': 'unlock-pdf',
   'protect-pdf': 'protect-pdf',
+  'certificate-sign': 'certificate-sign',
+  'sign-pdf': 'certificate-sign',
+  'digital-signature': 'certificate-sign',
+  'verify-signature': 'certificate-sign',
   'watermark-pdf': 'watermark-pdf',
   'grayscale-pdf': 'grayscale-pdf',
   'flatten-pdf': 'flatten-pdf',
@@ -340,6 +346,7 @@ const AppContent: React.FC = () => {
     activeCategoryAnchorRef.current = categoryAnchor;
     setCurrentView(view);
     recordRecentTool(view);
+    preloadCdnLibsForView(view);
     try {
       if (view === 'home') {
         if (categoryAnchor) {
@@ -449,6 +456,12 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     syncDocumentSeo(currentView);
   }, [currentView]);
+
+  useEffect(() => {
+    if (isToolView(displayedView)) {
+      ensureCdnLibsForView(displayedView).catch(() => {});
+    }
+  }, [displayedView]);
 
   useEffect(() => {
     if (currentView === displayedView) {
@@ -654,6 +667,8 @@ const AppContent: React.FC = () => {
               <UnlockPdf />
               ) : displayedView === 'protect-pdf' ? (
               <ProtectPdf />
+              ) : displayedView === 'certificate-sign' ? (
+              <SignCertificatePdf />
               ) : displayedView === 'watermark-pdf' ? (
               <WatermarkPdf />
               ) : displayedView === 'grayscale-pdf' ? (
