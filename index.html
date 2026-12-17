@@ -36,12 +36,14 @@
       })();
     </script>
     <title>Toolazon – Free Online PDF Tools &amp; Document Editor</title>
-    <meta name="description" content="Merge, split, compress, edit, convert, OCR, and protect PDF files online for free with Toolazon. 100% private browser-based PDF tools." />
-    <meta name="keywords" content="pdf tools, online pdf editor, merge pdf, split pdf, compress pdf, convert pdf, free pdf tools, toolazon" />
+    <meta name="description" content="Merge, split, compress, edit, convert, OCR, and sign PDF files online for free with Toolazon. 100% private browser-based PDF tools." />
+    <meta name="keywords" content="pdf tools, online pdf editor, merge pdf, split pdf, compress pdf, convert pdf, ocr pdf, image to text, free pdf tools, toolazon" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta name="author" content="Toolazon" />
+    <meta name="copyright" content="Copyright (c) Toolazon (https://toolazon.blogspot.com/). All Rights Reserved." />
+    <meta name="google-adsense-account" content="ca-pub-1735499213598296" />
     <meta name="theme-color" content="#9333ea" />
-    <link rel="canonical" href="https://toolazon.com/" />
+    <link rel="canonical" href="https://toolazon.blogspot.com/" />
     <!-- Google Consent Mode v2 (AdSense & Analytics Default State) -->
     <script>
       (function () {
@@ -74,29 +76,60 @@
         window.gtag('set', 'ads_data_redaction', adState !== 'granted');
         window.adsbygoogle = window.adsbygoogle || [];
         window.adsbygoogle.requestNonPersonalizedAds = adState === 'granted' ? 0 : 1;
+        try {
+          var q = window.location && window.location.search ? window.location.search : '';
+          var h = window.location && window.location.hash ? window.location.hash : '';
+          var p = window.location && window.location.pathname ? window.location.pathname.toLowerCase() : '';
+          if (/[?&](embed=(1|true)|owner=blogger-export)/i.test(q) || /#?(owner-blogger-export|blogger-export)/i.test(h) || p === '/blogger-export' || p === '/owner-blogger-export') {
+            window.adsbygoogle.pauseAdRequests = 1;
+          }
+        } catch (e) {}
       })();
     </script>
     <!-- Open Graph Metadata -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Toolazon PDF Tools" />
     <meta property="og:locale" content="en_US" />
-    <meta property="og:url" content="https://toolazon.com/" />
+    <meta property="og:url" content="https://toolazon.blogspot.com/" />
     <meta property="og:title" content="Toolazon – Free Online PDF Tools &amp; Document Editor" />
     <meta property="og:description" content="Merge, split, compress, edit, convert, and sign PDF documents online for free. Fast, private, and processed directly in your browser." />
     <!-- Twitter / X Social Card -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Toolazon – Free Online PDF Tools &amp; Document Editor" />
     <meta name="twitter:description" content="Merge, split, compress, edit, convert, and sign PDF documents online for free. Fast, private, and processed directly in your browser." />
-    <!-- Schema.org Structured Data (WebApplication + FAQPage) -->
+    <!-- Schema.org Structured Data (Organization, WebSite, WebApplication + FAQPage) -->
     <script id="toolazon-jsonld" type="application/ld+json">
       [
         {
           "@context": "https://schema.org",
+          "@type": "Organization",
+          "@id": "https://toolazon.blogspot.com/#organization",
+          "name": "Toolazon",
+          "url": "https://toolazon.blogspot.com/",
+          "email": "toolazon@gmail.com",
+          "foundingDate": "2013",
+          "publishingPrinciples": "https://toolazon.blogspot.com/?tool=about"
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "WebSite",
+          "@id": "https://toolazon.blogspot.com/#website",
+          "name": "Toolazon PDF Tools",
+          "url": "https://toolazon.blogspot.com/",
+          "inLanguage": "en",
+          "publisher": { "@id": "https://toolazon.blogspot.com/#organization" }
+        },
+        {
+          "@context": "https://schema.org",
           "@type": "WebApplication",
           "name": "Toolazon PDF Tools",
+          "url": "https://toolazon.blogspot.com/",
           "applicationCategory": "UtilitiesApplication, BusinessApplication",
           "operatingSystem": "All",
+          "isAccessibleForFree": true,
           "description": "Merge, split, compress, edit, convert, OCR, and protect PDF files online for free with Toolazon. 100% private browser-based PDF tools.",
+          "author": { "@type": "Organization", "name": "Toolazon Document Engineering Team" },
+          "publisher": { "@id": "https://toolazon.blogspot.com/#organization" },
           "offers": {
             "@type": "Offer",
             "price": "0",
@@ -204,6 +237,7 @@
           'rotate-pdf': { cat: 'EDIT & SIGN', name: 'Rotate PDF', title: 'Rotate PDF Pages Online Free – 90° & 180° | Toolazon', desc: 'Permanently rotate individual or all PDF pages 90 degrees left, right, or 180 degrees with instant visual thumbnails right inside your browser.', ogTitle: 'Rotate PDF Pages Online Free – 90° & 180° | Toolazon', ogDesc: 'Fix sideways or upside-down PDF scans permanently in one click right inside your browser.', kw: 'rotate pdf, turn pdf pages, rotate pdf 90 degrees permanently' },
           'deskew-pdf': { cat: 'COMPRESS & SCANS', name: 'Deskew PDF', title: 'Deskew Scanned PDF Online Free – Straighten Pages | Toolazon', desc: 'Automatically detect tilt angles and straighten crooked scanned PDF pages for cleaner reading, printing, and OCR accuracy.', ogTitle: 'Deskew Scanned PDF Online Free – Straighten Pages | Toolazon', ogDesc: 'Straighten skewed PDF scans effortlessly in your browser without re-scanning paper documents.', kw: 'deskew pdf, straighten scanned pdf, fix crooked pdf scan online' },
           'ocr-pdf': { cat: 'COMPRESS & SCANS', name: 'OCR PDF', title: 'OCR PDF Online Free – Make Scans Searchable | Toolazon', desc: 'Run optical character recognition on scanned PDFs and images to extract editable text or build searchable PDF documents privately.', ogTitle: 'OCR PDF Online Free – Make Scans Searchable | Toolazon', ogDesc: 'Extract searchable text from scanned PDF documents in multiple languages right in your browser.', kw: 'ocr pdf, pdf text recognition, searchable pdf online, image to text pdf' },
+          'image-to-text': { cat: 'COMPRESS & SCANS', name: 'Image To Text', title: 'Intelligent Image To Text Converter Free – Exact Text OCR | Toolazon', desc: 'Verify whether an image contains readable text and extract exact, typo-free text from screenshots, photos, and scans.', ogTitle: 'Intelligent Image To Text Converter Free | Toolazon', ogDesc: 'Smart image text detector and high-precision OCR extractor that detects non-text images and transcribes text accurately.', kw: 'image to text, jpg to text, png to text, extract text from screenshot, intelligent ocr' },
           'grayscale-pdf': { cat: 'COMPRESS & SCANS', name: 'Grayscale PDF', title: 'Convert PDF to Grayscale & Black and White Free | Toolazon', desc: 'Convert colorful PDFs to clean black-and-white grayscale to save printer ink, lower file size, and improve document legibility.', ogTitle: 'Convert PDF to Grayscale & Black and White Free | Toolazon', ogDesc: 'Transform color PDF files into crisp grayscale documents in seconds right in your browser.', kw: 'grayscale pdf, pdf black and white, convert color pdf to monochrome' },
           'invert-pdf': { cat: 'COMPRESS & SCANS', name: 'Invert PDF Colors', title: 'Invert PDF Colors Online – Dark Mode PDF Converter | Toolazon', desc: 'Invert PDF page backgrounds and text colors for comfortable night reading or dark-mode viewing directly in your browser.', ogTitle: 'Invert PDF Colors Online – Dark Mode PDF Converter | Toolazon', ogDesc: 'Create dark-mode friendly PDFs by inverting light backgrounds and dark text cleanly online.', kw: 'invert pdf colors, dark mode pdf converter, negative color pdf' },
           'protect-pdf': { cat: 'SECURITY', name: 'Protect PDF', title: 'Protect PDF with Password & Encryption Free | Toolazon', desc: 'Lock sensitive PDF files with strong password encryption and restrict printing, copying, or editing directly in your browser.', ogTitle: 'Protect PDF with Password & Encryption Free | Toolazon', ogDesc: 'Add password security and permission controls to confidential PDFs locally without uploading files.', kw: 'protect pdf, password lock pdf, encrypt pdf online free' },
@@ -233,7 +267,7 @@
           'bates-numbering': { cat: 'OTHERS', name: 'Bates Numbering', title: 'Bates Numbering for Legal & Office PDFs Free | Toolazon', desc: 'Apply sequential Bates prefixes, case identifiers, and custom numbering stamps across multiple legal or business PDF files.', ogTitle: 'Bates Numbering for Legal & Office PDFs Free | Toolazon', ogDesc: 'Stamp consistent sequential Bates numbers across legal exhibits and multi-file PDF bundles.', kw: 'bates numbering pdf, legal bates stamp online, sequential pdf numbering' },
           'resize-pdf': { cat: 'OTHERS', name: 'Resize PDF', title: 'Resize PDF Page Dimensions & Margins Free | Toolazon', desc: 'Scale PDF pages to A4, Letter, Legal, or custom dimensions and add clean binding margins or padding directly in your browser.', ogTitle: 'Resize PDF Page Dimensions & Margins Free | Toolazon', ogDesc: 'Change PDF page size to A4 or Letter and add custom print margins effortlessly online.', kw: 'resize pdf, change pdf page size, add pdf margins a4 letter' },
           'repair-pdf': { cat: 'OTHERS', name: 'Repair PDF', title: 'Repair Damaged or Corrupted PDF Online Free | Toolazon', desc: 'Recover readable pages and rebuild cross-reference structures from damaged or partially corrupted PDF documents in your browser.', ogTitle: 'Repair Damaged or Corrupted PDF Online Free | Toolazon', ogDesc: 'Attempt instant client-side structural recovery on broken or unreadable PDF documents.', kw: 'repair pdf, fix corrupted pdf, recover damaged pdf file online' },
-          'about': { name: 'About Us', title: 'About Toolazon – Private Browser-Based PDF Suite', desc: 'Learn about Toolazon, our mission since 2013 to provide fast, accessible, 100% browser-based PDF editing and conversion tools.', ogTitle: 'About Toolazon – Private Browser-Based PDF Suite', ogDesc: 'Discover how Toolazon delivers 35+ free client-side PDF utilities while keeping your documents safely on your own device.', kw: 'about toolazon, client side pdf tools, privacy first pdf editor' },
+          'about': { name: 'About Us', title: 'About Toolazon – Private Browser-Based PDF Suite', desc: 'Learn about Toolazon, our mission since 2013 to provide fast, accessible, 100% browser-based PDF editing and conversion tools.', ogTitle: 'About Toolazon – Private Browser-Based PDF Suite', ogDesc: 'Discover how Toolazon delivers 45+ free client-side PDF utilities while keeping your documents safely on your own device.', kw: 'about toolazon, client side pdf tools, privacy first pdf editor' },
           'contact': { name: 'Contact Us', title: 'Contact Toolazon Support & Feedback', desc: 'Reach the Toolazon support team for bug reports, privacy inquiries, feature requests, or partnership questions at toolazon@gmail.com.', ogTitle: 'Contact Toolazon Support & Feedback', ogDesc: 'Get direct help from the Toolazon team for technical questions, bug reports, and policy requests.', kw: 'contact toolazon, pdf tools support, toolazon help' },
           'terms': { name: 'Terms & Conditions', title: 'Terms & Conditions | Toolazon PDF Tools', desc: 'Read Toolazon Terms & Conditions covering acceptable use, browser-based document processing, intellectual property, and ad policies.', ogTitle: 'Terms & Conditions | Toolazon PDF Tools', ogDesc: 'Review the terms governing use of Toolazon online PDF editing, conversion, and document tools.', kw: 'toolazon terms and conditions, terms of use, pdf tools legal' },
           'privacy': { name: 'Privacy Policy', title: 'Privacy Policy & AdSense Disclosures | Toolazon', desc: 'Understand how Toolazon protects your files via local browser processing alongside Google AdSense, GDPR, CCPA, and COPPA disclosures.', ogTitle: 'Privacy Policy & AdSense Disclosures | Toolazon', ogDesc: 'See how Toolazon keeps PDF processing on your device and handles cookies, analytics, and advertising transparency.', kw: 'toolazon privacy policy, google adsense privacy, gdpr ccpa pdf tools' },
@@ -247,6 +281,7 @@
           'flip': 'flip-pdf', 'flippdf': 'flip-pdf', 'rotate': 'rotate-pdf', 'nup': 'nup-pdf', 'booklet': 'nup-pdf',
           'compare': 'compare-pdf', 'redact': 'redact-pdf', 'invert': 'invert-pdf', 'pdf-to-text': 'pdf-text',
           'sign-pdf': 'certificate-sign', 'digital-signature': 'certificate-sign', 'verify-signature': 'certificate-sign',
+          'img-to-text': 'image-to-text', 'imagetotext': 'image-to-text', 'image-ocr': 'image-to-text', 'photo-to-text': 'image-to-text',
           'repair': 'repair-pdf', 'word-to-pdf': 'word-pdf', 'pdf-to-ppt': 'pdf-ppt', 'ppt-to-pdf': 'ppt-pdf',
           'barcode': 'barcode-generator', 'markdown': 'markdown-to-pdf', 'word-counter': 'pdf-inspector',
           'contact-us': 'contact', 'guide': 'guides', 'pdf-guide': 'guides', 'how-to-guide': 'guides', 'how-to-pdf-guide': 'guides'
@@ -259,7 +294,7 @@
           var raw = hash || qTool || pSlug;
           var resolved = VIEWS[raw] ? raw : (ALIASES[raw] || 'home');
           var meta = VIEWS[resolved] || VIEWS.home;
-          var origin = (window.location.origin && window.location.origin !== 'null') ? window.location.origin : 'https://toolazon.com';
+          var origin = (window.location.origin && window.location.origin !== 'null') ? window.location.origin : 'https://toolazon.blogspot.com';
           var cleanUrl = resolved === 'home' ? (origin + '/') : (origin + '/?tool=' + encodeURIComponent(resolved));
           function setMeta(attr, key, val) {
             var el = document.head.querySelector('meta[' + attr + '="' + key + '"]');
@@ -304,11 +339,17 @@
             'ocr-pdf': [
               { q: 'How does OCR PDF turn scanned pages into searchable text?', a: 'OCR PDF runs client-side optical character recognition on scanned PDFs and images to extract selectable, searchable text in multiple languages.' }
             ],
+            'image-to-text': [
+              { q: 'What happens if I upload an image without text?', a: 'Image To Text verifies whether readable text exists before extracting exact wording and clearly notifies you if an image contains no text.' }
+            ],
             'protect-pdf': [
               { q: 'What protections can I add with Protect PDF?', a: 'You can set a user open password, add an owner permissions password, and restrict printing, copying, or editing directly inside your browser.' }
             ],
             'unlock-pdf': [
               { q: 'Can Unlock PDF remove printing and copying restrictions?', a: 'Yes. Authorized users can clear owner restrictions and remove passwords you supply from PDF documents locally in your browser.' }
+            ],
+            'certificate-sign': [
+              { q: 'How does Sign PDF (Certificate) work?', a: 'It signs exact PDF byte ranges using WebCrypto RSA-2048 X.509 certificates in PKCS#7 / CMS format locally without uploading keys or files.' }
             ],
             'redact-pdf': [
               { q: 'Is redacted content permanently removed from the PDF?', a: 'Yes. Redact PDF burns opaque redaction masks permanently into the exported pages so hidden sensitive information cannot be recovered.' }
@@ -317,8 +358,14 @@
           var jsonLd = document.getElementById('toolazon-jsonld');
           if (jsonLd && resolved !== 'home') {
             var schemas = [];
+            var pubRef = { '@type': 'Organization', name: 'Toolazon', url: origin + '/', email: 'toolazon@gmail.com', foundingDate: '2013', publishingPrinciples: origin + '/?tool=about' };
             if (meta.cat && CATS[meta.cat]) {
-              schemas.push({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: meta.name + ' – Toolazon', applicationCategory: 'UtilitiesApplication', operatingSystem: 'All', url: cleanUrl, description: meta.desc, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } });
+              schemas.push({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: meta.name + ' – Toolazon', applicationCategory: 'UtilitiesApplication', operatingSystem: 'All', isAccessibleForFree: true, url: cleanUrl, description: meta.desc, author: { '@type': 'Organization', name: 'Toolazon Document Engineering Team' }, publisher: pubRef, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } });
+              schemas.push({ '@context': 'https://schema.org', '@type': 'HowTo', name: 'How to Use ' + meta.name + ' Online', description: meta.desc, totalTime: 'PT1M', step: [
+                { '@type': 'HowToStep', position: 1, name: 'Select file locally', text: 'Open ' + meta.name + ' and load your PDF or image directly from your device.' },
+                { '@type': 'HowToStep', position: 2, name: 'Configure options privately', text: 'Adjust settings in browser memory with zero server uploads.' },
+                { '@type': 'HowToStep', position: 3, name: 'Download result', text: 'Process and save the output directly to your device.' }
+              ]});
               schemas.push({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
                 { '@type': 'ListItem', position: 1, name: 'Home', item: origin + '/' },
                 { '@type': 'ListItem', position: 2, name: 'All PDF Tools', item: origin + '/#all-tools' },
@@ -337,7 +384,7 @@
                 })
               });
             } else {
-              schemas.push({ '@context': 'https://schema.org', '@type': 'WebPage', name: meta.title, url: cleanUrl, description: meta.desc });
+              schemas.push({ '@context': 'https://schema.org', '@type': resolved === 'about' ? 'AboutPage' : resolved === 'contact' ? 'ContactPage' : 'WebPage', name: meta.title, url: cleanUrl, description: meta.desc, dateModified: '2026-12-15', publisher: pubRef });
             }
             jsonLd.textContent = JSON.stringify(schemas);
           }
@@ -440,21 +487,6 @@
         background-image: radial-gradient(circle, rgba(253, 230, 138, 0.3) 1.5px, transparent 1.5px);
         background-size: 22px 22px;
         background-position: center top;
-      }
-      .wavy-bottom {
-        position: relative;
-        overflow: hidden;
-      }
-      .wavy-bottom::after {
-        content: "";
-        position: absolute;
-        bottom: -20px;
-        left: 0;
-        width: 100%;
-        height: 50px;
-        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320'%3E%3Cpath fill='%23ffffff' fill-opacity='1' d='M0,224L60,213.3C120,203,240,181,360,186.7C480,192,600,224,720,218.7C840,213,960,171,1080,160C1200,149,1320,171,1380,181.3L1440,192L1440,320L1380,320C1320,320,1200,320,1080,320C960,320,840,320,720,320C600,320,480,320,360,320C240,320,120,320,60,320L0,320Z'%3E%3C/path%3E%3C/svg%3E");
-        background-size: cover;
-        background-repeat: no-repeat;
       }
       /* Custom scrollbar for better aesthetics */
       ::-webkit-scrollbar {
@@ -634,7 +666,7 @@
               Complete Browser-Based PDF Productivity Suite
             </h2>
             <p style="margin:0 0 16px; color:#334155;">
-              Toolazon combines more than 35 focused PDF utilities in one fast workspace accessible across desktop, tablet, and mobile browsers. Whether you need to combine scanned tax receipts, trim blank pages from a thesis, edit existing contract wording, convert financial tables into Excel spreadsheets, or protect confidential forms before distribution, every tool runs natively using client-side JavaScript and WebAssembly workers.
+              Toolazon combines more than 45 focused PDF utilities in one fast workspace accessible across desktop, tablet, and mobile browsers. Whether you need to combine scanned tax receipts, trim blank pages from a thesis, edit existing contract wording, convert financial tables into Excel spreadsheets, extract text from images, digitally sign contracts, or protect confidential forms before distribution, every tool runs natively using client-side JavaScript and WebAssembly workers.
             </p>
             <ul style="padding-left:20px; margin:0; color:#334155;">
               <li><a href="?tool=pdf-editor" style="color:#7e22ce; font-weight:600;">PDF Editor</a> – Edit text, place images with opacity, filters, and drop shadows, add shapes, highlight clauses, and apply handwritten or typed signatures.</li>
@@ -769,17 +801,23 @@
           </section>
         </main>
 
-        <footer style="padding-top:24px; border-top:1px solid #e2e8f0; display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; font-size:13px; color:#64748b;">
-          <span>© 2013–2026 Toolazon · Fast, private PDF tools processed locally in your browser</span>
-          <nav aria-label="Footer Links" style="display:flex; flex-wrap:wrap; gap:14px;">
-            <a href="?tool=guides" style="color:#475569; text-decoration:none;">PDF Guides</a>
-            <a href="?tool=about" style="color:#475569; text-decoration:none;">About</a>
-            <a href="?tool=contact" style="color:#475569; text-decoration:none;">Contact</a>
-            <a href="?tool=privacy" style="color:#475569; text-decoration:none;">Privacy Policy</a>
-            <a href="?tool=terms" style="color:#475569; text-decoration:none;">Terms of Use</a>
-            <a href="?tool=cookies" style="color:#475569; text-decoration:none;">Cookies Policy</a>
-            <a href="?tool=disclaimer" style="color:#475569; text-decoration:none;">Disclaimer</a>
-          </nav>
+        <footer style="padding-top:24px; border-top:1px solid #e2e8f0; font-size:13px; color:#64748b;">
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:16px; margin-bottom:18px; padding-bottom:16px; border-bottom:1px solid #e2e8f0; font-size:12px; color:#475569;">
+            <p style="margin:0;"><strong>Editorial &amp; Publisher Notice:</strong> Maintained independently since 2013 by the Toolazon Document Engineering Team and verified against <a href="https://pdfa.org/" target="_blank" rel="noopener noreferrer" style="color:#7e22ce; font-weight:600; text-decoration:none;">ISO 32000 PDF standards</a> for educational productivity only (not legal, tax, or compliance advice). Contact: <a href="mailto:toolazon@gmail.com" style="color:#7e22ce; font-weight:600; text-decoration:none;">toolazon@gmail.com</a>.</p>
+            <p style="margin:0;"><strong>Advertising &amp; Privacy Disclosure:</strong> Free access is supported by <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer" style="color:#7e22ce; font-weight:600; text-decoration:none;">Google AdSense</a>. Ad partners never inspect or access files processed locally in your browser.</p>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px;">
+            <span>© 2013–2026 Toolazon · Independent browser PDF publisher · Local device processing</span>
+            <nav aria-label="Footer Links" style="display:flex; flex-wrap:wrap; gap:14px;">
+              <a href="?tool=guides" style="color:#475569; text-decoration:none;">PDF Guides</a>
+              <a href="?tool=about" style="color:#475569; text-decoration:none;">About</a>
+              <a href="?tool=contact" style="color:#475569; text-decoration:none;">Contact</a>
+              <a href="?tool=privacy" style="color:#475569; text-decoration:none;">Privacy Policy</a>
+              <a href="?tool=terms" style="color:#475569; text-decoration:none;">Terms of Use</a>
+              <a href="?tool=cookies" style="color:#475569; text-decoration:none;">Cookies Policy</a>
+              <a href="?tool=disclaimer" style="color:#475569; text-decoration:none;">Disclaimer</a>
+            </nav>
+          </div>
         </footer>
       </div>
     </div>

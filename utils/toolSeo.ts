@@ -42,15 +42,16 @@ export interface ViewSeoEntry {
   name: string;
   title: string;
   description: string;
-  ogTitle: string;
-  ogDescription: string;
-  keywords: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  keywords?: string;
   categoryKey?: string;
 }
 
-export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
+type ViewSeoSeed = Omit<ViewSeoEntry, 'view'> & { view?: View };
+
+export const VIEW_SEO_MAP: Record<View, ViewSeoSeed> = {
   home: {
-    view: 'home',
     name: 'Toolazon PDF Tools',
     title: 'Toolazon – Free Online PDF Tools & Document Editor',
     description:
@@ -62,7 +63,6 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
       'pdf tools, online pdf editor, merge pdf, split pdf, compress pdf, convert pdf, free pdf tools, toolazon',
   },
   guides: {
-    view: 'guides',
     name: 'How-To PDF Guide',
     title: 'How-To PDF Guide – Step-by-Step Instructions | Toolazon',
     description:
@@ -74,675 +74,396 @@ export const VIEW_SEO_MAP: Record<View, ViewSeoEntry> = {
       'how to pdf guide, pdf tutorial, how to merge pdf, how to compress pdf, how to edit pdf, pdf user guide, toolazon',
   },
   'pdf-editor': {
-    view: 'pdf-editor',
     name: 'PDF Editor',
     title: 'Free Online PDF Editor – Edit, Annotate & Sign | Toolazon',
     description:
       'Edit PDF text, add images, draw shapes, highlight content, insert links, and sign documents online for free directly in your browser.',
-    ogTitle: 'Free Online PDF Editor – Edit, Annotate & Sign | Toolazon',
-    ogDescription:
-      'Edit existing PDF text, insert images and shapes, fill forms, and add e-signatures privately in your browser with Toolazon.',
-    keywords: 'pdf editor, edit pdf online, sign pdf, fill pdf form, annotate pdf, free pdf editor',
     categoryKey: 'EDIT & SIGN',
   },
   'compress-pdf': {
-    view: 'compress-pdf',
     name: 'Compress PDF',
     title: 'Compress PDF Online – Reduce PDF File Size Free | Toolazon',
     description:
       'Shrink large PDF documents for email and web uploads without losing clarity. Choose compression levels and process files privately locally.',
-    ogTitle: 'Compress PDF Online – Reduce PDF File Size Free | Toolazon',
-    ogDescription:
-      'Reduce PDF file size quickly in your browser while preserving readable text and sharp images using Toolazon Compress PDF.',
-    keywords: 'compress pdf, reduce pdf size, shrink pdf online, pdf compressor free',
     categoryKey: 'COMPRESS & SCANS',
   },
   'merge-pdf': {
-    view: 'merge-pdf',
     name: 'Merge PDF',
     title: 'Merge PDF Files Online Free – Combine Documents | Toolazon',
     description:
       'Combine multiple PDF documents and images into a single organized PDF file. Reorder pages visually and download instantly with Toolazon.',
-    ogTitle: 'Merge PDF Files Online Free – Combine Documents | Toolazon',
-    ogDescription:
-      'Join two or more PDF files in custom order, add outlines, and export one clean PDF document privately in your browser.',
-    keywords: 'merge pdf, combine pdf files, join pdf online, free pdf merger',
     categoryKey: 'MERGE',
   },
   'split-pdf': {
-    view: 'split-pdf',
     name: 'Split PDF',
     title: 'Split PDF Online Free – Separate Pages & Ranges | Toolazon',
     description:
       'Split a PDF into individual pages or extract custom page ranges into separate files fast, securely, and directly inside your browser.',
-    ogTitle: 'Split PDF Online Free – Separate Pages & Ranges | Toolazon',
-    ogDescription:
-      'Break large PDF documents into individual pages or selected ranges in seconds without uploading sensitive files.',
-    keywords: 'split pdf, separate pdf pages, pdf splitter online, split pdf by range',
     categoryKey: 'SPLIT',
   },
   'extract-pages': {
-    view: 'extract-pages',
     name: 'Extract Pages',
     title: 'Extract PDF Pages Online Free – Save Selected Pages | Toolazon',
     description:
       'Select and extract specific pages from any PDF into a brand-new document. Preview thumbnails and export instantly in your browser.',
-    ogTitle: 'Extract PDF Pages Online Free – Save Selected Pages | Toolazon',
-    ogDescription:
-      'Pick only the PDF pages you need with visual previews and save them as a standalone PDF file.',
-    keywords: 'extract pdf pages, get pages from pdf, save pdf page range, extract pages free',
     categoryKey: 'SPLIT',
   },
   'delete-pages': {
-    view: 'delete-pages',
     name: 'Delete Pages',
     title: 'Delete PDF Pages Online Free – Remove Extra Pages | Toolazon',
     description:
       'Remove unwanted pages from any PDF document in seconds. Preview every page, click to delete, and download your updated PDF privately.',
-    ogTitle: 'Delete PDF Pages Online Free – Remove Extra Pages | Toolazon',
-    ogDescription:
-      'Clean up PDF documents by removing blank or unwanted pages visually right inside your web browser.',
-    keywords: 'delete pdf pages, remove pages from pdf, trim pdf pages online',
     categoryKey: 'EDIT & SIGN',
   },
   'crop-pdf': {
-    view: 'crop-pdf',
     name: 'Crop PDF',
     title: 'Crop PDF Pages Online Free – Trim Margins & Size | Toolazon',
     description:
       'Crop PDF margins cleanly across single or all pages using an interactive visual frame. Adjust trim areas and download privately.',
-    ogTitle: 'Crop PDF Pages Online Free – Trim Margins & Size | Toolazon',
-    ogDescription:
-      'Trim white space and adjust visible page areas across your PDF documents with real-time visual preview.',
-    keywords: 'crop pdf, trim pdf margins, cut pdf borders, free pdf cropper',
     categoryKey: 'MOST POPULAR',
   },
   'pdf-to-word': {
-    view: 'pdf-to-word',
     name: 'PDF To Word',
     title: 'PDF to Word Converter Online Free – Editable DOC | Toolazon',
     description:
       'Convert PDF files into editable Word documents right in your browser. Extract text and structure quickly with zero server uploads.',
-    ogTitle: 'PDF to Word Converter Online Free – Editable DOC | Toolazon',
-    ogDescription:
-      'Turn read-only PDFs into editable Word documents quickly and privately with Toolazon PDF to Word.',
-    keywords: 'pdf to word, convert pdf to doc, pdf to docx free, pdf word converter',
     categoryKey: 'CONVERT FROM PDF',
   },
   'alternate-mix': {
-    view: 'alternate-mix',
     name: 'Alternate & Mix PDF',
     title: 'Alternate & Mix PDF Pages Online Free | Toolazon',
     description:
       'Interleave and alternate pages from multiple PDF files—ideal for combining front and back scans into one properly ordered PDF.',
-    ogTitle: 'Alternate & Mix PDF Pages Online Free | Toolazon',
-    ogDescription:
-      'Combine odd and even scanned PDF pages or weave multiple files together in custom alternating steps.',
-    keywords: 'alternate mix pdf, interleave pdf pages, combine front back scans pdf',
     categoryKey: 'MERGE',
   },
   'organize-pdf': {
-    view: 'organize-pdf',
     name: 'Organize PDF',
     title: 'Organize & Reorder PDF Pages Online Free | Toolazon',
     description:
       'Drag, sort, rotate, duplicate, and rearrange PDF pages visually before exporting a neatly organized PDF document privately inside your browser.',
-    ogTitle: 'Organize & Reorder PDF Pages Online Free | Toolazon',
-    ogDescription:
-      'Rearrange page order effortlessly with visual thumbnails and export a clean PDF with Toolazon.',
-    keywords: 'organize pdf, reorder pdf pages, rearrange pdf online, sort pdf pages',
     categoryKey: 'MERGE',
   },
   'insert-pages': {
-    view: 'insert-pages',
     name: 'Insert Blank & Duplicate Pages',
     title: 'Insert Blank Pages or Duplicate PDF Pages | Toolazon',
     description:
       'Add blank sheets or duplicate existing PDF pages at any position visually. Customize page sizes and download immediately.',
-    ogTitle: 'Insert Blank Pages or Duplicate PDF Pages | Toolazon',
-    ogDescription:
-      'Insert blank separator pages or clone key pages anywhere inside your PDF document in seconds.',
-    keywords: 'insert blank page pdf, duplicate pdf page, add page to pdf online',
     categoryKey: 'MERGE',
   },
   'split-bookmarks': {
-    view: 'split-bookmarks',
     name: 'Split By Bookmarks',
     title: 'Split PDF by Bookmarks & Chapters Free | Toolazon',
     description:
       'Automatically split multi-chapter PDF files into separate documents using existing outline bookmarks or table of contents levels.',
-    ogTitle: 'Split PDF by Bookmarks & Chapters Free | Toolazon',
-    ogDescription:
-      'Break books, manuals, and reports into chapter-level PDFs based on document bookmarks.',
-    keywords: 'split pdf by bookmarks, split pdf chapters, pdf outline splitter',
     categoryKey: 'SPLIT',
   },
   'split-half': {
-    view: 'split-half',
     name: 'Split In Half',
     title: 'Split PDF Pages in Half (A3 to A4) Online Free | Toolazon',
     description:
       'Cut two-page book spreads or A3 PDF sheets vertically or horizontally into individual half-pages automatically in your browser.',
-    ogTitle: 'Split PDF Pages in Half (A3 to A4) Online Free | Toolazon',
-    ogDescription:
-      'Split double-page booklet scans into clean single pages vertically or horizontally with live preview.',
-    keywords: 'split pdf in half, cut pdf page in half, a3 to double a4 pdf',
     categoryKey: 'SPLIT',
   },
   'split-size': {
-    view: 'split-size',
     name: 'Split By Size',
     title: 'Split PDF by File Size Online Free | Toolazon',
     description:
       'Divide large PDF files into smaller chunks under a target MB size limit so attachments fit strict email or portal limits.',
-    ogTitle: 'Split PDF by File Size Online Free | Toolazon',
-    ogDescription:
-      'Automatically partition oversized PDF files into smaller documents matching your target file size.',
-    keywords: 'split pdf by size, divide pdf mb limit, split large pdf for email',
     categoryKey: 'SPLIT',
   },
   'create-forms': {
-    view: 'create-forms',
     name: 'Create Forms',
     title: 'Free Fillable PDF Form Creator Online | Toolazon',
     description:
       'Turn static PDFs or templates into interactive fillable PDF forms with text boxes, checkboxes, radio buttons, and dropdowns.',
-    ogTitle: 'Free Fillable PDF Form Creator Online | Toolazon',
-    ogDescription:
-      'Build interactive fillable PDF forms online for free with draggable form fields right in your browser.',
-    keywords: 'create fillable pdf, pdf form builder, add form fields to pdf online',
     categoryKey: 'EDIT & SIGN',
   },
   'edit-metadata': {
-    view: 'edit-metadata',
     name: 'Edit Metadata',
     title: 'Edit PDF Metadata Online – Title, Author & Tags | Toolazon',
     description:
       'Inspect and update PDF document properties including Title, Author, Subject, Creator, and Keywords cleanly in your browser.',
-    ogTitle: 'Edit PDF Metadata Online – Title, Author & Tags | Toolazon',
-    ogDescription:
-      'Modify or clean hidden PDF metadata fields like Author, Title, and Keywords with Toolazon.',
-    keywords: 'edit pdf metadata, change pdf author title, pdf properties editor',
     categoryKey: 'EDIT & SIGN',
   },
   'header-footer': {
-    view: 'header-footer',
     name: 'Header, Footer & Page Numbers',
     title: 'Add Page Numbers, Headers & Footers to PDF | Toolazon',
     description:
       'Insert customizable page numbers, titles, dates, and header/footer text across your PDF pages with font, alignment, and range options.',
-    ogTitle: 'Add Page Numbers, Headers & Footers to PDF | Toolazon',
-    ogDescription:
-      'Stamp dynamic page numbers and custom header or footer labels onto PDF documents in seconds.',
-    keywords: 'add page numbers to pdf, pdf header footer, bates header pdf online',
     categoryKey: 'EDIT & SIGN',
   },
   'rotate-pdf': {
-    view: 'rotate-pdf',
     name: 'Rotate PDF',
     title: 'Rotate PDF Pages Online Free – 90° & 180° | Toolazon',
     description:
       'Permanently rotate individual or all PDF pages 90 degrees left, right, or 180 degrees with instant visual thumbnails right inside your browser.',
-    ogTitle: 'Rotate PDF Pages Online Free – 90° & 180° | Toolazon',
-    ogDescription:
-      'Fix sideways or upside-down PDF scans permanently in one click right inside your browser.',
-    keywords: 'rotate pdf, turn pdf pages, rotate pdf 90 degrees permanently',
     categoryKey: 'EDIT & SIGN',
   },
   'deskew-pdf': {
-    view: 'deskew-pdf',
     name: 'Deskew PDF',
     title: 'Deskew Scanned PDF Online Free – Straighten Pages | Toolazon',
     description:
       'Automatically detect tilt angles and straighten crooked scanned PDF pages for cleaner reading, printing, and OCR accuracy.',
-    ogTitle: 'Deskew Scanned PDF Online Free – Straighten Pages | Toolazon',
-    ogDescription:
-      'Straighten skewed PDF scans effortlessly in your browser without re-scanning paper documents.',
-    keywords: 'deskew pdf, straighten scanned pdf, fix crooked pdf scan online',
     categoryKey: 'COMPRESS & SCANS',
   },
   'ocr-pdf': {
-    view: 'ocr-pdf',
     name: 'OCR PDF',
     title: 'OCR PDF Online Free – Make Scans Searchable | Toolazon',
     description:
       'Run optical character recognition on scanned PDFs and images to extract editable text or build searchable PDF documents privately.',
-    ogTitle: 'OCR PDF Online Free – Make Scans Searchable | Toolazon',
-    ogDescription:
-      'Extract searchable text from scanned PDF documents in multiple languages right in your browser.',
-    keywords: 'ocr pdf, pdf text recognition, searchable pdf online, image to text pdf',
     categoryKey: 'COMPRESS & SCANS',
   },
   'image-to-text': {
-    view: 'image-to-text',
     name: 'Image To Text',
     title: 'Intelligent Image To Text Converter Free – Exact Text OCR | Toolazon',
     description:
       'Verify whether an image contains readable text and extract exact, typo-free text from screenshots, photos, and scans.',
-    ogTitle: 'Intelligent Image To Text Converter Free | Toolazon',
-    ogDescription:
-      'Smart image text detector and high-precision OCR extractor that accurately catches non-text photos and transcribes real text cleanly.',
-    keywords: 'image to text, jpg to text, png to text, extract text from screenshot, intelligent ocr',
     categoryKey: 'COMPRESS & SCANS',
   },
   'grayscale-pdf': {
-    view: 'grayscale-pdf',
     name: 'Grayscale PDF',
     title: 'Convert PDF to Grayscale & Black and White Free | Toolazon',
     description:
       'Convert colorful PDFs to clean black-and-white grayscale to save printer ink, lower file size, and improve document legibility.',
-    ogTitle: 'Convert PDF to Grayscale & Black and White Free | Toolazon',
-    ogDescription:
-      'Transform color PDF files into crisp grayscale documents in seconds right in your browser.',
-    keywords: 'grayscale pdf, pdf black and white, convert color pdf to monochrome',
     categoryKey: 'COMPRESS & SCANS',
   },
   'invert-pdf': {
-    view: 'invert-pdf',
     name: 'Invert PDF Colors',
     title: 'Invert PDF Colors Online – Dark Mode PDF Converter | Toolazon',
     description:
       'Invert PDF page backgrounds and text colors for comfortable night reading or dark-mode viewing directly in your browser.',
-    ogTitle: 'Invert PDF Colors Online – Dark Mode PDF Converter | Toolazon',
-    ogDescription:
-      'Create dark-mode friendly PDFs by inverting light backgrounds and dark text cleanly online.',
-    keywords: 'invert pdf colors, dark mode pdf converter, negative color pdf',
     categoryKey: 'COMPRESS & SCANS',
   },
   'protect-pdf': {
-    view: 'protect-pdf',
     name: 'Protect PDF',
     title: 'Protect PDF with Password & Encryption Free | Toolazon',
     description:
       'Lock sensitive PDF files with strong password encryption and restrict printing, copying, or editing directly in your browser.',
-    ogTitle: 'Protect PDF with Password & Encryption Free | Toolazon',
-    ogDescription:
-      'Add password security and permission controls to confidential PDFs locally without uploading files.',
-    keywords: 'protect pdf, password lock pdf, encrypt pdf online free',
     categoryKey: 'SECURITY',
   },
   'unlock-pdf': {
-    view: 'unlock-pdf',
     name: 'Unlock PDF',
     title: 'Unlock PDF Online Free – Remove PDF Restrictions | Toolazon',
     description:
       'Remove owner restrictions or unlock authorized password-protected PDFs for easier printing, copying, and editing in your browser.',
-    ogTitle: 'Unlock PDF Online Free – Remove PDF Restrictions | Toolazon',
-    ogDescription:
-      'Clear print/copy restrictions from PDF files quickly and privately on your own device.',
-    keywords: 'unlock pdf, remove pdf password, unprotect pdf online free',
     categoryKey: 'SECURITY',
   },
   'certificate-sign': {
-    view: 'certificate-sign',
     name: 'Sign PDF (Certificate)',
     title: 'Sign PDF with X.509 Digital Certificate & Verify Free | Toolazon',
     description:
       'Cryptographically sign PDF files with PKCS#7 / CMS RSA-2048 X.509 certificates and verify signature integrity for tampering directly in your browser.',
-    ogTitle: 'Sign PDF with X.509 Digital Certificate & Verify Free | Toolazon',
-    ogDescription:
-      'Generate or import X.509 certificates to apply verifiable cryptographic PDF signatures locally with zero server uploads.',
-    keywords: 'sign pdf with certificate, digital signature pdf, x509 pdf signer, verify pdf signature, pkcs7 pdf',
     categoryKey: 'SECURITY',
   },
   'watermark-pdf': {
-    view: 'watermark-pdf',
     name: 'Watermark PDF',
     title: 'Add Text or Image Watermark to PDF Free | Toolazon',
     description:
       'Stamp custom text or logo watermarks onto PDF pages with full control over opacity, rotation, tile pattern, and font styling.',
-    ogTitle: 'Add Text or Image Watermark to PDF Free | Toolazon',
-    ogDescription:
-      'Protect and brand PDF documents with custom diagonal text or logo watermarks in seconds.',
-    keywords: 'watermark pdf, add stamp to pdf, pdf text watermark online',
     categoryKey: 'SECURITY',
   },
   'flatten-pdf': {
-    view: 'flatten-pdf',
     name: 'Flatten PDF',
     title: 'Flatten PDF Forms & Annotations Online Free | Toolazon',
     description:
       'Convert interactive PDF form fields, checkboxes, signatures, and markups into static, non-editable page content safely inside your browser.',
-    ogTitle: 'Flatten PDF Forms & Annotations Online Free | Toolazon',
-    ogDescription:
-      'Make filled PDF forms and annotations permanent and read-only before sharing or archiving.',
-    keywords: 'flatten pdf, lock pdf form fields, make pdf read only online',
     categoryKey: 'SECURITY',
   },
   'redact-pdf': {
-    view: 'redact-pdf',
     name: 'Redact PDF',
     title: 'Redact PDF Online Free – Black Out Sensitive Text | Toolazon',
     description:
       'Permanently black out confidential text, SSNs, emails, and visual regions inside PDF documents before sharing externally—100% browser-private.',
-    ogTitle: 'Redact PDF Online Free – Black Out Sensitive Text | Toolazon',
-    ogDescription:
-      'Safely censor sensitive data and patterns out of PDF files right inside your browser.',
-    keywords: 'redact pdf, black out pdf text, censor pdf online free',
     categoryKey: 'SECURITY',
   },
   'pdf-to-excel': {
-    view: 'pdf-to-excel',
     name: 'PDF To Excel',
     title: 'PDF to Excel & CSV Converter Online Free | Toolazon',
     description:
       'Extract PDF tables and structured rows into clean Microsoft Excel (.xlsx) or CSV spreadsheets quickly inside your browser.',
-    ogTitle: 'PDF to Excel & CSV Converter Online Free | Toolazon',
-    ogDescription:
-      'Turn PDF financial tables and reports into editable Excel or CSV spreadsheets privately.',
-    keywords: 'pdf to excel, convert pdf to xlsx, pdf to csv online free',
     categoryKey: 'CONVERT FROM PDF',
   },
   'pdf-to-jpg': {
-    view: 'pdf-to-jpg',
     name: 'PDF To JPG',
     title: 'PDF to JPG, PNG & TIFF Image Converter Free | Toolazon',
     description:
       'Convert PDF pages into high-resolution JPG, PNG, or TIFF images. Choose DPI quality and download individual images or a ZIP.',
-    ogTitle: 'PDF to JPG, PNG & TIFF Image Converter Free | Toolazon',
-    ogDescription:
-      'Export PDF pages as crisp JPG or PNG images with custom DPI resolution right in your browser.',
-    keywords: 'pdf to jpg, pdf to png, convert pdf to image online free',
     categoryKey: 'CONVERT FROM PDF',
   },
   'pdf-ppt': {
-    view: 'pdf-ppt',
     name: 'PDF To PowerPoint',
     title: 'Convert PDF to PowerPoint Presentation Online | Toolazon',
     description:
       'Transform PDF slides, reports, and handouts into editable PowerPoint presentation files quickly right inside your browser with zero uploads.',
-    ogTitle: 'Convert PDF to PowerPoint Presentation Online | Toolazon',
-    ogDescription:
-      'Convert PDF documents into presentation slides effortlessly using Toolazon PDF to PPT.',
-    keywords: 'pdf to ppt, pdf to powerpoint, convert pdf to pptx online free',
     categoryKey: 'CONVERT FROM PDF',
   },
   'pdf-text': {
-    view: 'pdf-text',
     name: 'PDF To Text',
     title: 'Extract Text & Markdown from PDF Online Free | Toolazon',
     description:
       'Convert PDF documents into clean plain text (.txt) or formatted Markdown instantly with page separators right in your browser.',
-    ogTitle: 'Extract Text & Markdown from PDF Online Free | Toolazon',
-    ogDescription:
-      'Copy or export full PDF text content as TXT or Markdown files privately in seconds.',
-    keywords: 'pdf to text, extract text from pdf, pdf to txt markdown online',
     categoryKey: 'CONVERT FROM PDF',
   },
   'extract-images': {
-    view: 'extract-images',
     name: 'Extract Images',
     title: 'Extract Embedded Images from PDF Online Free | Toolazon',
     description:
       'Pull embedded photos, diagrams, and charts directly out of PDF documents as crisp PNG or JPG images or a ZIP archive privately in your browser.',
-    ogTitle: 'Extract Embedded Images from PDF Online Free | Toolazon',
-    ogDescription:
-      'Recover all original photos and graphics embedded inside any PDF without taking screenshots.',
-    keywords: 'extract images from pdf, get photos from pdf, save pdf pictures online',
     categoryKey: 'CONVERT FROM PDF',
   },
   'jpg-to-pdf': {
-    view: 'jpg-to-pdf',
     name: 'JPG To PDF',
     title: 'JPG & PNG Images to PDF Converter Online Free | Toolazon',
     description:
       'Convert JPG, PNG, and WebP photos into a clean PDF document. Adjust page size, orientation, margins, and order visually.',
-    ogTitle: 'JPG & PNG Images to PDF Converter Online Free | Toolazon',
-    ogDescription:
-      'Combine multiple photos into a formatted PDF document with custom margins and page sizing.',
-    keywords: 'jpg to pdf, png to pdf, image to pdf converter online free',
     categoryKey: 'CONVERT TO PDF',
   },
   'word-pdf': {
-    view: 'word-pdf',
     name: 'Word To PDF',
     title: 'Convert Word (.docx) to PDF Online Free | Toolazon',
     description:
       'Turn Microsoft Word (.docx) documents into universally readable PDF files with clean pagination directly inside your browser.',
-    ogTitle: 'Convert Word (.docx) to PDF Online Free | Toolazon',
-    ogDescription:
-      'Create clean PDF documents from Word .docx files fast and privately without uploading.',
-    keywords: 'word to pdf, docx to pdf, convert word document to pdf online',
     categoryKey: 'CONVERT TO PDF',
   },
   'ppt-pdf': {
-    view: 'ppt-pdf',
     name: 'PowerPoint To PDF',
     title: 'Convert PowerPoint (.pptx) to PDF Online Free | Toolazon',
     description:
       'Convert PowerPoint (.pptx) slide decks into compact, shareable PDF documents with crisp layout directly inside your browser—100% private.',
-    ogTitle: 'Convert PowerPoint (.pptx) to PDF Online Free | Toolazon',
-    ogDescription:
-      'Export PowerPoint presentations to clean PDF handouts fast and securely in your browser.',
-    keywords: 'ppt to pdf, pptx to pdf, powerpoint to pdf converter online',
     categoryKey: 'CONVERT TO PDF',
   },
   'excel-to-pdf': {
-    view: 'excel-to-pdf',
     name: 'Excel To PDF',
     title: 'Convert Excel (.xlsx / .csv) to PDF Online Free | Toolazon',
     description:
       'Transform Excel spreadsheets and CSV tables into clean, print-ready PDF documents with custom page layout right in your browser.',
-    ogTitle: 'Convert Excel (.xlsx / .csv) to PDF Online Free | Toolazon',
-    ogDescription:
-      'Export Excel sheets and CSV data to crisp PDF tables without leaving your browser.',
-    keywords: 'excel to pdf, xlsx to pdf, csv to pdf converter online free',
     categoryKey: 'CONVERT TO PDF',
   },
   'html-to-pdf': {
-    view: 'html-to-pdf',
     name: 'HTML To PDF',
     title: 'Convert HTML Code or Files to PDF Online Free | Toolazon',
     description:
       'Render raw HTML snippets or uploaded HTML web templates into formatted, paginated PDF documents with live preview and page margin controls.',
-    ogTitle: 'Convert HTML Code or Files to PDF Online Free | Toolazon',
-    ogDescription:
-      'Convert HTML markup or web templates into clean paginated PDF files privately.',
-    keywords: 'html to pdf, convert html file to pdf, render html as pdf free',
     categoryKey: 'CONVERT TO PDF',
   },
   'markdown-to-pdf': {
-    view: 'markdown-to-pdf',
     name: 'Markdown To PDF',
     title: 'Markdown to PDF Converter with Live Preview | Toolazon',
     description:
       'Write or paste Markdown with side-by-side live preview, clean typography themes, and export crisp paginated PDF documents.',
-    ogTitle: 'Markdown to PDF Converter with Live Preview | Toolazon',
-    ogDescription:
-      'Turn READMEs, notes, and technical docs in Markdown into polished PDF files instantly.',
-    keywords: 'markdown to pdf, md to pdf converter, export markdown as pdf online',
     categoryKey: 'CONVERT TO PDF',
   },
   'nup-pdf': {
-    view: 'nup-pdf',
     name: 'N-Up & Booklet',
     title: 'N-Up PDF & Booklet Imposition Online Free | Toolazon',
     description:
       'Arrange 2, 4, 6, or 9 PDF pages per sheet or create saddle-stitch printable booklets right in your browser for paper-saving prints.',
-    ogTitle: 'N-Up PDF & Booklet Imposition Online Free | Toolazon',
-    ogDescription:
-      'Combine multiple PDF pages onto one sheet or build printable booklets with automatic page imposition.',
-    keywords: 'nup pdf, multiple pages per sheet pdf, pdf booklet maker online',
     categoryKey: 'OTHERS',
   },
   'compare-pdf': {
-    view: 'compare-pdf',
     name: 'Compare PDFs',
     title: 'Compare Two PDFs Visually Online Free | Toolazon',
     description:
       'Spot differences between two PDF revisions using side-by-side views, pixel diff highlights, and an interactive overlay slider.',
-    ogTitle: 'Compare Two PDFs Visually Online Free | Toolazon',
-    ogDescription:
-      'Compare contract drafts or layout revisions page by page with visual diff highlighting in your browser.',
-    keywords: 'compare pdf, pdf diff tool, find differences between two pdfs',
     categoryKey: 'OTHERS',
   },
   'pdf-inspector': {
-    view: 'pdf-inspector',
     name: 'PDF Word Counter & Inspector',
     title: 'PDF Word Counter, Font & Page Inspector Free | Toolazon',
     description:
       'Count words and characters, inspect embedded fonts, check page dimensions, and audit PDF metadata right inside your browser.',
-    ogTitle: 'PDF Word Counter, Font & Page Inspector Free | Toolazon',
-    ogDescription:
-      'Analyze PDF word counts, reading time, fonts, and page dimensions privately without uploading.',
-    keywords: 'pdf word counter, inspect pdf fonts, pdf page size checker online',
     categoryKey: 'OTHERS',
   },
   'barcode-generator': {
-    view: 'barcode-generator',
     name: 'Barcode Generator',
     title: 'Free Online Barcode Generator (SVG, PNG, PDF) | Toolazon',
     description:
       'Generate crisp Code 128, Code 39, EAN-13, UPC-A, and ITF barcodes ready for labels and packaging in SVG, PNG, or PDF formats.',
-    ogTitle: 'Free Online Barcode Generator (SVG, PNG, PDF) | Toolazon',
-    ogDescription:
-      'Create scannable retail and inventory barcodes instantly in SVG, PNG, or print-ready PDF.',
-    keywords: 'barcode generator, code 128 generator, ean 13 barcode pdf online',
     categoryKey: 'OTHERS',
   },
   'batch-rename': {
-    view: 'batch-rename',
     name: 'Batch Rename PDF',
     title: 'Batch Rename Multiple PDF Files Online Free | Toolazon',
     description:
       'Rename multiple PDF documents in bulk using custom prefixes, suffixes, text replacements, and sequential numbering directly inside your browser.',
-    ogTitle: 'Batch Rename Multiple PDF Files Online Free | Toolazon',
-    ogDescription:
-      'Organize and bulk-rename PDF collections effortlessly and download them together in a ZIP.',
-    keywords: 'batch rename pdf, bulk rename pdf files, rename multiple pdfs online',
     categoryKey: 'OTHERS',
   },
   'generate-qr-code': {
-    view: 'generate-qr-code',
     name: 'QR Code Generator',
     title: 'Custom QR Code Generator (PNG, JPG, SVG) | Toolazon',
     description:
       'Generate scannable QR codes for URLs, text, Wi-Fi, or contact details with custom colors and rounded frames in PNG, JPG, or SVG.',
-    ogTitle: 'Custom QR Code Generator (PNG, JPG, SVG) | Toolazon',
-    ogDescription:
-      'Create branded, high-contrast QR codes in seconds and download them in print or vector formats.',
-    keywords: 'qr code generator, custom qr code svg, free online qr maker',
     categoryKey: 'OTHERS',
   },
   'flip-pdf': {
-    view: 'flip-pdf',
     name: 'Flip PDF',
     title: 'Flip PDF Pages Horizontally & Vertically Free | Toolazon',
     description:
       'Mirror PDF pages horizontally or flip them vertically with real-time preview—ideal for t-shirt transfers and mirrored print layouts.',
-    ogTitle: 'Flip PDF Pages Horizontally & Vertically Free | Toolazon',
-    ogDescription:
-      'Mirror or invert PDF pages horizontally or vertically right inside your web browser.',
-    keywords: 'flip pdf, mirror pdf pages, reverse pdf horizontally online',
     categoryKey: 'OTHERS',
   },
   'bates-numbering': {
-    view: 'bates-numbering',
     name: 'Bates Numbering',
     title: 'Bates Numbering for Legal & Office PDFs Free | Toolazon',
     description:
       'Apply sequential Bates prefixes, case identifiers, and custom numbering stamps across multiple legal or business PDF files.',
-    ogTitle: 'Bates Numbering for Legal & Office PDFs Free | Toolazon',
-    ogDescription:
-      'Stamp consistent sequential Bates numbers across legal exhibits and multi-file PDF bundles.',
-    keywords: 'bates numbering pdf, legal bates stamp online, sequential pdf numbering',
     categoryKey: 'OTHERS',
   },
   'resize-pdf': {
-    view: 'resize-pdf',
     name: 'Resize PDF',
     title: 'Resize PDF Page Dimensions & Margins Free | Toolazon',
     description:
       'Scale PDF pages to A4, Letter, Legal, or custom dimensions and add clean binding margins or padding directly in your browser.',
-    ogTitle: 'Resize PDF Page Dimensions & Margins Free | Toolazon',
-    ogDescription:
-      'Change PDF page size to A4 or Letter and add custom print margins effortlessly online.',
-    keywords: 'resize pdf, change pdf page size, add pdf margins a4 letter',
     categoryKey: 'OTHERS',
   },
   'repair-pdf': {
-    view: 'repair-pdf',
     name: 'Repair PDF',
     title: 'Repair Damaged or Corrupted PDF Online Free | Toolazon',
     description:
       'Recover readable pages and rebuild cross-reference structures from damaged or partially corrupted PDF documents in your browser.',
-    ogTitle: 'Repair Damaged or Corrupted PDF Online Free | Toolazon',
-    ogDescription:
-      'Attempt instant client-side structural recovery on broken or unreadable PDF documents.',
-    keywords: 'repair pdf, fix corrupted pdf, recover damaged pdf file online',
     categoryKey: 'OTHERS',
   },
   about: {
-    view: 'about',
     name: 'About Us',
     title: 'About Toolazon – Private Browser-Based PDF Suite',
     description:
       'Learn about Toolazon, our mission since 2013 to provide fast, accessible, 100% browser-based PDF editing and conversion tools.',
-    ogTitle: 'About Toolazon – Private Browser-Based PDF Suite',
-    ogDescription:
-      'Discover how Toolazon delivers 35+ free client-side PDF utilities while keeping your documents safely on your own device.',
-    keywords: 'about toolazon, client side pdf tools, privacy first pdf editor',
   },
   contact: {
-    view: 'contact',
     name: 'Contact Us',
     title: 'Contact Toolazon Support & Feedback',
     description:
       'Reach the Toolazon support team for bug reports, privacy inquiries, feature requests, or partnership questions at toolazon@gmail.com.',
-    ogTitle: 'Contact Toolazon Support & Feedback',
-    ogDescription:
-      'Get direct help from the Toolazon team for technical questions, bug reports, and policy requests.',
-    keywords: 'contact toolazon, pdf tools support, toolazon help',
   },
   terms: {
-    view: 'terms',
     name: 'Terms & Conditions',
     title: 'Terms & Conditions | Toolazon PDF Tools',
     description:
       'Read Toolazon Terms & Conditions covering acceptable use, browser-based document processing, intellectual property, and ad policies.',
-    ogTitle: 'Terms & Conditions | Toolazon PDF Tools',
-    ogDescription:
-      'Review the terms governing use of Toolazon online PDF editing, conversion, and document tools.',
-    keywords: 'toolazon terms and conditions, terms of use, pdf tools legal',
   },
   privacy: {
-    view: 'privacy',
     name: 'Privacy Policy',
     title: 'Privacy Policy & AdSense Disclosures | Toolazon',
     description:
       'Understand how Toolazon protects your files via local browser processing alongside Google AdSense, GDPR, CCPA, and COPPA disclosures.',
-    ogTitle: 'Privacy Policy & AdSense Disclosures | Toolazon',
-    ogDescription:
-      'See how Toolazon keeps PDF processing on your device and handles cookies, analytics, and advertising transparency.',
-    keywords: 'toolazon privacy policy, google adsense privacy, gdpr ccpa pdf tools',
   },
   cookies: {
-    view: 'cookies',
     name: 'Cookies Policy',
     title: 'Cookies & Local Storage Policy | Toolazon',
     description:
       'Review how Toolazon uses essential browser storage, analytics preferences, and Google AdSense advertising cookies with opt-out controls.',
-    ogTitle: 'Cookies & Local Storage Policy | Toolazon',
-    ogDescription:
-      'Manage browser storage, advertising cookie preferences, and Google Ad Settings on Toolazon.',
-    keywords: 'toolazon cookies policy, adsense cookies, browser storage settings',
   },
   disclaimer: {
-    view: 'disclaimer',
     name: 'Disclaimer',
     title: 'Disclaimer & Software Responsibility | Toolazon',
     description:
       'Read the Toolazon Disclaimer covering client-side document responsibility, software accuracy, external links, and Google AdSense advertising disclosure.',
-    ogTitle: 'Disclaimer & Software Responsibility | Toolazon',
-    ogDescription:
-      'Review important disclosures regarding client-side PDF processing, educational guides, and advertising transparency on Toolazon.',
-    keywords: 'toolazon disclaimer, pdf tools disclaimer, client side processing notice',
   },
 };
 
 export function getViewSeoMeta(view: View): ViewSeoEntry {
-  return VIEW_SEO_MAP[view] || VIEW_SEO_MAP.home;
+  const seed = VIEW_SEO_MAP[view];
+  return seed ? { ...seed, view } : { ...VIEW_SEO_MAP.home, view: 'home' };
 }
 
 export function getCanonicalToolUrl(view: View, origin?: string, pathname = '/'): string {
@@ -750,7 +471,7 @@ export function getCanonicalToolUrl(view: View, origin?: string, pathname = '/')
     origin ||
     (typeof window !== 'undefined' && window.location.origin && window.location.origin !== 'null'
       ? window.location.origin
-      : 'https://toolazon.com');
+      : 'https://toolazon.blogspot.com');
   const cleanPath = pathname.startsWith('/') ? pathname : `/${pathname}`;
   if (view === 'home') {
     return `${baseOrigin}${cleanPath}`;
@@ -964,6 +685,90 @@ export const TOOL_FAQS: Partial<Record<View, FaqEntry[]>> = {
         'Yes. Redact PDF burns opaque redaction masks permanently into the exported pages so hidden sensitive information cannot be recovered.',
     },
   ],
+  'rotate-pdf': [
+    {
+      question: 'Does Rotate PDF save the new page orientation permanently?',
+      answer:
+        'Yes. Rotating individual or all pages 90 degrees left, right, or 180 degrees updates the PDF page rotation metadata permanently upon download.',
+    },
+  ],
+  'extract-pages': [
+    {
+      question: 'Can I preview and select non-consecutive pages to extract?',
+      answer:
+        'Yes. Every page appears as a visual thumbnail so you can click individual pages or enter comma-separated ranges and export a single new PDF.',
+    },
+  ],
+  'delete-pages': [
+    {
+      question: 'Will deleting pages modify my original PDF file?',
+      answer:
+        'No. Delete Pages creates a brand-new downloaded copy with unwanted pages removed while leaving your original source file untouched on your device.',
+    },
+  ],
+  'crop-pdf': [
+    {
+      question: 'Can I apply the same crop frame across every page in a PDF?',
+      answer:
+        'Yes. Adjust the crop handles visually on the preview canvas and choose to apply the trimmed margins either to the current page or across all pages.',
+    },
+  ],
+  'jpg-to-pdf': [
+    {
+      question: 'Can I combine JPG, PNG, and WebP photos in custom order?',
+      answer:
+        'Yes. Load multiple photos, drag cards to reorder them, select A4, Letter, or Fit-to-Image sizing, and export one clean PDF document.',
+    },
+  ],
+  'word-pdf': [
+    {
+      question: 'Does Word To PDF upload my .docx documents to a server?',
+      answer:
+        'No. Toolazon converts Word files locally inside your browser so contracts, resumes, and drafts never leave your device.',
+    },
+  ],
+  'excel-to-pdf': [
+    {
+      question: 'How do I fit wide Excel columns cleanly onto PDF pages?',
+      answer:
+        'Switch orientation to Landscape and choose fit-to-page scaling before exporting so multi-column tables stay aligned on screen and print.',
+    },
+  ],
+  'watermark-pdf': [
+    {
+      question: 'Can I customize watermark opacity, rotation, and tiled layout?',
+      answer:
+        'Yes. Add centered, diagonal, or tiled text or image watermarks with custom opacity, color, font size, and page range selection.',
+    },
+  ],
+  'flatten-pdf': [
+    {
+      question: 'Why should I flatten a filled PDF form before sending it?',
+      answer:
+        'Flattening turns interactive form inputs, checkboxes, and placed signatures into static graphic content so recipients cannot alter or clear fields.',
+    },
+  ],
+  'organize-pdf': [
+    {
+      question: 'Can I drag pages to reorder, rotate, and duplicate inside Organize PDF?',
+      answer:
+        'Yes. Visually rearrange page order, rotate sideways sheets, duplicate pages, or delete extras before saving your reorganized PDF.',
+    },
+  ],
+  'compare-pdf': [
+    {
+      question: 'How does Compare PDFs highlight document differences?',
+      answer:
+        'Upload two PDF versions to compare pages side-by-side, highlight changed pixels in red/blue, or slide an interactive overlay across pages.',
+    },
+  ],
+  'repair-pdf': [
+    {
+      question: 'When should I use Repair PDF on a file that will not open?',
+      answer:
+        'If a PDF has corrupted cross-reference tables or header errors, Repair PDF attempts to parse recoverable page streams and rebuild a clean PDF locally.',
+    },
+  ],
 };
 
 function buildFaqSchema(view: View, meta: ViewSeoEntry): Record<string, unknown> | null {
@@ -1015,9 +820,39 @@ function buildJsonLdSchemas(
   canonicalUrl: string,
   baseOrigin: string
 ): Record<string, unknown>[] {
+  const cleanOrigin = baseOrigin.replace(/\/+$/, '');
+  const orgId = `${cleanOrigin}/#organization`;
+  const publisherRef = {
+    '@type': 'Organization',
+    '@id': orgId,
+    name: 'Toolazon',
+    url: `${cleanOrigin}/`,
+    email: 'toolazon@gmail.com',
+    foundingDate: '2013',
+    publishingPrinciples: `${cleanOrigin}/?tool=about`,
+  };
   const schemas: Record<string, unknown>[] = [];
 
   if (view === 'home') {
+    schemas.push({
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      '@id': orgId,
+      name: 'Toolazon',
+      url: `${cleanOrigin}/`,
+      email: 'toolazon@gmail.com',
+      foundingDate: '2013',
+      publishingPrinciples: `${cleanOrigin}/?tool=about`,
+    });
+    schemas.push({
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      '@id': `${cleanOrigin}/#website`,
+      name: 'Toolazon PDF Tools',
+      url: `${cleanOrigin}/`,
+      inLanguage: 'en',
+      publisher: { '@id': orgId },
+    });
     schemas.push({
       '@context': 'https://schema.org',
       '@type': 'WebApplication',
@@ -1025,7 +860,10 @@ function buildJsonLdSchemas(
       url: canonicalUrl,
       applicationCategory: 'UtilitiesApplication, BusinessApplication',
       operatingSystem: 'All',
+      isAccessibleForFree: true,
       description: meta.description,
+      author: { '@type': 'Organization', name: 'Toolazon Document Engineering Team' },
+      publisher: { '@id': orgId },
       offers: {
         '@type': 'Offer',
         price: '0',
@@ -1040,13 +878,43 @@ function buildJsonLdSchemas(
       name: `${meta.name} – Toolazon`,
       applicationCategory: 'UtilitiesApplication',
       operatingSystem: 'All',
+      isAccessibleForFree: true,
       url: canonicalUrl,
       description: meta.description,
+      author: { '@type': 'Organization', name: 'Toolazon Document Engineering Team' },
+      publisher: publisherRef,
       offers: {
         '@type': 'Offer',
         price: '0',
         priceCurrency: 'USD',
       },
+    });
+    schemas.push({
+      '@context': 'https://schema.org',
+      '@type': 'HowTo',
+      name: `How to Use ${meta.name}`,
+      description: meta.description,
+      totalTime: 'PT1M',
+      step: [
+        {
+          '@type': 'HowToStep',
+          position: 1,
+          name: 'Select file',
+          text: `Open ${meta.name} and choose your PDF or document locally from your device.`,
+        },
+        {
+          '@type': 'HowToStep',
+          position: 2,
+          name: 'Configure options',
+          text: 'Adjust tool settings with instant browser preview and zero server uploads.',
+        },
+        {
+          '@type': 'HowToStep',
+          position: 3,
+          name: 'Download output',
+          text: 'Process locally and save the finished document to your device.',
+        },
+      ],
     });
     schemas.push({
       '@context': 'https://schema.org',
@@ -1056,19 +924,19 @@ function buildJsonLdSchemas(
           '@type': 'ListItem',
           position: 1,
           name: 'Home',
-          item: `${baseOrigin}/`,
+          item: `${cleanOrigin}/`,
         },
         {
           '@type': 'ListItem',
           position: 2,
           name: 'All PDF Tools',
-          item: `${baseOrigin}/#all-tools`,
+          item: `${cleanOrigin}/#all-tools`,
         },
         {
           '@type': 'ListItem',
           position: 3,
           name: cat.label,
-          item: `${baseOrigin}/#${cat.slug}`,
+          item: `${cleanOrigin}/#${cat.slug}`,
         },
         {
           '@type': 'ListItem',
@@ -1079,12 +947,16 @@ function buildJsonLdSchemas(
       ],
     });
   } else {
+    const pageType = view === 'about' ? 'AboutPage' : view === 'contact' ? 'ContactPage' : 'WebPage';
     schemas.push({
       '@context': 'https://schema.org',
-      '@type': 'WebPage',
+      '@type': pageType,
       name: meta.title,
       url: canonicalUrl,
       description: meta.description,
+      dateModified: '2026-12-15',
+      publisher: publisherRef,
+      isPartOf: { '@type': 'WebSite', '@id': `${cleanOrigin}/#website`, name: 'Toolazon PDF Tools', url: `${cleanOrigin}/` },
     });
     schemas.push({
       '@context': 'https://schema.org',
@@ -1094,7 +966,7 @@ function buildJsonLdSchemas(
           '@type': 'ListItem',
           position: 1,
           name: 'Home',
-          item: `${baseOrigin}/`,
+          item: `${cleanOrigin}/`,
         },
         {
           '@type': 'ListItem',
@@ -1127,27 +999,31 @@ function upsertJsonLd(view: View, meta: ViewSeoEntry, canonicalUrl: string, base
   el.textContent = JSON.stringify(buildJsonLdSchemas(view, meta, canonicalUrl, baseOrigin));
 }
 
+function getMetaKeywords(meta: ViewSeoEntry): string {
+  return meta.keywords || `${meta.name.toLowerCase()}, free online pdf tool, toolazon`;
+}
+
 export function syncDocumentSeo(view: View): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
   const meta = getViewSeoMeta(view);
   const origin =
     window.location.origin && window.location.origin !== 'null'
       ? window.location.origin
-      : 'https://toolazon.com';
+      : 'https://toolazon.blogspot.com';
   const pathname = window.location.pathname || '/';
   const canonicalUrl = getCanonicalToolUrl(view, origin, pathname);
 
   document.title = meta.title;
   upsertMetaByName('description', meta.description);
-  upsertMetaByName('keywords', meta.keywords);
+  upsertMetaByName('keywords', getMetaKeywords(meta));
   upsertMetaByProperty('og:type', 'website');
   upsertMetaByProperty('og:site_name', 'Toolazon PDF Tools');
-  upsertMetaByProperty('og:title', meta.ogTitle);
-  upsertMetaByProperty('og:description', meta.ogDescription);
+  upsertMetaByProperty('og:title', meta.ogTitle || meta.title);
+  upsertMetaByProperty('og:description', meta.ogDescription || meta.description);
   upsertMetaByProperty('og:url', canonicalUrl);
   upsertMetaByName('twitter:card', 'summary_large_image');
-  upsertMetaByName('twitter:title', meta.ogTitle);
-  upsertMetaByName('twitter:description', meta.ogDescription);
+  upsertMetaByName('twitter:title', meta.ogTitle || meta.title);
+  upsertMetaByName('twitter:description', meta.ogDescription || meta.description);
   upsertCanonicalLink(canonicalUrl);
   upsertJsonLd(view, meta, canonicalUrl, origin);
 }
@@ -1157,9 +1033,9 @@ export function applySeoToHtmlTemplate(html: string, view: View, requestOrigin: 
   const canonicalUrl = getCanonicalToolUrl(view, requestOrigin, '/');
   const titleEsc = escapeMetaContent(meta.title);
   const descEsc = escapeMetaContent(meta.description);
-  const ogTitleEsc = escapeMetaContent(meta.ogTitle);
-  const ogDescEsc = escapeMetaContent(meta.ogDescription);
-  const kwEsc = escapeMetaContent(meta.keywords);
+  const ogTitleEsc = escapeMetaContent(meta.ogTitle || meta.title);
+  const ogDescEsc = escapeMetaContent(meta.ogDescription || meta.description);
+  const kwEsc = escapeMetaContent(getMetaKeywords(meta));
   const urlEsc = escapeMetaContent(canonicalUrl);
   const staticH1Esc = escapeMetaContent(
     view === 'home'
@@ -1340,9 +1216,12 @@ function escapeXmlText(value: string): string {
 }
 
 export function generateXmlSitemap(origin: string, lastmod?: string): string {
-  const baseOrigin = (origin || 'https://toolazon.com').replace(/\/+$/, '');
+  const baseOrigin = (origin || 'https://toolazon.blogspot.com').replace(/\/+$/, '');
   const isoDate = lastmod || new Date().toISOString().slice(0, 10);
-  const allEntries = Object.values(VIEW_SEO_MAP);
+  const allEntries: ViewSeoEntry[] = Object.entries(VIEW_SEO_MAP).map(([k, v]) => ({
+    ...v,
+    view: k as View,
+  }));
 
   const orderedEntries: ViewSeoEntry[] = [
     ...allEntries.filter((e) => e.view === 'home'),

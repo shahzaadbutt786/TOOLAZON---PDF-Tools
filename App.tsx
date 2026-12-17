@@ -11,6 +11,7 @@ import { FavoritesProvider } from './contexts/FavoritesContext';
 import { UnsavedChangesProvider, useUnsavedChanges } from './contexts/UnsavedChangesContext';
 import { CookieConsentProvider } from './contexts/CookieConsentContext';
 import ToolBreadcrumbBar from './components/ToolBreadcrumbBar';
+import ToolEditorialSection from './components/ToolEditorialSection';
 import CookieConsentBanner from './components/CookieConsentBanner';
 import { View } from './types';
 import { isToolView } from './utils/toolNavigation';
@@ -101,6 +102,11 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    try {
+      const w = window as unknown as { adsbygoogle?: unknown[] & { pauseAdRequests?: number } };
+      w.adsbygoogle = w.adsbygoogle || ([] as unknown[] & { pauseAdRequests?: number });
+      w.adsbygoogle.pauseAdRequests = 1;
+    } catch {}
     return { hasError: true, error };
   }
 
@@ -458,6 +464,14 @@ const AppContent: React.FC = () => {
   }, [currentView]);
 
   useEffect(() => {
+    try {
+      const w = window as unknown as { adsbygoogle?: unknown[] & { pauseAdRequests?: number } };
+      w.adsbygoogle = w.adsbygoogle || ([] as unknown[] & { pauseAdRequests?: number });
+      w.adsbygoogle.pauseAdRequests = isOwnerBloggerExport || isEmbedMode ? 1 : 0;
+    } catch {}
+  }, [isOwnerBloggerExport, isEmbedMode]);
+
+  useEffect(() => {
     if (isToolView(displayedView)) {
       ensureCdnLibsForView(displayedView).catch(() => {});
     }
@@ -744,9 +758,16 @@ const AppContent: React.FC = () => {
           )}
 
           {!isEmbedMode && isToolView(displayedView) && (
-            <Suspense fallback={null}>
-              <ToolRatingSection key={displayedView} toolView={displayedView} />
-            </Suspense>
+            <>
+              <Suspense fallback={null}>
+                <ToolRatingSection key={displayedView} toolView={displayedView} />
+              </Suspense>
+              <ToolEditorialSection
+                key={`editorial-${displayedView}`}
+                toolView={displayedView}
+                onNavigate={handleNavigate}
+              />
+            </>
           )}
         </div>
       </main>

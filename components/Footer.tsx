@@ -290,14 +290,62 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
             </div>
           </div>
 
+          {/* Editorial Publisher & AdSense Advertising Disclosure */}
+          <div className="mt-10 pt-6 border-t border-slate-200/80 dark:border-slate-800/80 grid grid-cols-1 md:grid-cols-2 gap-4 text-[12px] leading-relaxed text-slate-600 dark:text-slate-400">
+            <div>
+              <span className="font-semibold text-slate-800 dark:text-slate-200">Editorial &amp; Publisher Notice:</span>{' '}
+              Maintained independently since 2013 by the Toolazon Document Engineering Team. Documentation and tool workflows are verified against{' '}
+              <a
+                href="https://pdfa.org/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-brand-600 dark:text-brand-400 hover:underline"
+              >
+                ISO 32000 PDF standards
+              </a>{' '}
+              for educational productivity only (not legal, tax, or compliance advice). Questions:{' '}
+              <a
+                href="mailto:toolazon@gmail.com"
+                className="font-medium text-brand-600 dark:text-brand-400 hover:underline"
+              >
+                toolazon@gmail.com
+              </a>
+              .
+            </div>
+            <div>
+              <span className="font-semibold text-slate-800 dark:text-slate-200">Advertising &amp; Privacy Disclosure:</span>{' '}
+              Toolazon remains 100% free via{' '}
+              <a
+                href="https://policies.google.com/technologies/ads"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-brand-600 dark:text-brand-400 hover:underline"
+              >
+                Google AdSense
+              </a>
+              . Ad partners never inspect or access files processed locally inside your browser. Read our{' '}
+              <a
+                href="?tool=about"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('about');
+                }}
+                className="font-medium text-brand-600 dark:text-brand-400 hover:underline"
+              >
+                Editorial Principles
+              </a>
+              .
+            </div>
+          </div>
+
           {/* Bottom Legal & Utility Bar */}
-          <div className="mt-12 pt-6 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-6 pt-5 border-t border-slate-200/70 dark:border-slate-800/70 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2.5 gap-y-1">
               <span className="font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
                 © 2013–{currentYear} Toolazon
               </span>
               <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-              <span>Fast, private PDF tools processed locally in your browser</span>
+              <span>Independent browser PDF publisher · Local device processing</span>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">

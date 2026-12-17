@@ -17,7 +17,7 @@ const SECTIONS: InfoPageSection[] = [
 
 const KEY_FACTS = [
   { value: '2013', label: 'Year Founded' },
-  { value: '35+', label: 'Browser PDF Tools' },
+  { value: '45+', label: 'Browser PDF Tools' },
   { value: '100%', label: 'Client-Side Processing' },
   { value: '20+', label: 'Supported Languages' },
 ];

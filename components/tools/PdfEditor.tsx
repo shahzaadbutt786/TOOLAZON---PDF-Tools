@@ -2023,6 +2023,8 @@ const AnnotationItem: React.FC<{
       const r = resizeRef.current!;
       const dx = (ev.clientX - r.mouseX) / scale;
       const dy = (ev.clientY - r.mouseY) / scale;
+      const lockAspect = ann.type === 'image';
+      const aspect = Math.max(0.01, r.origW / Math.max(1, r.origH));
 
       if (itemRot === 0) {
         let newX = r.origX;
@@ -2030,17 +2032,36 @@ const AnnotationItem: React.FC<{
         let newW = r.origW;
         let newH = r.origH;
 
-        if (r.corner.includes('e')) newW = Math.max(12, r.origW + dx);
-        if (r.corner.includes('s')) newH = Math.max(12, r.origH + dy);
-        if (r.corner.includes('w')) {
-          const w = Math.max(12, r.origW - dx);
-          newX = r.origX + (r.origW - w);
-          newW = w;
-        }
-        if (r.corner.includes('n')) {
-          const h = Math.max(12, r.origH - dy);
-          newY = r.origY + (r.origH - h);
-          newH = h;
+        if (lockAspect) {
+          const rawW = r.corner.includes('e') ? r.origW + dx : r.origW - dx;
+          const rawH = r.corner.includes('s') ? r.origH + dy : r.origH - dy;
+          const minW = aspect >= 1 ? 12 * aspect : 12;
+          const minH = aspect >= 1 ? 12 : 12 / aspect;
+          const useWidthDriver =
+            Math.abs(rawW - r.origW) / Math.max(1, r.origW) >=
+            Math.abs(rawH - r.origH) / Math.max(1, r.origH);
+          if (useWidthDriver) {
+            newW = Math.max(minW, rawW);
+            newH = newW / aspect;
+          } else {
+            newH = Math.max(minH, rawH);
+            newW = newH * aspect;
+          }
+          if (r.corner.includes('w')) newX = r.origX + (r.origW - newW);
+          if (r.corner.includes('n')) newY = r.origY + (r.origH - newH);
+        } else {
+          if (r.corner.includes('e')) newW = Math.max(12, r.origW + dx);
+          if (r.corner.includes('s')) newH = Math.max(12, r.origH + dy);
+          if (r.corner.includes('w')) {
+            const w = Math.max(12, r.origW - dx);
+            newX = r.origX + (r.origW - w);
+            newW = w;
+          }
+          if (r.corner.includes('n')) {
+            const h = Math.max(12, r.origH - dy);
+            newY = r.origY + (r.origH - h);
+            newH = h;
+          }
         }
         const rawRect = { x: newX, y: newY, width: newW, height: newH };
         if (onSnapBoxResizeRef.current) {
@@ -2056,10 +2077,27 @@ const AnnotationItem: React.FC<{
       const ldy = -dx * sin + dy * cos;
       let newW = r.origW;
       let newH = r.origH;
-      if (r.corner.includes('e')) newW = Math.max(12, r.origW + ldx);
-      if (r.corner.includes('w')) newW = Math.max(12, r.origW - ldx);
-      if (r.corner.includes('s')) newH = Math.max(12, r.origH + ldy);
-      if (r.corner.includes('n')) newH = Math.max(12, r.origH - ldy);
+      if (lockAspect) {
+        const rawW = r.corner.includes('e') ? r.origW + ldx : r.origW - ldx;
+        const rawH = r.corner.includes('s') ? r.origH + ldy : r.origH - ldy;
+        const minW = aspect >= 1 ? 12 * aspect : 12;
+        const minH = aspect >= 1 ? 12 : 12 / aspect;
+        const useWidthDriver =
+          Math.abs(rawW - r.origW) / Math.max(1, r.origW) >=
+          Math.abs(rawH - r.origH) / Math.max(1, r.origH);
+        if (useWidthDriver) {
+          newW = Math.max(minW, rawW);
+          newH = newW / aspect;
+        } else {
+          newH = Math.max(minH, rawH);
+          newW = newH * aspect;
+        }
+      } else {
+        if (r.corner.includes('e')) newW = Math.max(12, r.origW + ldx);
+        if (r.corner.includes('w')) newW = Math.max(12, r.origW - ldx);
+        if (r.corner.includes('s')) newH = Math.max(12, r.origH + ldy);
+        if (r.corner.includes('n')) newH = Math.max(12, r.origH - ldy);
+      }
       const dW = newW - r.origW;
       const dH = newH - r.origH;
       const dcxLocal = r.corner.includes('w') ? -dW / 2 : dW / 2;
@@ -3740,6 +3778,26 @@ const PdfPageRenderer: React.FC<PdfPageRendererProps> = ({
             snappedToGridY = true;
             gridGuideY = gy;
           }
+        }
+      }
+
+      if (ann.type === 'image') {
+        const aspect = Math.max(0.01, (ann.width || rect.width) / Math.max(1, ann.height || rect.height));
+        const hasSnapX = Boolean(matchedX || snappedToGridX);
+        const hasSnapY = Boolean(matchedY || snappedToGridY);
+        if (hasSnapX) {
+          const nextH = Math.max(12, w / aspect);
+          w = nextH * aspect;
+          if (corner.includes('n')) y = bottomEdge - nextH;
+          h = nextH;
+          matchedY = null;
+          snappedToGridY = false;
+          gridGuideY = undefined;
+        } else if (hasSnapY) {
+          const nextW = Math.max(12, h * aspect);
+          h = nextW / aspect;
+          if (corner.includes('w')) x = rightEdge - nextW;
+          w = nextW;
         }
       }
 
@@ -6200,7 +6258,7 @@ const PdfEditor: React.FC = () => {
         const maxW = 240;
         const ratio = img.naturalWidth > 0 ? img.naturalHeight / img.naturalWidth : 0.75;
         const w = Math.min(maxW, Math.max(80, img.naturalWidth));
-        const h = Math.round(w * ratio);
+        const h = Math.round(w * ratio * 100) / 100;
 
         const snappedImgPos = snapPointToGrid(60, 60, gridSpacing, snapToGrid);
         const newAnn: Annotation = {
@@ -7247,8 +7305,8 @@ const PdfEditor: React.FC = () => {
               rotate: rot !== 0 ? degrees(-rot) : undefined,
             });
           } else if (ann.type === 'image' && ann.dataUrl) {
-            const w = ann.width || 120;
-            const h = ann.height || 120;
+            const boxW = ann.width || 120;
+            const boxH = ann.height || 120;
             const normalized = await normalizeImageForPdf(
               ann.dataUrl,
               Boolean(ann.flipX),
@@ -7263,8 +7321,8 @@ const PdfEditor: React.FC = () => {
                 shadowOffsetX: ann.shadowOffsetX ?? 4,
                 shadowOffsetY: ann.shadowOffsetY ?? 6,
                 shadowOpacity: ann.shadowOpacity ?? 0.35,
-                targetWidth: w,
-                targetHeight: h,
+                targetWidth: boxW,
+                targetHeight: boxH,
               }
             );
             const image =
@@ -7272,17 +7330,31 @@ const PdfEditor: React.FC = () => {
                 ? await newPdf.embedPng(normalized.bytes)
                 : await newPdf.embedJpg(normalized.bytes);
             const dims = image.scale(1);
-            const baseW = ann.width || dims.width;
-            const baseH = ann.height || dims.height;
+            const imgAspect = Math.max(0.001, dims.width / Math.max(1, dims.height));
             const padPt = normalized.padPt || 0;
-            const drawW = baseW + padPt * 2;
-            const drawH = baseH + padPt * 2;
-            const cxPdf = ann.x + baseW / 2;
-            const cyPdf = height - ann.y - baseH / 2;
+            let drawW: number;
+            let drawH: number;
+            if (padPt > 0 && normalized.fittedWidth && normalized.fittedHeight) {
+              drawW = normalized.fittedWidth + padPt * 2;
+              drawH = drawW / imgAspect;
+            } else {
+              const effBoxW = ann.width || dims.width;
+              const effBoxH = ann.height || dims.height;
+              const fitScale = Math.min(
+                effBoxW / Math.max(1, dims.width),
+                effBoxH / Math.max(1, dims.height)
+              );
+              drawW = dims.width * fitScale;
+              drawH = dims.height * fitScale;
+            }
+            const effBoxW = ann.width || drawW;
+            const effBoxH = ann.height || drawH;
+            const cxPdf = ann.x + effBoxW / 2;
+            const cyPdf = height - ann.y - effBoxH / 2;
             const origin =
               rot !== 0
                 ? getPdfRotatedRectOrigin(cxPdf, cyPdf, drawW, drawH, rot)
-                : { x: ann.x - padPt, y: height - ann.y - baseH - padPt };
+                : { x: cxPdf - drawW / 2, y: cyPdf - drawH / 2 };
             pdfPage.drawImage(image, {
               x: origin.x,
               y: origin.y,

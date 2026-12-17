@@ -81,7 +81,7 @@ const formatCssSafeLines = (css) => {
       depth++;
     } else if (ch === '}' && depth > 0) {
       depth--;
-      if (depth <= 1 && parenDepth === 0 && lineLen >= 900) {
+      if (depth <= 1 && parenDepth === 0 && lineLen >= 1150) {
         out += '\n';
         lineLen = 0;
       }
@@ -95,125 +95,16 @@ const safeHtmlJsContent = jsContent.replace(/<\/script/gi, '<\\/script');
 const safeCssContent = formatCssSafeLines(escapeXmlControlChars(cssContent).replace(/\]\]>/g, ']] >'));
 
 // Prepend DOM safety polyfills & ensure external globals exist before IIFE executes
-const domPolyfill = `
-if (typeof window !== 'undefined') {
-  // Safe storage polyfill for opaque origins (file://, sandbox iframes)
-  try {
-    const testKey = '__toolazon_test__';
-    window.localStorage.setItem(testKey, testKey);
-    window.localStorage.removeItem(testKey);
-  } catch (e) {
-    try {
-      const memStore = {};
-      Object.defineProperty(window, 'localStorage', {
-        value: {
-          getItem: function(k) { return memStore[k] || null; },
-          setItem: function(k, v) { memStore[k] = String(v); },
-          removeItem: function(k) { delete memStore[k]; },
-          clear: function() { for (var k in memStore) delete memStore[k]; },
-          get length() { return Object.keys(memStore).length; },
-          key: function(i) { return Object.keys(memStore)[i] || null; }
-        },
-        configurable: true,
-        writable: true
-      });
-    } catch (err) {}
-  }
-}
-if (typeof document !== 'undefined') {
-  if (!document.head) {
-    document.head = document.getElementsByTagName('head')[0] || document.documentElement;
-  }
-  // Dynamic canonical URL update for current domain
-  try {
-    const canonicalLink = document.querySelector("link[rel='canonical']");
-    if (canonicalLink && typeof window !== 'undefined' && window.location) {
-      canonicalLink.href = window.location.origin + window.location.pathname;
-    }
-  } catch (e) {}
-
-  // Check for custom Google Search Console verification in URL query (?gsc=...)
-  try {
-    if (typeof window !== 'undefined' && window.location && window.location.search) {
-      const params = new URLSearchParams(window.location.search);
-      const gscCode = params.get('gsc');
-      if (gscCode) {
-        let gscMeta = document.querySelector("meta[name='google-site-verification']");
-        if (!gscMeta) {
-          gscMeta = document.createElement('meta');
-          gscMeta.name = 'google-site-verification';
-          document.head.appendChild(gscMeta);
-        }
-        gscMeta.content = gscCode;
-        try { window.localStorage.setItem('toolazon_gsc_code', gscCode); } catch(err){}
-      }
-    }
-    const savedGsc = window.localStorage ? window.localStorage.getItem('toolazon_gsc_code') : null;
-    if (savedGsc) {
-      let gscMeta = document.querySelector("meta[name='google-site-verification']");
-      if (gscMeta && gscMeta.content.includes('YOUR_GOOGLE_SEARCH_CONSOLE')) {
-        gscMeta.content = savedGsc;
-      }
-    }
-  } catch (e) {}
-}
-if (typeof window !== 'undefined') {
-  window.process = window.process || { env: { NODE_ENV: 'production' } };
-}
-`;
+const domPolyfill = `if(typeof window!=='undefined'){try{var _tk='__tz__';window.localStorage.setItem(_tk,_tk);window.localStorage.removeItem(_tk);}catch(e){try{var _ms={};Object.defineProperty(window,'localStorage',{value:{getItem:function(k){return _ms[k]||null;},setItem:function(k,v){_ms[k]=String(v);},removeItem:function(k){delete _ms[k];},clear:function(){for(var k in _ms)delete _ms[k];},get length(){return Object.keys(_ms).length;},key:function(i){return Object.keys(_ms)[i]||null;}},configurable:true,writable:true});}catch(_e){}}window.process=window.process||{env:{NODE_ENV:'production'}};}if(typeof document!=='undefined'){if(!document.head)document.head=document.getElementsByTagName('head')[0]||document.documentElement;try{var _cl=document.querySelector("link[rel='canonical']");if(_cl&&typeof window!=='undefined'&&window.location)_cl.href=window.location.origin+window.location.pathname;if(typeof window!=='undefined'&&window.location&&window.location.search){var _gsc=new URLSearchParams(window.location.search).get('gsc');if(_gsc){var _gm=document.querySelector("meta[name='google-site-verification']");if(!_gm){_gm=document.createElement('meta');_gm.name='google-site-verification';document.head.appendChild(_gm);}_gm.content=_gsc;try{window.localStorage.setItem('toolazon_gsc_code',_gsc);}catch(_e){}}}var _sg=window.localStorage?window.localStorage.getItem('toolazon_gsc_code'):null;if(_sg){var _gm2=document.querySelector("meta[name='google-site-verification']");if(_gm2&&_gm2.content.indexOf('YOUR_GOOGLE_SEARCH_CONSOLE')!==-1)_gm2.content=_sg;}}catch(e){}}`;
 
 const needsFirebaseCdn = jsContent.includes('ToolazonFirebase');
 const firebaseCdnModuleHeader = needsFirebaseCdn
-  ? `import * as _ToolazonFbApp from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
-import * as _ToolazonFbAuth from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
-import * as _ToolazonFbFirestore from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
-if (typeof window !== 'undefined') {
-  window.ToolazonFirebaseApp = _ToolazonFbApp;
-  window.ToolazonFirebaseAuth = _ToolazonFbAuth;
-  window.ToolazonFirebaseFirestore = _ToolazonFbFirestore;
-}
-`
+  ? `import * as _ToolazonFbApp from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';import * as _ToolazonFbAuth from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';import * as _ToolazonFbFirestore from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';if(typeof window!=='undefined'){window.ToolazonFirebaseApp=_ToolazonFbApp;window.ToolazonFirebaseAuth=_ToolazonFbAuth;window.ToolazonFirebaseFirestore=_ToolazonFbFirestore;}`
   : '';
 
 const buildBootWrappedJs = (coreCode) => {
-  const bootPrefix = `
-(function() {
-  var _tzBooted = false;
-  function _tzSanitizeGlobals() {
-    var w = typeof window !== 'undefined' ? window : globalThis;
-    if (!w) return;
-    // JSZip 3.10.1 leaks a postMessage-based window.setImmediate shim that breaks React 19 Scheduler on file:///opaque origins
-    if (!w.__tzHadSetImmediate && typeof w.setImmediate === 'function') {
-      try { delete w.setImmediate; } catch (e) { try { w.setImmediate = undefined; } catch (err) {} }
-      try { delete w.clearImmediate; } catch (e) { try { w.clearImmediate = undefined; } catch (err) {} }
-    }
-    if (!w.pdfjsLib && (w['pdfjs-dist/build/pdf'] || w.pdfjs)) {
-      w.pdfjsLib = w['pdfjs-dist/build/pdf'] || w.pdfjs;
-    }
-    if (w.pdfjsLib && w.pdfjsLib.GlobalWorkerOptions) {
-      w.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    }
-  }
-  function _tzEnsureCdnGlobalsAndBoot() {
-    if (_tzBooted) return;
-    _tzBooted = true;
-    _tzSanitizeGlobals();
-    _tzRunCoreApp();
-    if (typeof window !== 'undefined') {
-      window.addEventListener('load', _tzSanitizeGlobals, { once: true });
-    }
-  }
-  function _tzRunCoreApp() {
-`;
-  const bootSuffix = `
-  }
-  if (typeof document !== 'undefined' && document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', _tzEnsureCdnGlobalsAndBoot);
-  } else {
-    _tzEnsureCdnGlobalsAndBoot();
-  }
-})();
-`;
+  const bootPrefix = `(function(){var _b=0;function _s(){var w=typeof window!=='undefined'?window:globalThis;if(!w)return;if(!w.__tzHadSetImmediate&&typeof w.setImmediate==='function'){try{delete w.setImmediate;}catch(e){w.setImmediate=void 0;}try{delete w.clearImmediate;}catch(e){w.clearImmediate=void 0;}}if(!w.pdfjsLib&&(w['pdfjs-dist/build/pdf']||w.pdfjs))w.pdfjsLib=w['pdfjs-dist/build/pdf']||w.pdfjs;if(w.pdfjsLib&&w.pdfjsLib.GlobalWorkerOptions)w.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';}function _e(){if(_b)return;_b=1;_s();_r();if(typeof window!=='undefined')window.addEventListener('load',_s,{once:1});}function _r(){`;
+  const bootSuffix = `}if(typeof document!=='undefined'&&document.readyState==='loading'){document.addEventListener('DOMContentLoaded',_e);}else{_e();}})();`;
   return bootPrefix + '\n' + coreCode + '\n' + bootSuffix;
 };
 
@@ -233,38 +124,45 @@ const finalHtmlJs =
 const schemaJsonLd = JSON.stringify([
   {
     "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": "https://toolazon.blogspot.com/#organization",
+    "name": "Toolazon",
+    "url": "https://toolazon.blogspot.com/",
+    "email": "toolazon@gmail.com",
+    "foundingDate": "2013",
+    "publishingPrinciples": "https://toolazon.blogspot.com/?tool=about"
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": "https://toolazon.blogspot.com/#website",
+    "name": "Toolazon PDF Tools",
+    "url": "https://toolazon.blogspot.com/",
+    "inLanguage": "en",
+    "publisher": { "@id": "https://toolazon.blogspot.com/#organization" }
+  },
+  {
+    "@context": "https://schema.org",
     "@type": "WebApplication",
     "name": "Toolazon PDF Tools",
-    "url": "https://toolazon.com/",
-    "applicationCategory": "UtilitiesApplication, BusinessApplication",
-    "operatingSystem": "All (Web, Windows, macOS, Linux, iOS, Android)",
-    "description": "Free all-in-one browser-based PDF suite for merging, splitting, compressing, editing, converting, and securing documents with 100% privacy.",
+    "url": "https://toolazon.blogspot.com/",
+    "author": { "@type": "Organization", "name": "Toolazon Document Engineering Team" },
+    "publisher": { "@id": "https://toolazon.blogspot.com/#organization" },
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "All",
+    "isAccessibleForFree": true,
+    "description": "Free browser-based PDF suite to merge, split, compress, edit, convert, OCR, extract image text, and digitally sign documents privately.",
     "offers": {
       "@type": "Offer",
       "price": "0",
       "priceCurrency": "USD"
     },
     "featureList": [
-      "Merge PDF files in custom order",
-      "Split PDF pages into separate documents",
-      "Compress and reduce PDF file size",
-      "Interactive PDF Editor with annotations and drawing",
-      "Convert PDF to Word and Excel",
-      "Convert Excel to PDF",
-      "Optical Character Recognition (OCR)",
-      "Add Watermark and Bates Numbering",
-      "Protect PDF with password and encryption",
-      "Unlock password-protected PDF",
-      "Crop, Resize, and Rotate PDF pages",
-      "Deskew scanned documents",
-      "Flatten fillable form fields",
-      "Flip PDF pages horizontally and vertically with live preview",
-      "Batch rename multiple PDF files with prefix, suffix, and sequential numbering",
-      "N-Up & Booklet imposition, Split In Half, Split By Size, and Split By Bookmarks",
-      "Redact PDFs permanently, Compare two PDFs visually, and Repair damaged PDFs",
-      "Invert PDF colors for dark mode, generate barcodes, and count words",
-      "Intelligent Image To Text detection and verbatim OCR extraction",
-      "Sign PDF with X.509 digital certificates and verify signatures"
+      "Merge, alternate/mix, split, extract, and reorder PDF pages",
+      "Compress PDFs locally and clean scans with Deskew, Grayscale, Invert",
+      "Interactive PDF Editor with text, rotatable images, forms & signatures",
+      "OCR PDF, Image To Text extraction, and PKCS#7 certificate signing",
+      "Convert PDF to Word, Excel, PPT, Images and Protect or Redact PDFs"
     ]
   },
   {
@@ -276,15 +174,15 @@ const schemaJsonLd = JSON.stringify([
         "name": "Are my PDF files private and safe on Toolazon?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. All PDF editing, merging, splitting, compression, OCR, and conversion tools run 100% locally inside your web browser. Your files never leave your device or get uploaded to external servers."
+          "text": "Yes. All PDF editing, merging, splitting, compression, OCR, and conversion tools run 100% locally in your browser without uploading files to servers."
         }
       },
       {
         "@type": "Question",
-        "name": "How do I merge multiple PDF files online for free?",
+        "name": "How do I merge or split PDF files online for free?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Open the Merge PDF tool on Toolazon, select or drag-and-drop two or more PDFs or images, drag cards to set your preferred page order, and click Merge PDF to download one unified document."
+          "text": "Open Merge PDF or Split PDF, pick files from your device, order pages or select ranges, and download your processed PDF immediately."
         }
       },
       {
@@ -292,23 +190,15 @@ const schemaJsonLd = JSON.stringify([
         "name": "How can I reduce a PDF file size without losing clarity?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Use the Compress PDF tool to pick your preferred image resolution and compression strength. Toolazon optimizes embedded assets locally in your browser so text stays sharp while file size shrinks."
+          "text": "Use Compress PDF to choose your target resolution and compression preset while keeping vector text crisp locally in your browser."
         }
       },
       {
         "@type": "Question",
-        "name": "Can I edit text, add signatures, or fill forms inside a PDF?",
+        "name": "Can I edit text, rotate images, or digitally sign a PDF?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Open the PDF Editor to click and edit existing text, insert images and vector shapes, highlight passages, add clickable links, fill form fields, or draw and type signatures directly on any page."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "How do I split a PDF or extract only specific pages?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Open Split PDF to break every page into separate files or custom ranges, or choose Extract Pages to preview visual thumbnails and save only the pages you select as a new PDF."
+          "text": "Yes. Use PDF Editor to edit text, rotate images, fill forms, and add signatures, or Certificate Sign PDF for X.509 RSA-2048 signing."
         }
       },
       {
@@ -316,72 +206,39 @@ const schemaJsonLd = JSON.stringify([
         "name": "Can Toolazon convert PDFs to Word, Excel, or JPG images?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Toolazon converts PDFs to editable Word (.docx), Excel (.xlsx / CSV) spreadsheets, plain text, PowerPoint, and high-resolution JPG, PNG, or TIFF images directly in your browser."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "How do I password-protect or permanently redact a PDF?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Use Protect PDF to lock a document with a password and print/copy restrictions, or open Redact PDF to permanently black out sensitive text and visual regions before sharing."
+          "text": "Yes. Toolazon converts PDFs locally to Word (.docx), Excel (.xlsx / CSV), PowerPoint, plain text, and JPG or PNG images."
         }
       }
     ]
   }
 ]);
 
-const staticEditorialHtml = `<div style="max-width:960px;margin:0 auto;padding:24px 20px 48px;font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;color:#1e293b;line-height:1.65;background:#f7f9fc;">
-<header style="padding-bottom:20px;border-bottom:1px solid #e2e8f0;margin-bottom:24px;">
-<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
-<a href="?tool=home" style="font-size:22px;font-weight:700;color:#0f172a;text-decoration:none;">Toolazon PDF Tools</a>
-<nav aria-label="Primary Navigation" style="display:flex;flex-wrap:wrap;gap:12px;font-size:14px;font-weight:600;">
-<a href="?tool=pdf-editor" style="color:#475569;text-decoration:none;">PDF Editor</a>
-<a href="?tool=merge-pdf" style="color:#475569;text-decoration:none;">Merge PDF</a>
-<a href="?tool=split-pdf" style="color:#475569;text-decoration:none;">Split PDF</a>
-<a href="?tool=compress-pdf" style="color:#475569;text-decoration:none;">Compress PDF</a>
-<a href="?tool=image-to-text" style="color:#475569;text-decoration:none;">Image To Text</a>
-<a href="?tool=ocr-pdf" style="color:#475569;text-decoration:none;">OCR PDF</a>
-<a href="?tool=guides" style="color:#7e22ce;text-decoration:none;">PDF Guides</a>
-<a href="?tool=about" style="color:#475569;text-decoration:none;">About</a>
-<a href="?tool=disclaimer" style="color:#475569;text-decoration:none;">Disclaimer</a>
-<a href="?tool=contact" style="color:#475569;text-decoration:none;">Contact</a>
-</nav>
-</div>
-<h1 id="toolazon-static-h1" style="font-size:30px;font-weight:700;color:#0f172a;line-height:1.25;margin:18px 0 10px;">Toolazon – Free Online PDF Tools, Document Editor &amp; File Converters</h1>
-<p id="toolazon-static-desc" style="font-size:15px;color:#475569;margin:0;">Merge, split, compress, edit, redact, OCR, extract text from images, and convert PDF documents inside your browser. Built since 2013 following <a href="https://pdfa.org/" target="_blank" rel="noopener noreferrer" style="color:#7e22ce;font-weight:600;">ISO 32000 PDF standards</a> and <a href="https://developer.mozilla.org/en-US/docs/WebAssembly" target="_blank" rel="noopener noreferrer" style="color:#7e22ce;font-weight:600;">WebAssembly browser architecture</a>, keeping files private on your device.</p>
-</header>
-<main>
-<section style="margin-bottom:24px;">
-<h2 style="font-size:20px;font-weight:700;color:#0f172a;margin:0 0 10px;">Complete Browser-Based PDF &amp; Document Suite</h2>
-<ul style="padding-left:20px;margin:0;color:#334155;">
-<li><a href="?tool=pdf-editor" style="color:#7e22ce;font-weight:600;">PDF Editor</a> – Edit text, place rotatable images, add shapes, highlights, links, and signatures.</li>
-<li><a href="?tool=merge-pdf" style="color:#7e22ce;font-weight:600;">Merge PDF</a>, <a href="?tool=split-pdf" style="color:#7e22ce;font-weight:600;">Split PDF</a> &amp; <a href="?tool=extract-pages" style="color:#7e22ce;font-weight:600;">Extract Pages</a> – Combine files, reorder sheets, and split by ranges, bookmarks, or file size.</li>
-<li><a href="?tool=compress-pdf" style="color:#7e22ce;font-weight:600;">Compress PDF</a>, <a href="?tool=deskew-pdf" style="color:#7e22ce;font-weight:600;">Deskew PDF</a>, <a href="?tool=ocr-pdf" style="color:#7e22ce;font-weight:600;">OCR PDF</a> &amp; <a href="?tool=image-to-text" style="color:#7e22ce;font-weight:600;">Image To Text</a> – Optimize file sizes, straighten scans, detect whether an image contains text, and extract exact text cleanly.</li>
-<li><a href="?tool=pdf-to-word" style="color:#7e22ce;font-weight:600;">PDF To Word</a>, <a href="?tool=pdf-to-excel" style="color:#7e22ce;font-weight:600;">PDF To Excel</a>, <a href="?tool=pdf-to-jpg" style="color:#7e22ce;font-weight:600;">PDF To JPG</a> &amp; <a href="?tool=jpg-to-pdf" style="color:#7e22ce;font-weight:600;">JPG To PDF</a> – Convert files locally across PDF, Office formats, Markdown, HTML, and images.</li>
-<li><a href="?tool=protect-pdf" style="color:#7e22ce;font-weight:600;">Protect PDF</a>, <a href="?tool=unlock-pdf" style="color:#7e22ce;font-weight:600;">Unlock PDF</a>, <a href="?tool=certificate-sign" style="color:#7e22ce;font-weight:600;">Sign PDF (Certificate)</a> &amp; <a href="?tool=redact-pdf" style="color:#7e22ce;font-weight:600;">Redact PDF</a> – Encrypt confidential packets, sign with X.509 certificates, and scrub sensitive text permanently.</li>
-</ul>
-</section>
-<section style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:20px;margin-bottom:24px;">
-<h2 style="font-size:18px;font-weight:700;color:#0f172a;margin:0 0 10px;">Privacy-First Processing &amp; Frequently Asked Questions</h2>
-<p style="margin:0 0 10px;"><strong>Are my documents private?</strong> Yes. All PDF editing, merging, splitting, compression, redaction, and OCR run locally inside your browser without uploading files.</p>
-<p style="margin:0 0 10px;"><strong>Does Image To Text check for blank or non-text images?</strong> Yes. <a href="?tool=image-to-text" style="color:#7e22ce;font-weight:600;">Image To Text</a> verifies whether readable text exists before extracting exact characters and layout.</p>
-<p style="margin:0;"><strong>Policies &amp; Support:</strong> Review our <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer" style="color:#7e22ce;font-weight:600;">Google Advertising Disclosures</a>, <a href="?tool=about" style="color:#7e22ce;font-weight:600;">About</a>, <a href="?tool=contact" style="color:#7e22ce;font-weight:600;">Contact</a> (toolazon@gmail.com), <a href="?tool=privacy" style="color:#7e22ce;font-weight:600;">Privacy Policy</a>, <a href="?tool=terms" style="color:#7e22ce;font-weight:600;">Terms</a>, <a href="?tool=cookies" style="color:#7e22ce;font-weight:600;">Cookies</a>, and <a href="?tool=disclaimer" style="color:#7e22ce;font-weight:600;">Disclaimer</a>.</p>
-</section>
-</main>
-<footer style="padding-top:16px;border-top:1px solid #e2e8f0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;font-size:13px;color:#64748b;">
-<span>© 2013–2026 Toolazon · Fast, private PDF tools in your browser</span>
-<nav aria-label="Footer Links" style="display:flex;flex-wrap:wrap;gap:12px;">
-<a href="?tool=guides" style="color:#475569;text-decoration:none;">PDF Guides</a>
-<a href="?tool=about" style="color:#475569;text-decoration:none;">About</a>
-<a href="?tool=contact" style="color:#475569;text-decoration:none;">Contact</a>
-<a href="?tool=privacy" style="color:#475569;text-decoration:none;">Privacy Policy</a>
-<a href="?tool=terms" style="color:#475569;text-decoration:none;">Terms</a>
-<a href="?tool=cookies" style="color:#475569;text-decoration:none;">Cookies</a>
-<a href="?tool=disclaimer" style="color:#475569;text-decoration:none;">Disclaimer</a>
-</nav>
-</footer>
-</div>`;
+const buildCompactToolSeoScript = () => {
+  try {
+    const toolSeoPath = path.join(rootDir, 'utils', 'toolSeo.ts');
+    if (!fs.existsSync(toolSeoPath)) return '';
+    const src = fs.readFileSync(toolSeoPath, 'utf8');
+    const cut = src.indexOf('export function getViewSeoMeta');
+    const mapSrc = cut > 0 ? src.slice(0, cut) : src;
+    const pairs = [...mapSrc.matchAll(/'?([a-z0-9-]+)'?:\s*\{\s*name:\s*'((?:\\'|[^'])*)'/g)];
+    if (!pairs.length) return '';
+    const acr = { pdf: 'PDF', ocr: 'OCR', jpg: 'JPG', png: 'PNG', ppt: 'PPT', html: 'HTML', qr: 'QR', to: 'To', in: 'In', by: 'By' };
+    const autoName = (k) => k.split('-').map((w) => acr[w] || (w[0].toUpperCase() + w.slice(1))).join(' ');
+    const exceptions = {};
+    for (const m of pairs) {
+      const k = m[1];
+      const name = m[2].replace(/\\'/g, "'");
+      if (k && k !== 'home' && autoName(k) !== name) exceptions[k] = name;
+    }
+    const exJson = JSON.stringify(exceptions).replace(/<\//g, '<\\/');
+    return `(function(){try{var E=${exJson},A={pdf:'PDF',ocr:'OCR',jpg:'JPG',png:'PNG',ppt:'PPT',html:'HTML',qr:'QR',to:'To',in:'In',by:'By'},q=(location.search||'').match(/[?&]tool=([^&]+)/i),h=(location.hash||'').replace(/^#/,'').trim().toLowerCase(),k=(h||(q&&decodeURIComponent(q[1]))||'').toLowerCase();if(!k||k==='home')return;var n=E[k]||k.split('-').map(function(w){return A[w]||(w?w[0].toUpperCase()+w.slice(1):'');}).join(' ');if(!n)return;var t=n+' – Free Browser Tool | Toolazon',d='Use '+n+' privately in your browser on Toolazon. Step-by-step instructions, supported formats, security details, and FAQs with zero server uploads.';document.title=t;var o=(location.origin&&location.origin!=='null')?location.origin:'https://toolazon.blogspot.com',u=o+(location.pathname||'/')+'?tool='+encodeURIComponent(k),D=document.head,s=function(a,b,v){var e=D&&D.querySelector('meta['+a+'="'+b+'"]');e&&e.setAttribute('content',v);};s('name','description',d);s('property','og:title',t);s('property','og:description',d);s('property','og:url',u);s('name','twitter:title',t);s('name','twitter:description',d);var c=D&&D.querySelector('link[rel="canonical"]');c&&c.setAttribute('href',u);var h1=document.getElementById('toolazon-static-h1'),p=document.getElementById('toolazon-static-desc');h1&&(h1.textContent=n+' – Free Online PDF Tool');p&&(p.textContent=d);}catch(e){}})();`;
+  } catch {
+    return '';
+  }
+};
+const compactToolSeoSyncJs = buildCompactToolSeoScript();
+
+const staticEditorialHtml = `<div class="tz-ed"><header class="tz-hd"><div class="tz-row"><a href="?tool=home" class="tz-logo">Toolazon PDF Tools</a><nav aria-label="Primary"><a href="?tool=pdf-editor">PDF Editor</a><a href="?tool=merge-pdf">Merge PDF</a><a href="?tool=split-pdf">Split PDF</a><a href="?tool=compress-pdf">Compress PDF</a><a href="?tool=image-to-text">Image To Text</a><a href="?tool=ocr-pdf">OCR PDF</a><a href="?tool=certificate-sign">Sign Certificate</a><a href="?tool=guides" class="tz-p">PDF Guides</a><a href="?tool=about">About</a><a href="?tool=contact">Contact</a></nav></div><h1 id="toolazon-static-h1">Toolazon – Free Online PDF Tools, Document Editor &amp; File Converters</h1><p id="toolazon-static-desc" class="tz-lead">Merge, split, compress, edit, redact, OCR, extract text from images, digitally sign, and convert PDF documents inside your browser following <a href="https://pdfa.org/" target="_blank" rel="noopener">ISO 32000 PDF standards</a> and <a href="https://developer.mozilla.org/en-US/docs/WebAssembly" target="_blank" rel="noopener">WebAssembly browser architecture</a>.</p></header><main><section class="tz-mb"><h2>Complete Browser-Based PDF &amp; Document Suite</h2><p>Toolazon replaces fragmented desktop software with 45+ focused utilities running locally on Windows, macOS, Linux, iOS, and Android:</p><ul><li><a href="?tool=pdf-editor">PDF Editor</a> &amp; <a href="?tool=create-forms">Create Forms</a> – Modify PDF text, place and rotate images by mouse, draw shapes, highlight lines, and build fillable forms.</li><li><a href="?tool=merge-pdf">Merge PDF</a>, <a href="?tool=split-pdf">Split PDF</a>, <a href="?tool=organize-pdf">Organize PDF</a> &amp; <a href="?tool=extract-pages">Extract Pages</a> – Combine files, interleave duplex scans, reorder pages, or split by bookmarks or MB limit.</li><li><a href="?tool=compress-pdf">Compress PDF</a>, <a href="?tool=deskew-pdf">Deskew PDF</a>, <a href="?tool=ocr-pdf">OCR PDF</a> &amp; <a href="?tool=image-to-text">Image To Text</a> – Reduce scan sizes while keeping text sharp, straighten crooked scans, verify text presence in photos, and extract exact spelling.</li><li><a href="?tool=pdf-to-word">PDF To Word</a>, <a href="?tool=pdf-to-excel">PDF To Excel</a>, <a href="?tool=pdf-to-jpg">PDF To JPG</a> &amp; <a href="?tool=jpg-to-pdf">JPG To PDF</a> – Convert locally across PDF, Word, Excel, PowerPoint, HTML, Markdown, and high-DPI images.</li><li><a href="?tool=certificate-sign">Sign PDF (Certificate)</a>, <a href="?tool=protect-pdf">Protect PDF</a>, <a href="?tool=unlock-pdf">Unlock PDF</a>, <a href="?tool=flatten-pdf">Flatten PDF</a> &amp; <a href="?tool=redact-pdf">Redact PDF</a> – Apply PKCS#7 X.509 RSA-2048 signatures, encrypt documents, lock forms, and burn permanent redactions.</li></ul></section><section class="tz-box"><h2>How Client-Side PDF Processing Works in 3 Steps</h2><p><strong>1. Load documents locally:</strong> Pick any PDF, spreadsheet, Word file, or image from your device. Browser File APIs read bytes directly into tab memory without external upload queues.</p><p><strong>2. Inspect and configure visually:</strong> Preview pages with sharp canvas rendering, set compression presets, mark redactions, reorder sheets, or sign with an X.509 certificate.</p><p><strong>3. Export immediately with zero server storage:</strong> Save your processed file or ZIP archive directly to your downloads folder. Closing the tab clears temporary memory clean.</p></section><section class="tz-box"><h2>Privacy-First Architecture &amp; Frequently Asked Questions</h2><p><strong>Are my confidential contracts, scans, or private keys uploaded?</strong> No. All PDF editing, merging, compression, OCR, redaction, and WebCrypto RSA-2048 certificate signing run locally inside your browser.</p><p><strong>Why is permanent Redact PDF safer than drawing black boxes?</strong> Simple black shapes only sit visually above text streams. Redact PDF burns opaque masks into flattened pages so sensitive identifiers cannot be copied or searched.</p><p><strong>How does Image To Text handle blank or photo-only uploads?</strong> It checks whether readable text exists before transcribing; if no text is found, it clearly notifies you that the image contains no text.</p><p><strong>Publisher Policies &amp; Support:</strong> Review our <a href="?tool=guides">PDF Guides</a>, <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener">Advertising Disclosures</a>, <a href="?tool=about">About Toolazon</a>, <a href="?tool=contact">Contact</a> (toolazon@gmail.com), <a href="?tool=privacy">Privacy Policy</a>, <a href="?tool=terms">Terms</a>, <a href="?tool=cookies">Cookies</a>, and <a href="?tool=disclaimer">Disclaimer</a>.</p></section></main><footer class="tz-ft"><p class="tz-disc"><strong>Editorial &amp; AdSense Disclosure:</strong> Independently maintained since 2013 by the Toolazon Document Engineering Team against ISO 32000 standards (educational use only; contact <a href="mailto:toolazon@gmail.com">toolazon@gmail.com</a>). Free tools are funded by Google AdSense; ads never inspect or access files processed locally in your browser.</p><div class="tz-row"><span>© 2013–2026 Toolazon · Independent Browser PDF Publisher</span><nav aria-label="Footer"><a href="?tool=guides">PDF Guides</a><a href="?tool=about">About</a><a href="?tool=contact">Contact</a><a href="?tool=privacy">Privacy Policy</a><a href="?tool=terms">Terms</a><a href="?tool=cookies">Cookies</a><a href="?tool=disclaimer">Disclaimer</a></nav></div></footer></div>`;
 
 const compactXmlHead = (str) =>
   str
@@ -398,12 +255,11 @@ const bloggerXml = compactXmlHead(`<?xml version="1.0" encoding="UTF-8" ?>
 <meta content='width=device-width, initial-scale=1, maximum-scale=1' name='viewport'/>
 <meta content='text/html; charset=UTF-8' http-equiv='Content-Type'/>
 <meta content='max-age=31536000; includeSubDomains; preload' http-equiv='Strict-Transport-Security'/>
-<meta content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.tailwindcss.com https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net https://pagead2.googlesyndication.com https://partner.googleadservices.com https://tpc.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com https://ssl.google-analytics.com https://www.gstatic.com https://apis.google.com https://aistudiocdn.com https://esm.sh https://ep2.adtrafficquality.google https://googleads.g.doubleclick.net https://adservice.google.com https://fundingchoicesmessages.google.com https://www.google.com https://*.blogger.com https://*.blogspot.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.tailwindcss.com https://www.gstatic.com https://*.blogger.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://raw.githubusercontent.com https://esm.sh https://aistudiocdn.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google https://*.googleadservices.com https://adservice.google.com https://fundingchoicesmessages.google.com https://translate.googleapis.com https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.blogger.com https://*.blogspot.com wss://*.firebaseio.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net; child-src 'self' blob: https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com; frame-src 'self' blob: https://googleads.g.doubleclick.net https://*.safeframe.googlesyndication.com https://tpc.googlesyndication.com https://www.google.com https://ep2.adtrafficquality.google https://accounts.google.com https://fundingchoicesmessages.google.com https://*.blogger.com https://*.blogspot.com; upgrade-insecure-requests;" http-equiv='Content-Security-Policy'/>
+<meta content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net https://pagead2.googlesyndication.com https://partner.googleadservices.com https://tpc.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com https://ssl.google-analytics.com https://www.gstatic.com https://apis.google.com https://aistudiocdn.com https://esm.sh https://ep2.adtrafficquality.google https://googleads.g.doubleclick.net https://adservice.google.com https://fundingchoicesmessages.google.com https://www.google.com https://*.blogger.com https://*.blogspot.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://www.gstatic.com https://*.blogger.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://raw.githubusercontent.com https://esm.sh https://aistudiocdn.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google https://*.googleadservices.com https://adservice.google.com https://fundingchoicesmessages.google.com https://translate.googleapis.com https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.blogger.com https://*.blogspot.com wss://*.firebaseio.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net; child-src 'self' blob: https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com; frame-src 'self' blob: https://googleads.g.doubleclick.net https://*.safeframe.googlesyndication.com https://tpc.googlesyndication.com https://www.google.com https://ep2.adtrafficquality.google https://accounts.google.com https://fundingchoicesmessages.google.com https://*.blogger.com https://*.blogspot.com; upgrade-insecure-requests;" http-equiv='Content-Security-Policy'/>
 <meta content='nosniff' http-equiv='X-Content-Type-Options'/>
 <meta content='strict-origin-when-cross-origin' name='referrer'/>
 <link href='https://fonts.googleapis.com' rel='preconnect'/>
 <link crossorigin='anonymous' href='https://fonts.gstatic.com' rel='preconnect'/>
-<link crossorigin='anonymous' href='https://cdn.tailwindcss.com' rel='preconnect'/>
 <link href='https://cdnjs.cloudflare.com' rel='dns-prefetch'/>
 <link href='https://unpkg.com' rel='dns-prefetch'/>
 <link href='https://cdn.jsdelivr.net' rel='dns-prefetch'/>
@@ -411,12 +267,15 @@ const bloggerXml = compactXmlHead(`<?xml version="1.0" encoding="UTF-8" ?>
 (function(){try{window.__tzHadSetImmediate=typeof window.setImmediate==='function';if(window.self!==window.top)return;var l=window.location;if(!l||l.protocol!=='http:'||!l.hostname)return;var h=l.hostname.toLowerCase();if(/^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/i.test(h)||/\.local$/i.test(h))return;var target='https://'+l.host+l.pathname+l.search+l.hash;var key='__tz_https_upgrade_v1';if(window.sessionStorage){if(window.sessionStorage.getItem(key)===target)return;window.sessionStorage.setItem(key,target);}l.replace(target);}catch(e){}})();
 //]]></script>
 <title><data:blog.pageTitle/></title>
+<link expr:href='data:blog.canonicalUrl' rel='canonical'/>
 <meta content='YOUR_GOOGLE_SEARCH_CONSOLE_VERIFICATION_CODE' name='google-site-verification'/>
 <script>//<![CDATA[
-(function(){window.dataLayer=window.dataLayer||[];window.gtag=window.gtag||function(){window.dataLayer.push(arguments);};var adState='denied',analyticsState='denied';try{var saved=window.localStorage&&window.localStorage.getItem('toolazon_cookie_consent_v1');if(saved){var parsed=JSON.parse(saved);if(parsed&&typeof parsed.advertising==='boolean')adState=parsed.advertising?'granted':'denied';if(parsed&&typeof parsed.analytics==='boolean')analyticsState=parsed.analytics?'granted':'denied';}}catch(e){}window.gtag('consent','default',{ad_storage:adState,ad_user_data:adState,ad_personalization:adState,analytics_storage:analyticsState,functionality_storage:'granted',personalization_storage:'granted',security_storage:'granted',wait_for_update:500});window.gtag('set','ads_data_redaction',adState!=='granted');window.adsbygoogle=window.adsbygoogle||[];window.adsbygoogle.requestNonPersonalizedAds=adState==='granted'?0:1;})();
+(function(){window.dataLayer=window.dataLayer||[];window.gtag=window.gtag||function(){window.dataLayer.push(arguments);};var adState='denied',analyticsState='denied';try{var saved=window.localStorage&&window.localStorage.getItem('toolazon_cookie_consent_v1');if(saved){var parsed=JSON.parse(saved);if(parsed&&typeof parsed.advertising==='boolean')adState=parsed.advertising?'granted':'denied';if(parsed&&typeof parsed.analytics==='boolean')analyticsState=parsed.analytics?'granted':'denied';}}catch(e){}window.gtag('consent','default',{ad_storage:adState,ad_user_data:adState,ad_personalization:adState,analytics_storage:analyticsState,functionality_storage:'granted',personalization_storage:'granted',security_storage:'granted',wait_for_update:500});window.gtag('set','ads_data_redaction',adState!=='granted');window.adsbygoogle=window.adsbygoogle||[];window.adsbygoogle.requestNonPersonalizedAds=adState==='granted'?0:1;try{var q=window.location?window.location.search:'';var h=window.location?window.location.hash:'';var p=window.location?window.location.pathname.toLowerCase():'';if(/[?&](embed=(1|true)|owner=blogger-export)/i.test(q)||/#?(owner-blogger-export|blogger-export)/i.test(h)||p==='/blogger-export'||p==='/owner-blogger-export'){window.adsbygoogle.pauseAdRequests=1;}}catch(e){}})();
 //]]></script>
+<b:if cond='data:blog.pageType != "error_page"'>
 <meta content='ca-pub-1735499213598296' name='google-adsense-account'/>
 <script async='async' crossorigin='anonymous' src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1735499213598296'></script>
+</b:if>
 <meta content='index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1' name='robots'/>
 <meta content='index, follow, max-snippet:-1, max-image-preview:large' name='googlebot'/>
 <meta content='Free all-in-one PDF tools to merge, split, compress, edit, convert, and sign PDF files directly in your browser. 100% private, instant, and secure.' name='description'/>
@@ -444,232 +303,106 @@ ${schemaJsonLd}
 <script defer='defer' src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script defer='defer' src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script defer='defer' src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.5/dist/tesseract.min.js"></script>
-<script defer='defer' id="toolazon-tailwind-cdn" src="https://cdn.tailwindcss.com"></script>
 <script>//<![CDATA[
-(function(){var f=document.getElementById('toolazon-inter-font');if(f)f.addEventListener('load',function(){f.media='all';});function applyTw(){if(!window.tailwind)return;window.tailwind.config={darkMode:'class',theme:{extend:{colors:{brand:{50:'var(--brand-50, #faf5ff)',100:'var(--brand-100, #f3e8ff)',200:'var(--brand-200, #e9d5ff)',300:'var(--brand-300, #d8b4fe)',400:'var(--brand-400, #c084fc)',500:'var(--brand-500, #9333ea)',600:'var(--brand-600, #7e22ce)',700:'var(--brand-700, #6b21a8)',800:'var(--brand-800, #581c87)',900:'var(--brand-900, #3b0764)',950:'var(--brand-950, #2e1065)'}}}}};}var tw=document.getElementById('toolazon-tailwind-cdn');if(tw)tw.addEventListener('load',applyTw);applyTw();})();
+(function(){var f=document.getElementById('toolazon-inter-font');if(f)f.addEventListener('load',function(){f.media='all';});})();
 //]]></script>
 <b:skin><![CDATA[
-#navbar-iframe{display:none!important}.section,.widget{margin:0;padding:0}.toolazon-ad-slot{display:block;margin:20px auto;text-align:center;max-width:100%;overflow:hidden}
+#navbar-iframe{display:none!important}.section,.widget{margin:0;padding:0}.toolazon-ad-slot{display:block;margin:20px auto;text-align:center;max-width:100%;overflow:hidden}.tz-ed{max-width:980px;margin:0 auto;padding:24px 20px 48px;font-family:Inter,sans-serif;color:#1e293b;line-height:1.68;background:#f7f9fc}.tz-ed a{color:#7e22ce;font-weight:600;text-decoration:none}.tz-ed nav{display:flex;flex-wrap:wrap;gap:12px;font-size:14px}.tz-ed nav a{color:#475569}.tz-p{color:#7e22ce!important}.tz-hd{padding-bottom:18px;border-bottom:1px solid #e2e8f0;margin-bottom:22px}.tz-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}.tz-logo{font-size:22px;font-weight:700;color:#0f172a!important}.tz-ed h1{font-size:30px;font-weight:700;color:#0f172a;line-height:1.25;margin:16px 0 8px}.tz-lead{font-size:15px;color:#475569;margin:0}.tz-ed h2{font-size:19px;font-weight:700;color:#0f172a;margin:0 0 8px}.tz-ed p{margin:0 0 8px;color:#334155}.tz-ed p:last-child{margin:0}.tz-ed ul{padding-left:20px;margin:0;color:#334155}.tz-mb,.tz-box{margin-bottom:22px}.tz-box{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:20px}.tz-ft{padding-top:16px;border-top:1px solid #e2e8f0;font-size:13px;color:#64748b}.tz-disc{margin:0 0 10px!important;font-size:12px;color:#475569!important}
 ${safeCssContent}
 ]]></b:skin>
 </head>
 <body>
 <b:section id='main' showaddelement='no'><b:widget id='Blog1' locked='true' title='Blog Posts' type='Blog' visible='false'/></b:section>
+<b:if cond='data:blog.pageType == "error_page"'>
+<div style="max-width:760px;margin:48px auto;padding:24px;font-family:Inter,sans-serif;color:#1e293b;">
+<h1 style="font-size:26px;font-weight:700;margin:0 0 10px;">Page Not Found on Toolazon</h1>
+<p style="margin:0 0 16px;color:#475569;">The requested address does not exist, or you can launch all free browser-based PDF tools directly from the main directory.</p>
+<p style="margin:0;"><a href="/" style="color:#7e22ce;font-weight:700;text-decoration:none;">Return to Toolazon PDF Tools →</a></p>
+</div>
+<b:else/>
 <div id="root">
 ${staticEditorialHtml}
 </div>
-<noscript><div style="max-width:800px;margin:40px auto;padding:20px;font-family:sans-serif;line-height:1.6;color:#334155;"><h2>Toolazon - Free Online PDF Tools Suite</h2><p>Toolazon is a comprehensive, client-side PDF tool suite designed to manipulate, convert, and sign documents privately inside your web browser.</p><ul><li><strong>Merge, Split &amp; Extract PDF</strong>: Combine files, extract pages, or split by ranges, bookmarks, or file size.</li><li><strong>PDF Editor &amp; Forms</strong>: Edit text, rotate images by mouse, add signatures, highlights, and fillable forms.</li><li><strong>Convert &amp; OCR PDF</strong>: Convert between PDF, Word, Excel, PowerPoint, Markdown, HTML, and JPG, plus OCR and Image To Text.</li><li><strong>Security &amp; Digital Signing</strong>: Password protect, unlock, watermark, flatten, redact, and sign PDFs with X.509 certificates.</li></ul><p>All operations run 100% locally in your browser.</p></div></noscript>
+${compactToolSeoSyncJs ? `<script>//<![CDATA[\n${compactToolSeoSyncJs}\n//]]></script>` : ''}
+<noscript><div style="max-width:800px;margin:32px auto;padding:20px;font-family:sans-serif;line-height:1.6;color:#334155;"><h2>Toolazon PDF Tools</h2><p>Enable JavaScript to use interactive client-side PDF editing, merging, splitting, compression, OCR, Image To Text, and X.509 digital certificate signing directly inside your browser.</p></div></noscript>
 <script id="toolazon-app-script"${needsFirebaseCdn ? ' type="module"' : ''}>
 //<![CDATA[
 ${finalXmlJs}
 //]]>
 </script>
+</b:if>
 </body>
 </html>`);
 
 // Also generate standalone HTML with complete SEO, AdSense, and Google Search Console tags
-const standaloneHtml = `<!DOCTYPE html>
-<!-- Toolazon PDF Tools - All-in-one privacy-first browser PDF suite -->
+const standaloneHtml = compactXmlHead(`<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- HTTP Strict Transport Security (HSTS) & HTTPS Enforcement -->
-    <meta http-equiv="Strict-Transport-Security" content="max-age=31536000; includeSubDomains; preload" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.tailwindcss.com https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net https://pagead2.googlesyndication.com https://partner.googleadservices.com https://tpc.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com https://ssl.google-analytics.com https://www.gstatic.com https://apis.google.com https://aistudiocdn.com https://esm.sh https://ep2.adtrafficquality.google https://googleads.g.doubleclick.net https://adservice.google.com https://fundingchoicesmessages.google.com https://www.google.com https://*.blogger.com https://*.blogspot.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.tailwindcss.com https://www.gstatic.com https://*.blogger.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://raw.githubusercontent.com https://esm.sh https://aistudiocdn.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google https://*.googleadservices.com https://adservice.google.com https://fundingchoicesmessages.google.com https://translate.googleapis.com https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.blogger.com https://*.blogspot.com wss://*.firebaseio.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net; child-src 'self' blob: https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com; frame-src 'self' blob: https://googleads.g.doubleclick.net https://*.safeframe.googlesyndication.com https://tpc.googlesyndication.com https://www.google.com https://ep2.adtrafficquality.google https://accounts.google.com https://fundingchoicesmessages.google.com https://*.blogger.com https://*.blogspot.com; upgrade-insecure-requests;" />
-    <meta http-equiv="X-Content-Type-Options" content="nosniff" />
-    <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin />
-    <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com" />
-    <link rel="dns-prefetch" href="https://unpkg.com" />
-    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
-    <script>
-      (function () {
-        try {
-          window.__tzHadSetImmediate = typeof window.setImmediate === 'function';
-          if (window.self !== window.top) return;
-          var l = window.location;
-          if (!l || l.protocol !== 'http:' || !l.hostname) return;
-          var h = l.hostname.toLowerCase();
-          if (/^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/i.test(h) || /\.local$/i.test(h)) return;
-          var target = 'https://' + l.host + l.pathname + l.search + l.hash;
-          var key = '__tz_https_upgrade_v1';
-          if (window.sessionStorage) {
-            if (window.sessionStorage.getItem(key) === target) return;
-            window.sessionStorage.setItem(key, target);
-          }
-          l.replace(target);
-        } catch (e) {}
-      })();
-    </script>
-    <title>Toolazon – Free All-In-One Online PDF Tools &amp; Editor</title>
-
-    <!-- Google Search Console Verification (Replace YOUR_GOOGLE_SEARCH_CONSOLE_VERIFICATION_CODE or pass ?gsc=CODE in URL) -->
-    <meta name="google-site-verification" content="YOUR_GOOGLE_SEARCH_CONSOLE_VERIFICATION_CODE" />
-
-    <!-- Google Consent Mode v2 (Must execute before AdSense script) -->
-    <script>
-      (function () {
-        window.dataLayer = window.dataLayer || [];
-        window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
-        var adState = 'denied';
-        var analyticsState = 'denied';
-        try {
-          var saved = window.localStorage && window.localStorage.getItem('toolazon_cookie_consent_v1');
-          if (saved) {
-            var parsed = JSON.parse(saved);
-            if (parsed && typeof parsed.advertising === 'boolean') {
-              adState = parsed.advertising ? 'granted' : 'denied';
-            }
-            if (parsed && typeof parsed.analytics === 'boolean') {
-              analyticsState = parsed.analytics ? 'granted' : 'denied';
-            }
-          }
-        } catch (e) {}
-        window.gtag('consent', 'default', {
-          ad_storage: adState,
-          ad_user_data: adState,
-          ad_personalization: adState,
-          analytics_storage: analyticsState,
-          functionality_storage: 'granted',
-          personalization_storage: 'granted',
-          security_storage: 'granted',
-          wait_for_update: 500
-        });
-        window.gtag('set', 'ads_data_redaction', adState !== 'granted');
-        window.adsbygoogle = window.adsbygoogle || [];
-        window.adsbygoogle.requestNonPersonalizedAds = adState === 'granted' ? 0 : 1;
-      })();
-    </script>
-
-    <!-- Google AdSense Auto Ads & Verification -->
-    <meta name="google-adsense-account" content="ca-pub-1735499213598296" />
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1735499213598296"
-     crossorigin="anonymous"></script>
-
-    <!-- Search Engine Indexing & Robots Directives -->
-    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
-    <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large" />
-    <link rel="canonical" href="https://toolazon.blogspot.com/" />
-
-    <!-- SEO Meta Tags -->
-    <meta name="description" content="Free online PDF tools to merge, split, compress, edit, convert, and sign PDF files directly in your browser. 100% private, instant, and secure." />
-    <meta name="keywords" content="pdf tools, merge pdf, split pdf, compress pdf, edit pdf, pdf to word, excel to pdf, pdf to excel, crop pdf, watermark pdf, protect pdf, unlock pdf, ocr pdf, free pdf converter" />
-    <meta name="author" content="Toolazon" />
-    <meta name="copyright" content="Copyright (c) Toolazon (https://toolazon.blogspot.com/). All Rights Reserved." />
-    <meta name="application-name" content="Toolazon PDF Tools" />
-    <meta name="theme-color" content="#9333ea" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="Toolazon" />
-
-    <!-- OpenGraph Social Metadata -->
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Toolazon" />
-    <meta property="og:title" content="Toolazon – Free All-In-One Online PDF Tools &amp; Editor" />
-    <meta property="og:description" content="Merge, split, compress, edit, convert, and sign PDF documents online for free. Fast, client-side, and 100% private." />
-    <meta property="og:locale" content="en_US" />
-
-    <!-- Twitter / X Card Metadata -->
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Toolazon – Free All-In-One Online PDF Tools &amp; Editor" />
-    <meta name="twitter:description" content="Merge, split, compress, edit, convert, and sign PDF documents online for free. Fast, client-side, and 100% private." />
-
-    <!-- Schema.org Structured Data (JSON-LD) -->
-    <script type="application/ld+json">
-${schemaJsonLd}
-    </script>
-
-    <!-- Google Fonts (Non-Render-Blocking) -->
-    <link id="toolazon-inter-font" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" />
-    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" /></noscript>
-    
-    <!-- Core PDF & Converter Libraries via Fast Global CDNs (Deferred for fast LCP) -->
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.5/dist/tesseract.min.js"></script>
-
-    <!-- Tailwind CSS (Deferred CDN for responsive UI & non-blocking FCP/LCP) -->
-    <script id="toolazon-tailwind-cdn" defer src="https://cdn.tailwindcss.com"></script>
-    <script>
-      (function () {
-        var f = document.getElementById('toolazon-inter-font');
-        if (f) f.addEventListener('load', function () { f.media = 'all'; });
-        function applyTw() {
-          if (!window.tailwind) return;
-          window.tailwind.config = {
-            darkMode: 'class',
-            theme: {
-              extend: {
-                colors: {
-                  brand: {
-                    50: 'var(--brand-50, #faf5ff)',
-                    100: 'var(--brand-100, #f3e8ff)',
-                    200: 'var(--brand-200, #e9d5ff)',
-                    300: 'var(--brand-300, #d8b4fe)',
-                    400: 'var(--brand-400, #c084fc)',
-                    500: 'var(--brand-500, #9333ea)',
-                    600: 'var(--brand-600, #7e22ce)',
-                    700: 'var(--brand-700, #6b21a8)',
-                    800: 'var(--brand-800, #581c87)',
-                    900: 'var(--brand-900, #3b0764)',
-                    950: 'var(--brand-950, #2e1065)',
-                  }
-                }
-              }
-            }
-          };
-        }
-        var tw = document.getElementById('toolazon-tailwind-cdn');
-        if (tw) tw.addEventListener('load', applyTw);
-        applyTw();
-      })();
-    </script>
-    <style>
-      .toolazon-ad-slot { display: block; margin: 20px auto; text-align: center; max-width: 100%; overflow: hidden; }
-      ${safeCssContent}
-    </style>
-  </head>
-  <body>
-    <!-- REACT ROOT MOUNT POINT (Includes semantic static content for crawlers before JS hydration) -->
-    <div id="root">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Strict-Transport-Security" content="max-age=31536000; includeSubDomains; preload" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net https://pagead2.googlesyndication.com https://partner.googleadservices.com https://tpc.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com https://ssl.google-analytics.com https://www.gstatic.com https://apis.google.com https://aistudiocdn.com https://esm.sh https://ep2.adtrafficquality.google https://googleads.g.doubleclick.net https://adservice.google.com https://fundingchoicesmessages.google.com https://www.google.com https://*.blogger.com https://*.blogspot.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://www.gstatic.com https://*.blogger.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://raw.githubusercontent.com https://esm.sh https://aistudiocdn.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google https://*.googleadservices.com https://adservice.google.com https://fundingchoicesmessages.google.com https://translate.googleapis.com https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.blogger.com https://*.blogspot.com wss://*.firebaseio.com; worker-src 'self' blob: https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net; child-src 'self' blob: https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com; frame-src 'self' blob: https://googleads.g.doubleclick.net https://*.safeframe.googlesyndication.com https://tpc.googlesyndication.com https://www.google.com https://ep2.adtrafficquality.google https://accounts.google.com https://fundingchoicesmessages.google.com https://*.blogger.com https://*.blogspot.com; upgrade-insecure-requests;" />
+<meta http-equiv="X-Content-Type-Options" content="nosniff" />
+<meta name="referrer" content="strict-origin-when-cross-origin" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="dns-prefetch" href="https://cdnjs.cloudflare.com" />
+<link rel="dns-prefetch" href="https://unpkg.com" />
+<link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
+<script>(function(){try{window.__tzHadSetImmediate=typeof window.setImmediate==='function';if(window.self!==window.top)return;var l=window.location;if(!l||l.protocol!=='http:'||!l.hostname)return;var h=l.hostname.toLowerCase();if(/^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/i.test(h)||/\.local$/i.test(h))return;var target='https://'+l.host+l.pathname+l.search+l.hash;var key='__tz_https_upgrade_v1';if(window.sessionStorage){if(window.sessionStorage.getItem(key)===target)return;window.sessionStorage.setItem(key,target);}l.replace(target);}catch(e){}})();</script>
+<title>Toolazon – Free All-In-One Online PDF Tools &amp; Editor</title>
+<meta name="google-site-verification" content="YOUR_GOOGLE_SEARCH_CONSOLE_VERIFICATION_CODE" />
+<script>(function(){window.dataLayer=window.dataLayer||[];window.gtag=window.gtag||function(){window.dataLayer.push(arguments);};var adState='denied',analyticsState='denied';try{var saved=window.localStorage&&window.localStorage.getItem('toolazon_cookie_consent_v1');if(saved){var parsed=JSON.parse(saved);if(parsed&&typeof parsed.advertising==='boolean')adState=parsed.advertising?'granted':'denied';if(parsed&&typeof parsed.analytics==='boolean')analyticsState=parsed.analytics?'granted':'denied';}}catch(e){}window.gtag('consent','default',{ad_storage:adState,ad_user_data:adState,ad_personalization:adState,analytics_storage:analyticsState,functionality_storage:'granted',personalization_storage:'granted',security_storage:'granted',wait_for_update:500});window.gtag('set','ads_data_redaction',adState!=='granted');window.adsbygoogle=window.adsbygoogle||[];window.adsbygoogle.requestNonPersonalizedAds=adState==='granted'?0:1;try{var q=window.location?window.location.search:'';var h=window.location?window.location.hash:'';var p=window.location?window.location.pathname.toLowerCase():'';if(/[?&](embed=(1|true)|owner=blogger-export)/i.test(q)||/#?(owner-blogger-export|blogger-export)/i.test(h)||p==='/blogger-export'||p==='/owner-blogger-export'){window.adsbygoogle.pauseAdRequests=1;}}catch(e){}})();</script>
+<meta name="google-adsense-account" content="ca-pub-1735499213598296" />
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1735499213598296" crossorigin="anonymous"></script>
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+<meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large" />
+<link rel="canonical" href="https://toolazon.blogspot.com/" />
+<meta name="description" content="Free online PDF tools to merge, split, compress, edit, convert, and sign PDF files directly in your browser. 100% private, instant, and secure." />
+<meta name="keywords" content="pdf tools, merge pdf, split pdf, compress pdf, edit pdf, pdf to word, excel to pdf, pdf to excel, crop pdf, watermark pdf, protect pdf, unlock pdf, ocr pdf, free pdf converter" />
+<meta name="author" content="Toolazon" />
+<meta name="copyright" content="Copyright (c) Toolazon (https://toolazon.blogspot.com/). All Rights Reserved." />
+<meta name="application-name" content="Toolazon PDF Tools" />
+<meta name="theme-color" content="#9333ea" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Toolazon" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Toolazon" />
+<meta property="og:title" content="Toolazon – Free All-In-One Online PDF Tools &amp; Editor" />
+<meta property="og:description" content="Merge, split, compress, edit, convert, and sign PDF documents online for free. Fast, client-side, and 100% private." />
+<meta property="og:locale" content="en_US" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Toolazon – Free All-In-One Online PDF Tools &amp; Editor" />
+<meta name="twitter:description" content="Merge, split, compress, edit, convert, and sign PDF documents online for free. Fast, client-side, and 100% private." />
+<script type="application/ld+json">${schemaJsonLd}</script>
+<link id="toolazon-inter-font" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" />
+<noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" /></noscript>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.5/dist/tesseract.min.js"></script>
+<script>(function(){var f=document.getElementById('toolazon-inter-font');if(f)f.addEventListener('load',function(){f.media='all';});})();</script>
+<style>
+.toolazon-ad-slot{display:block;margin:20px auto;text-align:center;max-width:100%;overflow:hidden}.tz-ed{max-width:980px;margin:0 auto;padding:24px 20px 48px;font-family:Inter,sans-serif;color:#1e293b;line-height:1.68;background:#f7f9fc}.tz-ed a{color:#7e22ce;font-weight:600;text-decoration:none}.tz-ed nav{display:flex;flex-wrap:wrap;gap:12px;font-size:14px}.tz-ed nav a{color:#475569}.tz-p{color:#7e22ce!important}.tz-hd{padding-bottom:18px;border-bottom:1px solid #e2e8f0;margin-bottom:22px}.tz-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}.tz-logo{font-size:22px;font-weight:700;color:#0f172a!important}.tz-ed h1{font-size:30px;font-weight:700;color:#0f172a;line-height:1.25;margin:16px 0 8px}.tz-lead{font-size:15px;color:#475569;margin:0}.tz-ed h2{font-size:19px;font-weight:700;color:#0f172a;margin:0 0 8px}.tz-ed p{margin:0 0 8px;color:#334155}.tz-ed p:last-child{margin:0}.tz-ed ul{padding-left:20px;margin:0;color:#334155}.tz-mb,.tz-box{margin-bottom:22px}.tz-box{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:20px}.tz-ft{padding-top:16px;border-top:1px solid #e2e8f0;font-size:13px;color:#64748b}.tz-disc{margin:0 0 10px!important;font-size:12px;color:#475569!important}
+${safeCssContent}
+</style>
+</head>
+<body>
+<div id="root">
 ${staticEditorialHtml}
-    </div>
-
-    <!-- Crawler Fallback for Search Engine Bots without JS execution -->
-    <noscript>
-      <div style="max-width:800px; margin:40px auto; padding:20px; font-family:sans-serif; line-height:1.6; color:#334155;">
-        <h2>Toolazon - Free Online PDF Tools Suite</h2>
-        <p>Toolazon is a comprehensive, client-side PDF tool suite designed to manipulate and convert documents safely and privately inside your web browser.</p>
-        <h3>Available PDF Utilities:</h3>
-        <ul>
-          <li><strong>Merge PDF</strong>: Combine multiple PDF files into a single unified document.</li>
-          <li><strong>Split PDF</strong>: Extract specific page ranges or split each page into separate files.</li>
-          <li><strong>Compress PDF</strong>: Reduce document file size for easy sharing via email.</li>
-          <li><strong>PDF Editor</strong>: Add text annotations, shapes, drawings, and highlights to PDF files.</li>
-          <li><strong>Convert PDF</strong>: Convert PDF to Word, Excel, and JPG images, or convert Excel to PDF.</li>
-          <li><strong>OCR PDF</strong>: Optical character recognition to extract text from scanned documents.</li>
-          <li><strong>Protect &amp; Unlock PDF</strong>: Secure files with passwords and permissions, or remove restrictions.</li>
-          <li><strong>Organize &amp; Clean</strong>: Rotate, delete, crop, flip, deskew, and bates number pages.</li>
-          <li><strong>Batch Rename PDF</strong>: Rename multiple PDF files with prefixes, suffixes, and sequential numbering.</li>
-        </ul>
-        <p>All operations are 100% private. Files never leave your local device.</p>
-      </div>
-    </noscript>
-
-    <script id="toolazon-app-script"${needsFirebaseCdn ? ' type="module"' : ''}>
+</div>
+${compactToolSeoSyncJs ? `<script>${compactToolSeoSyncJs}</script>` : ''}
+<noscript><div style="max-width:800px;margin:24px auto;padding:16px;font-family:sans-serif;color:#334155"><p>Enable JavaScript to run interactive PDF merging, splitting, editing, OCR, Image To Text, and X.509 signing locally in your browser.</p></div></noscript>
+<script id="toolazon-app-script"${needsFirebaseCdn ? ' type="module"' : ''}>
 ${finalHtmlJs}
-    </script>
-  </body>
-</html>
-`;
+</script>
+</body>
+</html>`);
 
 // Write to blogger-template.xml
 const targetXml = path.join(rootDir, 'blogger-template.xml');
@@ -693,7 +426,7 @@ try {
     const toolSeoSrc = fs.readFileSync(toolSeoPath, 'utf8');
     const mapSectionMatch = toolSeoSrc.match(/export const VIEW_SEO_MAP[\s\S]*?\n\};\n/);
     if (mapSectionMatch) {
-      const slugMatches = [...mapSectionMatch[0].matchAll(/view:\s*'([a-z0-9-]+)'/g)].map((m) => m[1]);
+      const slugMatches = [...mapSectionMatch[0].matchAll(/'?([a-z0-9-]+)'?:\s*\{\s*name:/g)].map((m) => m[1]);
       const uniqueSlugs = Array.from(new Set(slugMatches));
       const today = new Date().toISOString().slice(0, 10);
       const infoSlugs = new Set(['about', 'contact', 'privacy', 'terms', 'cookies', 'disclaimer']);

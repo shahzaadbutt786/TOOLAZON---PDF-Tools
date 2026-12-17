@@ -716,27 +716,100 @@ export interface ImagePdfExportEffects {
 }
 
 /**
+ * Read EXIF orientation tag (1..8) from raw JPEG bytes so phone/camera photos
+ * keep their visual orientation when embedded in PDF without browser CSS.
+ */
+function getJpegExifOrientation(bytes: Uint8Array): number {
+  if (bytes.length < 12 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return 1;
+  let pos = 2;
+  while (pos + 3 < bytes.length) {
+    if (bytes[pos] !== 0xff) break;
+    const marker = bytes[pos + 1];
+    // Standalone markers without length
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9)) {
+      if (marker === 0xd9) break; // EOI
+      pos += 2;
+      continue;
+    }
+    if (marker === 0xda) break; // SOS: image data begins
+    const segLen = (bytes[pos + 2] << 8) | bytes[pos + 3];
+    if (segLen < 2 || pos + 2 + segLen > bytes.length) break;
+
+    // APP1 ("Exif\0\0")
+    if (
+      marker === 0xe1 &&
+      segLen >= 14 &&
+      bytes[pos + 4] === 0x45 &&
+      bytes[pos + 5] === 0x78 &&
+      bytes[pos + 6] === 0x69 &&
+      bytes[pos + 7] === 0x66 &&
+      bytes[pos + 8] === 0x00 &&
+      bytes[pos + 9] === 0x00
+    ) {
+      const tiffStart = pos + 10;
+      if (tiffStart + 8 > bytes.length) return 1;
+      const littleEndian = bytes[tiffStart] === 0x49 && bytes[tiffStart + 1] === 0x49;
+      const bigEndian = bytes[tiffStart] === 0x4d && bytes[tiffStart + 1] === 0x4d;
+      if (!littleEndian && !bigEndian) return 1;
+
+      const read16 = (off: number) =>
+        off + 2 > bytes.length
+          ? 0
+          : littleEndian
+          ? bytes[off] | (bytes[off + 1] << 8)
+          : (bytes[off] << 8) | bytes[off + 1];
+      const read32 = (off: number) =>
+        off + 4 > bytes.length
+          ? 0
+          : littleEndian
+          ? (bytes[off] | (bytes[off + 1] << 8) | (bytes[off + 2] << 16) | (bytes[off + 3] << 24)) >>> 0
+          : ((bytes[off] << 24) | (bytes[off + 1] << 16) | (bytes[off + 2] << 8) | bytes[off + 3]) >>> 0;
+
+      const ifd0Offset = read32(tiffStart + 4);
+      const ifd0Start = tiffStart + ifd0Offset;
+      if (ifd0Start + 2 > bytes.length) return 1;
+      const entries = read16(ifd0Start);
+      for (let i = 0; i < entries; i++) {
+        const entryOff = ifd0Start + 2 + i * 12;
+        if (entryOff + 12 > bytes.length) break;
+        if (read16(entryOff) === 0x0112) {
+          const orient = read16(entryOff + 8);
+          return orient >= 1 && orient <= 8 ? orient : 1;
+        }
+      }
+      return 1;
+    }
+    pos += 2 + segLen;
+  }
+  return 1;
+}
+
+/**
  * Convert non-PNG/JPG image dataUrls (e.g. WebP, SVG) cleanly to PNG bytes for pdf-lib embedding,
- * and bake optional horizontal/vertical flips, filters (grayscale/sepia/invert), and drop-shadow
- * into PNG bytes so PDF readers render edited images accurately.
+ * bake JPEG EXIF orientation when present, and bake optional flips, filters, and drop-shadow
+ * while preserving the image's exact aspect ratio.
  */
 export async function normalizeImageForPdf(
   dataUrl: string,
   flipX = false,
   flipY = false,
   effects?: ImagePdfExportEffects
-): Promise<{ bytes: ArrayBuffer; format: 'png' | 'jpg'; padPt: number }> {
+): Promise<{ bytes: ArrayBuffer; format: 'png' | 'jpg'; padPt: number; fittedWidth?: number; fittedHeight?: number }> {
   const hasFilters = Boolean(
     effects?.filterGrayscale || effects?.filterSepia || effects?.filterInvert
   );
   const hasShadow = Boolean(effects?.shadowEnabled);
+  const isJpegDataUrl = dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg');
+  const isPngDataUrl = dataUrl.startsWith('data:image/png');
 
   if (!flipX && !flipY && !hasFilters && !hasShadow) {
-    if (dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg')) {
+    if (isJpegDataUrl) {
       const bytes = await fetch(dataUrl).then((r) => r.arrayBuffer());
-      return { bytes, format: 'jpg', padPt: 0 };
-    }
-    if (dataUrl.startsWith('data:image/png')) {
+      if (getJpegExifOrientation(new Uint8Array(bytes)) === 1) {
+        return { bytes, format: 'jpg', padPt: 0 };
+      }
+      // Non-1 EXIF orientation falls through to canvas baking below so PDF matches browser preview
+    } else if (isPngDataUrl) {
       const bytes = await fetch(dataUrl).then((r) => r.arrayBuffer());
       return { bytes, format: 'png', padPt: 0 };
     }
@@ -806,6 +879,11 @@ export async function normalizeImageForPdf(
 
       let finalCanvas = workCanvas;
       let padPt = 0;
+      const boxW = Math.max(1, effects?.targetWidth || natW);
+      const boxH = Math.max(1, effects?.targetHeight || natH);
+      const containScale = Math.min(boxW / natW, boxH / natH);
+      const fittedW = natW * containScale;
+      const fittedH = natH * containScale;
 
       if (hasShadow) {
         const blurPt = Math.max(0, effects?.shadowBlur ?? 10);
@@ -813,28 +891,19 @@ export async function normalizeImageForPdf(
         const offYPt = effects?.shadowOffsetY ?? 6;
         const shadowAlpha = Math.max(0, Math.min(1, effects?.shadowOpacity ?? 0.35));
         const shadowHex = effects?.shadowColor || '#000000';
-        padPt = Math.ceil(blurPt * 2 + Math.max(Math.abs(offXPt), Math.abs(offYPt)) + 4);
+        const reqPadPt = Math.ceil(blurPt * 2 + Math.max(Math.abs(offXPt), Math.abs(offYPt)) + 4);
 
-        const targetW = Math.max(1, effects?.targetWidth || natW);
-        const targetH = Math.max(1, effects?.targetHeight || natH);
-        const rawScaleX = natW / targetW;
-        const rawScaleY = natH / targetH;
-        const rawPxPerPt = Math.max(1, Math.min(4, (rawScaleX + rawScaleY) / 2));
-
-        let drawW = natW;
-        let drawH = natH;
-        let padPx = Math.ceil(padPt * rawPxPerPt);
+        const rawPxPerPt = natW / Math.max(0.01, fittedW);
+        const rawPadPx = reqPadPt * rawPxPerPt;
         const maxTotalDim = 2400;
-        const totalW = drawW + padPx * 2;
-        const totalH = drawH + padPx * 2;
-        const downRatio = Math.max(totalW, totalH) > maxTotalDim
-          ? maxTotalDim / Math.max(totalW, totalH)
-          : 1;
+        const rawTotalMax = Math.max(natW, natH) + rawPadPx * 2;
+        const downRatio = rawTotalMax > maxTotalDim ? maxTotalDim / rawTotalMax : 1;
 
-        drawW = Math.max(1, Math.round(drawW * downRatio));
-        drawH = Math.max(1, Math.round(drawH * downRatio));
-        padPx = Math.max(1, Math.round(padPx * downRatio));
-        const effPxPerPt = rawPxPerPt * downRatio;
+        const drawW = Math.max(1, Math.round(natW * downRatio));
+        const drawH = Math.max(1, Math.round(natH * downRatio));
+        const effPxPerPt = drawW / Math.max(0.01, fittedW);
+        const padPx = Math.max(1, Math.round(reqPadPt * effPxPerPt));
+        padPt = padPx / effPxPerPt;
 
         const outCanvas = document.createElement('canvas');
         outCanvas.width = drawW + padPx * 2;
@@ -852,10 +921,21 @@ export async function normalizeImageForPdf(
         }
       }
 
-      const pngUrl = finalCanvas.toDataURL('image/png');
-      fetch(pngUrl)
+      const useJpegOut = isJpegDataUrl && !hasShadow;
+      const outUrl = useJpegOut
+        ? finalCanvas.toDataURL('image/jpeg', 0.95)
+        : finalCanvas.toDataURL('image/png');
+      fetch(outUrl)
         .then((r) => r.arrayBuffer())
-        .then((bytes) => resolve({ bytes, format: 'png', padPt }))
+        .then((bytes) =>
+          resolve({
+            bytes,
+            format: useJpegOut ? 'jpg' : 'png',
+            padPt,
+            fittedWidth: fittedW,
+            fittedHeight: fittedH,
+          })
+        )
         .catch(reject);
     };
     img.onerror = () => reject(new Error('Failed to decode image'));

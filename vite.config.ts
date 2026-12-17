@@ -307,6 +307,15 @@ function toolazonCdnGlobalsPlugin(isBloggerBundle = false): Plugin {
 
       return null;
     },
+    transform(code, id) {
+      if (isBloggerBundle && id.replace(/\\/g, '/').endsWith('/index.css')) {
+        return code.replace(
+          '@source "./components";',
+          '@source "./components";\n@source not "./components/OwnerBloggerExport.tsx";\n@source not "./components/ToolHowToTour.tsx";'
+        );
+      }
+      return null;
+    },
   };
 }
 
@@ -323,7 +332,7 @@ export default defineConfig(({ mode }) => {
       hmr: false,
       ws: false,
     },
-    plugins: [tailwindcss(), react(), toolazonCdnGlobalsPlugin(isBloggerBundle)],
+    plugins: [toolazonCdnGlobalsPlugin(isBloggerBundle), tailwindcss(), react()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
@@ -345,6 +354,7 @@ export default defineConfig(({ mode }) => {
               toplevel: true,
               drop_debugger: true,
               drop_console: ['log', 'info', 'debug', 'warn'],
+              keep_fargs: false,
               pure_getters: true,
               unsafe_arrows: true,
               unsafe_comps: true,
@@ -357,7 +367,7 @@ export default defineConfig(({ mode }) => {
             },
             format: {
               comments: false,
-              max_line_len: 1080,
+              max_line_len: 1120,
             },
           }
         : undefined,
