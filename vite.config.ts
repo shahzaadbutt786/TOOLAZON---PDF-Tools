@@ -37,6 +37,9 @@ function toolazonCdnGlobalsPlugin(isBloggerBundle = false): Plugin {
       if (isBloggerBundle && /(?:^|\/)ToolHowToTour(?:\.tsx?)?$/.test(source)) {
         return '\0toolazon-stub:ToolHowToTour';
       }
+      if (isBloggerBundle && /(?:^|\/)PWAInstallButton(?:\.tsx?)?$/.test(source)) {
+        return '\0toolazon-stub:PWAInstallButton';
+      }
       return null;
     },
     load(id) {
@@ -45,6 +48,9 @@ function toolazonCdnGlobalsPlugin(isBloggerBundle = false): Plugin {
       }
       if (id === '\0toolazon-stub:ToolHowToTour') {
         return 'export const TOOL_TOURS = {}; export default function ToolHowToTour(){return null;}';
+      }
+      if (id === '\0toolazon-stub:PWAInstallButton') {
+        return 'export default function PWAInstallButton(){return null;}';
       }
       if (!id.startsWith(CDN_VIRTUAL_PREFIX)) return null;
       const pkg = id.slice(CDN_VIRTUAL_PREFIX.length);
@@ -465,7 +471,7 @@ export default defineConfig(({ mode }) => {
             },
             format: {
               comments: false,
-              max_line_len: 1120,
+              max_line_len: 4000,
             },
           }
         : undefined,

@@ -236,6 +236,21 @@ const Footer: React.FC<NavProps> = ({ onNavigate }) => {
                     </li>
                   ))}
                   <li>
+                    <a
+                      href="#desktop-app"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onNavigate('home');
+                        setTimeout(() => document.getElementById('desktop-app')?.scrollIntoView({ behavior: 'smooth' }), 120);
+                      }}
+                      className={linkClassName}
+                    >
+                      <span className="transition-transform duration-150 group-hover/link:translate-x-0.5">
+                        Desktop App
+                      </span>
+                    </a>
+                  </li>
+                  <li>
                     <button
                       type="button"
                       onClick={openPreferences}

@@ -14,6 +14,7 @@ import ToolBreadcrumbBar from './components/ToolBreadcrumbBar';
 import ToolEditorialSection from './components/ToolEditorialSection';
 import CookieConsentBanner from './components/CookieConsentBanner';
 import OfflineIndicator from './components/OfflineIndicator';
+import DesktopDownloadSection from './components/DesktopDownloadSection';
 import { View } from './types';
 import { isToolView } from './utils/toolNavigation';
 import { syncDocumentSeo } from './utils/toolSeo';
@@ -637,6 +638,7 @@ const AppContent: React.FC = () => {
               />
               <ToolsGrid onNavigate={handleNavigate} />
               <Guides onNavigate={handleNavigate} />
+              <DesktopDownloadSection />
           </>
           ) : (
             <Suspense fallback={toolSuspenseFallback}>

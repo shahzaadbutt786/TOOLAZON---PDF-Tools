@@ -81,7 +81,7 @@ const formatCssSafeLines = (css) => {
       depth++;
     } else if (ch === '}' && depth > 0) {
       depth--;
-      if (depth <= 1 && parenDepth === 0 && lineLen >= 1150) {
+      if (depth <= 1 && parenDepth === 0 && lineLen >= 4000) {
         out += '\n';
         lineLen = 0;
       }
