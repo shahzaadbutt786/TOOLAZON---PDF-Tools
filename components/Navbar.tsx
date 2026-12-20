@@ -7,6 +7,7 @@ import { ToolCategory, NavProps } from '../types';
 import { getViewForToolId } from '../utils/toolNavigation';
 import { preloadCdnLibsForView } from '../utils/cdnLibs';
 import LanguageModal from './LanguageModal';
+import PWAInstallButton from './PWAInstallButton';
 
 const OTHER_PROJECTS = [
   {
@@ -255,6 +256,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
         </div>
 
         <div className="flex items-center space-x-2 text-sm font-medium">
+          <PWAInstallButton />
           {/* My Other Projects Dropdown Menu */}
           <div className="relative" ref={projectsRef}>
             <button
@@ -394,7 +396,7 @@ const Navbar: React.FC<NavProps> = ({ onNavigate }) => {
       {/* Mobile Menu Drawer */}
       {mobileMenuOpen && (
         <div className="md:hidden absolute top-full left-0 w-full bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 shadow-xl py-4 px-4 flex flex-col space-y-2 z-40 max-h-[85vh] overflow-y-auto rounded-b-2xl">
-
+           <PWAInstallButton fullWidth />
            {/* Dark Mode toggle & Social links for mobile */}
            <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 dark:bg-slate-800/80 rounded-xl mb-1">
              <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 flex items-center gap-2">

@@ -958,7 +958,7 @@ async function startServer() {
     app.use(async (req, res, next) => {
       const reqPath = req.path || '/';
       const accept = String(req.headers.accept || '');
-      const hasFileExt = /\.[a-z0-9]{1,8}$/i.test(reqPath);
+      const hasFileExt = /\.[a-z0-9]{1,12}$/i.test(reqPath);
       const isInternalVite =
         reqPath.startsWith('/@') ||
         reqPath.startsWith('/api/') ||
