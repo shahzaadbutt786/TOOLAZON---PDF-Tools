@@ -5,6 +5,7 @@
   "description": "Toolazon PDF Tools — Offline-ready standalone desktop application",
   "main": "electron/main.cjs",
   "author": "Toolazon <toolazon@gmail.com>",
+  "homepage": "https://toolazon.blogspot.com/",
   "scripts": {
     "prepare-app": "node scripts/prepare-desktop.mjs",
     "start": "node scripts/prepare-desktop.mjs && electron .",
