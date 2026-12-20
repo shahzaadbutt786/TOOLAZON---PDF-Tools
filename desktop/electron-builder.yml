@@ -37,6 +37,7 @@ mac:
         - x64
         - arm64
   icon: build/icon.png
+  identity: null
   category: public.app-category.productivity
   artifactName: Toolazon-${version}-${arch}.${ext}
 
