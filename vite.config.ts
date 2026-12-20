@@ -307,15 +307,6 @@ function toolazonCdnGlobalsPlugin(isBloggerBundle = false): Plugin {
 
       return null;
     },
-    transform(code, id) {
-      if (isBloggerBundle && id.replace(/\\/g, '/').endsWith('/index.css')) {
-        return code.replace(
-          '@source "./components";',
-          '@source "./components";\n@source not "./components/OwnerBloggerExport.tsx";\n@source not "./components/ToolHowToTour.tsx";'
-        );
-      }
-      return null;
-    },
   };
 }
 
