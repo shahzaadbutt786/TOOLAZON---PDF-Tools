@@ -1,0 +1,49 @@
+appId: com.toolazon.pdf
+productName: Toolazon PDF Tools
+copyright: Copyright © 2013-2026 Toolazon
+
+directories:
+  buildResources: build
+  output: release
+
+files:
+  - electron/**/*
+  - app/**/*
+  - package.json
+
+asar: true
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  artifactName: Toolazon-Setup-${version}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Toolazon PDF Tools
+  deleteAppDataOnUninstall: false
+
+mac:
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+  icon: build/icon.png
+  category: public.app-category.productivity
+  artifactName: Toolazon-${version}-${arch}.${ext}
+
+linux:
+  target:
+    - AppImage
+    - deb
+  icon: build/icon.png
+  category: Office
+  artifactName: Toolazon-${version}-${arch}.${ext}

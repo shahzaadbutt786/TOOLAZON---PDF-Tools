@@ -1,0 +1,2 @@
+const o=()=>globalThis.jspdf&&globalThis.jspdf.jsPDF||globalThis.jsPDF,l=new Proxy(function(){},{get(s,t){if(t===Symbol.hasInstance)return c=>{const r=o();return!!(r&&c instanceof r)};const n=o();if(!n)return;const e=n[t];return typeof e=="function"?e.bind(n):e},construct(s,t){return Reflect.construct(o(),t)},apply(s,t,n){return Reflect.apply(o(),t,n)}});export{l as j};
+//# sourceMappingURL=chunk-_toolazon-cdn_jspdf-BMOe_97m.js.map

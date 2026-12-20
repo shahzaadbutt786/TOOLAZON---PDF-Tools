@@ -1,0 +1,2 @@
+const n=()=>globalThis.XLSX||{},i=(...t)=>n().read(...t),l=(...t)=>n().write(...t),s=(...t)=>n().writeFile(...t),c=new Proxy({},{get(t,r){const o=n().utils,e=o?.[r];return typeof e=="function"?e.bind(o):e}}),a=new Proxy({},{get(t,r){const o=n(),e=o[r];return typeof e=="function"?e.bind(o):e}}),u=Object.freeze(Object.defineProperty({__proto__:null,default:a,read:i,utils:c,write:l,writeFile:s},Symbol.toStringTag,{value:"Module"}));export{u as X,a as _};
+//# sourceMappingURL=chunk-_toolazon-cdn_xlsx-BMvI2nki.js.map

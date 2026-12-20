@@ -1,0 +1,65 @@
+name: Build Desktop Installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install web app dependencies
+        run: npm ci
+
+      - name: Build web dist
+        run: npx vite build
+        env:
+          NODE_ENV: production
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm install
+
+      - name: Prepare desktop app bundle
+        working-directory: desktop
+        run: node scripts/prepare-desktop.mjs --skip-build
+
+      - name: Build Windows NSIS Setup (.exe)
+        if: matrix.os == 'windows-latest'
+        working-directory: desktop
+        run: npx electron-builder --config electron-builder.yml --win nsis
+
+      - name: Build macOS Installer (.dmg)
+        if: matrix.os == 'macos-latest'
+        working-directory: desktop
+        run: npx electron-builder --config electron-builder.yml --mac dmg
+
+      - name: Build Linux Installers (.AppImage, .deb)
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: desktop
+        run: npx electron-builder --config electron-builder.yml --linux AppImage deb
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolazon-installer-${{ matrix.os }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.AppImage
+            desktop/release/*.deb

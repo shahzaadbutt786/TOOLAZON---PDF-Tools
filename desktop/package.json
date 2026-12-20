@@ -1,0 +1,20 @@
+{
+  "name": "toolazon-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Toolazon PDF Tools — Offline-ready standalone desktop application",
+  "main": "electron/main.cjs",
+  "author": "Toolazon <toolazon@gmail.com>",
+  "scripts": {
+    "prepare-app": "node scripts/prepare-desktop.mjs",
+    "start": "node scripts/prepare-desktop.mjs && electron .",
+    "dist": "node scripts/prepare-desktop.mjs && electron-builder --config electron-builder.yml",
+    "dist:win": "node scripts/prepare-desktop.mjs && electron-builder --config electron-builder.yml --win nsis",
+    "dist:mac": "node scripts/prepare-desktop.mjs && electron-builder --config electron-builder.yml --mac dmg",
+    "dist:linux": "node scripts/prepare-desktop.mjs && electron-builder --config electron-builder.yml --linux AppImage deb"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.0"
+  }
+}
